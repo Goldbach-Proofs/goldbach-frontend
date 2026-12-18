@@ -133,7 +133,12 @@ const labels = {
 const errors = {
   grade: tr('请在相同评级和置顶状态下排序。', 'Reorder papers with matching grades and pin status.'),
   duplicate: tr('已收录或已邀请，请查看已有记录。', 'Already listed or invited.'),
-  profile: tr('请输入知乎个人主页链接或主页 ID。', 'Enter a Zhihu profile link or slug.'),
+  profile: tr('请输入知乎数字 UID 或个人主页链接。', 'Enter a numeric Zhihu UID or profile URL.'),
+  identity: tr(
+    '主页与账号无法唯一匹配，请核对身份。',
+    'Cannot match this profile to a unique account. Check the identity.',
+  ),
+  uid: tr('请填写有效的知乎数字 UID。', 'Enter a valid numeric Zhihu UID.'),
   link: tr('无法解析。请检查来源、编号或稍后重试。', 'Check the source and identifier or try again later.'),
   stale: tr('记录已更新，请刷新后重试。', 'This record changed. Reload to continue.'),
   admin: tr('请使用管理员账号登录。', 'Sign in as an administrator.'),
@@ -148,6 +153,39 @@ async function request(fields) {
   if (!response.ok)
     throw new Error(errors[data.error] || tr('操作失败，请刷新重试。', 'Please reload and retry.'))
   return data
+}
+
+function CardExcerpt({ children }) {
+  const slot = useRef(null)
+  useLayoutEffect(() => {
+    const box = slot.current
+    const text = box.firstElementChild
+    // The flex slot is independent of the clamped text, so fitting never grows a grid row.
+    function fit() {
+      const height = box.clientHeight
+      if (!height) return
+      let lines = Math.max(1, Math.floor((height + 0.5) / parseFloat(getComputedStyle(text).lineHeight)))
+      text.style.webkitLineClamp = String(lines)
+      // Display math and tall inline fractions can occupy more than one line.
+      while (lines > 1 && text.offsetHeight > height) {
+        text.style.webkitLineClamp = String(--lines)
+      }
+    }
+    const observer = new ResizeObserver(fit)
+    observer.observe(box)
+    document.fonts.addEventListener('loadingdone', fit)
+    return () => {
+      observer.disconnect()
+      document.fonts.removeEventListener('loadingdone', fit)
+    }
+  }, [children])
+  return (
+    <div className="paper-excerpt-slot" ref={slot}>
+      <Formula as="p" className="paper-excerpt" inline={false}>
+        {children}
+      </Formula>
+    </div>
+  )
 }
 
 function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
@@ -203,9 +241,7 @@ function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
       <p className="paper-authors">{p.authors.join(' · ')}</p>
       {p.abstract && (
         <>
-          <Formula as="p" className="paper-excerpt" inline={false}>
-            {lang === 'zh' && p.abstract_zh ? p.abstract_zh : p.abstract}
-          </Formula>
+          <CardExcerpt>{lang === 'zh' && p.abstract_zh ? p.abstract_zh : p.abstract}</CardExcerpt>
           <button className="paper-expand" aria-haspopup="dialog" onClick={() => detail.current.showModal()}>
             {tr('展开摘要', 'Full abstract')}
           </button>
@@ -394,8 +430,8 @@ function Members({ data, mutate, busy }) {
       <h2>{tr('管理员设置', 'Administrators')}</h2>
       <p>
         {tr(
-          '填写知乎主页链接或主页 ID。邀请有效期 7 天，对方用对应知乎账号重新登录后生效。管理员可管理单位、论文并邀请其他管理员。',
-          'Invites expire in 7 days and activate at the next matching Zhihu sign-in. Admins can manage organizations, papers and invitations.',
+          '填写知乎数字 UID 可立即授权。填写主页链接时，已匹配的账号立即生效。未匹配的邀请保留 7 天，可核对身份后补填 UID。管理员可以管理单位、论文和添加管理员。',
+          'A numeric Zhihu UID or a matched profile grants access immediately. Unmatched invites expire in 7 days. Verify the account before adding its UID. Admins can manage organizations, papers and add other admins.',
         )}
       </p>
       <form
@@ -403,7 +439,7 @@ function Members({ data, mutate, busy }) {
         onSubmit={async (e) => {
           e.preventDefault()
           if (
-            confirm(tr('确认授予该知乎账号管理员权限？', 'Grant administrative access?')) &&
+            confirm(tr('确认授予管理员权限？', 'Grant administrative access?') + '\n' + target.trim()) &&
             (await mutate({ action: 'invite', target }))
           )
             setTarget('')
@@ -414,17 +450,24 @@ function Members({ data, mutate, busy }) {
           required
           value={target}
           onChange={(e) => setTarget(e.target.value)}
-          placeholder="https://www.zhihu.com/people/…"
+          placeholder={tr('知乎 UID 或主页链接', 'Zhihu UID or profile URL')}
         />
         <button disabled={busy} className="paper-primary">
-          {tr('添加管理员', 'Invite admin')}
+          {tr('添加管理员', 'Add admin')}
         </button>
       </form>
       {data.members.map((m) => (
         <div className="paper-tools paper-links" key={m.subject}>
-          <a href={safeLink(m.url)} target="_blank" rel="noreferrer">
-            {m.name || (m.slot === 'initial' ? 'lifesize' : m.subject)}
-          </a>
+          {m.url ? (
+            <a href={safeLink(m.url)} target="_blank" rel="noreferrer">
+              {name(m.subject)}
+            </a>
+          ) : (
+            <strong>
+              {m.name || (m.slot === 'initial' ? 'lifesize' : tr('待首次登录', 'Awaiting first login'))}
+            </strong>
+          )}
+          <span>UID {m.subject}</span>
           {m.slot === 'initial' ? tr('根管理员', 'Root') : tr('管理员', 'Admin')}
           {m.added_by && m.added_by !== m.subject && (
             <span>
@@ -448,7 +491,41 @@ function Members({ data, mutate, busy }) {
       {data.invites.map((url) => (
         <div className="paper-tools paper-links" key={url}>
           <a href={safeLink(url)}>{url}</a>
-          {tr('待激活', 'Pending')}
+          {tr('待匹配', 'Pending')}
+          {data.bindable?.includes(url) && (
+            <form
+              className="paper-tools"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const uid = String(new FormData(e.currentTarget).get('uid')).trim()
+                if (
+                  confirm(
+                    tr(
+                      '请确认主页属于此 UID。确认后立即授予管理员权限。',
+                      'Confirm that this profile belongs to the UID. This grants admin access immediately.',
+                    ) +
+                      '\n' +
+                      url +
+                      '\nUID ' +
+                      uid,
+                  )
+                )
+                  await mutate({ action: 'invite', target: uid, pending: url })
+              }}
+            >
+              <input
+                name="uid"
+                aria-label={'UID ' + url}
+                placeholder={tr('补填知乎 UID', 'Enter Zhihu UID')}
+                inputMode="numeric"
+                pattern="[1-9][0-9]{0,19}"
+                required
+              />
+              <button className="paper-primary" disabled={busy}>
+                {tr('确认授权', 'Grant access')}
+              </button>
+            </form>
+          )}
           {root && (
             <button disabled={busy} onClick={() => mutate({ action: 'cancel', target: url })}>
               {tr('撤销邀请', 'Cancel invite')}
@@ -711,7 +788,19 @@ function Settings() {
       if (fields.action !== 'preview') {
         await refetch()
         setEditing(null)
-        setMessage(tr('已保存', 'Saved'))
+        setMessage(
+          fields.action !== 'invite'
+            ? tr('已保存', 'Saved')
+            : result.granted
+              ? tr(
+                  '管理员权限已生效，刷新页面即可使用。',
+                  'Access granted. Refresh to use administrator tools.',
+                )
+              : tr(
+                  '尚未匹配到账号，请在下方待匹配记录中补填知乎 UID。',
+                  'No account matched. Enter the Zhihu UID in the pending row below.',
+                ),
+        )
       }
       return result
     } catch (e) {

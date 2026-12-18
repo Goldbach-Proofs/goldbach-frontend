@@ -208,9 +208,9 @@ test('a new report is shown once and links to the latest update in both language
   assert.equal(await gallery.getAttribute('href'), '/?view=papers&lang=zh')
   assert.deepEqual(
     await page
-      .locator('#story-title, #story-news-title, #community-title')
+      .locator('#story-title, #story-news-title, #rankings, #community-title')
       .evaluateAll((nodes) => nodes.map((n) => n.id)),
-    ['story-title', 'story-news-title', 'community-title'],
+    ['story-title', 'story-news-title', 'rankings', 'community-title'],
   )
   const report = 'https://zhuanlan.zhihu.com/p/2115910517739082842'
   await dialog.waitFor()
@@ -1973,7 +1973,7 @@ test('desk profile keeps the current board and recovers after a temporary refres
   await page.locator('#lemma-search').fill('prime')
   board.catalogue_revision = 'catalogue-2'
   await poll()
-  await page.waitForLoadState('networkidle')
+  await page.locator('.load-error button').waitFor()
   assert.equal(calls, 2)
   assert.match(await page.locator('#page-title').innerText(), /Title 1/)
   assert.equal(await page.locator('.load-error button').count(), 1)
@@ -2176,7 +2176,7 @@ test('graded cards form a responsive gallery and the full abstract opens separat
   const papers = ['SSR', 'SR', 'R', 'C'].map((grade, i) => ({
     grade,
     id: String(i),
-    title: 'Paper ' + i,
+    title: i === 1 ? 'A long mathematical research title '.repeat(4) : 'Paper ' + i,
     authors: ['Community'],
     abstract: 'Long abstract. '.repeat(100),
     source: 'github',
@@ -2201,6 +2201,16 @@ test('graded cards form a responsive gallery and the full abstract opens separat
       count,
     )
   }
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.waitForFunction(() => Number(document.querySelector('.paper-excerpt').style.webkitLineClamp) > 4)
+  const lines = await page
+    .locator('.paper-excerpt')
+    .evaluateAll((nodes) => nodes.map((n) => Number(n.style.webkitLineClamp)))
+  assert.ok(lines[0] > lines[1])
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.waitForFunction(
+    () => Number(document.querySelector('.paper-excerpt').style.webkitLineClamp) === 4,
+  )
   await page.getByText('展开摘要').first().click()
   await page.getByRole('dialog').waitFor()
   await page.keyboard.press('Escape')
@@ -2233,4 +2243,49 @@ test('Research Results deals visible cards once in order and allows immediate in
   await page.getByRole('button', { name: 'SSR', exact: true }).click()
   assert.equal(await page.locator('.paper-grid article').count(), 1)
   assert.equal(await page.locator('.paper-deal').count(), 0)
+})
+
+test('admins grant exact Zhihu UIDs and resolve unmatched profile invitations', async (t) => {
+  const uid = '817512398918406145'
+  const url = 'https://www.zhihu.com/people/example'
+  let pending = false
+  const sent = []
+  const { page } = await visit(t, '/?view=settings&tab=members&lang=zh', 390, async (p) => {
+    p.on('dialog', (d) => d.accept())
+    await p.route('**/auth/zhihu/sponsors/library*', (r) => {
+      if (r.request().method() === 'POST') {
+        const fields = Object.fromEntries(new URLSearchParams(r.request().postData()))
+        sent.push(fields)
+        pending = fields.target === url
+        return r.fulfill({ json: { ok: true, granted: !pending } })
+      }
+      return r.fulfill({
+        json: {
+          role: 'admin',
+          csrf: 'test',
+          members: [],
+          invites: pending ? [url] : [],
+          bindable: pending ? [url] : [],
+        },
+      })
+    })
+  })
+  const target = page.getByLabel('Zhihu', { exact: true })
+  const add = page.getByRole('button', { name: '添加管理员' })
+  await target.fill(uid)
+  await add.click()
+  await page.getByText(/管理员权限已生效/).waitFor()
+  await target.fill(url)
+  await add.click()
+  await page.getByPlaceholder('补填知乎 UID').fill('42')
+  await page.getByRole('button', { name: '确认授权' }).click()
+  await page.getByText(/管理员权限已生效/).waitFor()
+  assert.deepEqual(
+    sent.map((f) => [f.action, f.target, f.pending, f.csrf]),
+    [
+      ['invite', uid, undefined, 'test'],
+      ['invite', url, undefined, 'test'],
+      ['invite', '42', url, 'test'],
+    ],
+  )
 })

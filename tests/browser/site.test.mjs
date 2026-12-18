@@ -2084,10 +2084,12 @@ test('paper library filters alternate sources on mobile and hides controls for v
       }),
     )
   })
-  await page.getByText('A proof').waitFor()
+  await page.getByRole('link', { name: 'A proof' }).waitFor()
+  assert.ok((await page.locator('select').boundingBox()).width >= 130)
   await page.locator('select').selectOption('zenodo')
   await page.getByText('展开摘要').click()
-  assert.equal(await page.locator('.paper-summary.collapsed').count(), 0)
+  await page.getByRole('dialog').getByText('关闭').click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.equal(await page.getByText('论文设置').count(), 0)
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true)
   await page.locator('input[type=search]').fill('missing')
@@ -2102,15 +2104,90 @@ test('paper admin previews a link and submits with the session CSRF', async (t) 
       if (params.get('action') === 'preview')
         return r.fulfill({ json: { paper: { title: 'Preview', authors: ['Ada'], abstract: 'Summary' } } })
       if (params.get('action') === 'save')
-        saved = params.get('csrf') === 'fixture' && params.get('url') === 'https://zenodo.org/records/123'
+        saved =
+          params.get('grade') === 'SSR' &&
+          params.get('csrf') === 'fixture' &&
+          params.get('url') === 'https://zenodo.org/records/123'
       return r.fulfill({ json: { papers: [], csrf: 'fixture', role: 'admin' } })
     })
   })
   await page.getByText('添加论文').click()
   await page.locator('input[type=url]').fill('https://zenodo.org/records/123')
+  await page.getByLabel('论文评级').selectOption('SSR')
+  await page.locator('.paper-grade-editor .paper-badge').getByText('里程碑式突破').waitFor()
   await page.getByText('自动解析').click()
   await page.getByText('Preview', { exact: true }).waitFor()
   await page.getByText('确认保存').click()
   await page.getByText('已保存').waitFor()
   assert.equal(saved, true)
+})
+
+test('a non-root paper admin can reorder peers and change a published grade', async (t) => {
+  const papers = ['First', 'Second'].map((title, i) => ({
+    id: String(i + 1),
+    revision: 1,
+    source: 'github',
+    external_id: 'org/repo' + i,
+    title,
+    authors: ['Team'],
+    url: 'https://github.com/org/repo' + i,
+    status: 'published',
+    grade: 'SR',
+    pinned: false,
+  }))
+  const calls = []
+  const { page } = await visit(t, '/?view=settings&tab=papers&lang=zh', 390, async (p) => {
+    await p.route('**/auth/zhihu/sponsors/library*', (r) => {
+      const body = Object.fromEntries(new URLSearchParams(r.request().postData() || ''))
+      if (body.action) {
+        calls.push(body)
+        if (body.action === 'reorder') papers.reverse()
+        else papers[0].grade = body.grade
+      }
+      return r.fulfill({ json: { papers, csrf: 'fixture', role: 'admin' } })
+    })
+  })
+  await page.getByRole('button', { name: '↓ 下移' }).first().click()
+  await page.locator('article').first().getByText('Second').waitFor()
+  assert.equal(calls[0].target, '2')
+  await page.getByLabel('论文评级').first().selectOption('EX')
+  await page.locator('article[data-grade=EX]').waitFor()
+  assert.equal(calls[1].grade, 'EX')
+  assert.equal(calls[1].status, 'published')
+  await page.getByRole('button', { name: 'SR', exact: true }).click()
+  assert.equal(await page.locator('article').count(), 1)
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true)
+})
+
+test('graded cards form a responsive gallery and the full abstract opens separately', async (t) => {
+  const papers = ['SSR', 'SR', 'R', 'C'].map((grade, i) => ({
+    grade,
+    id: String(i),
+    title: 'Paper ' + i,
+    authors: ['Community'],
+    abstract: 'Long abstract. '.repeat(100),
+    source: 'github',
+    external_id: 'org/paper' + i,
+    url: 'https://github.com/org/paper' + i,
+  }))
+  const { page } = await visit(t, '/?view=papers&lang=zh', 1280, (p) =>
+    p.route('**/api/frontend/papers*', (r) => r.fulfill({ json: { papers } })),
+  )
+  const cards = page.locator('.paper-grid article')
+  await cards.first().waitFor()
+  for (const [width, count] of [
+    [1280, 3],
+    [820, 2],
+    [390, 1],
+  ]) {
+    await page.setViewportSize({ width, height: 900 })
+    assert.equal(
+      await cards.evaluateAll((nodes) => nodes.filter((n) => n.offsetTop === nodes[0].offsetTop).length),
+      count,
+    )
+  }
+  await page.getByText('展开摘要').first().click()
+  await page.getByRole('dialog').waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
 })

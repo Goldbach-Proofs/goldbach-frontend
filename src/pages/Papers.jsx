@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
@@ -13,12 +13,125 @@ const settings = '/?view=settings&lang=' + lang
 const publicPage = '/?view=papers&lang=' + lang
 const units = '/auth/zhihu/sponsors?lang=' + lang
 const providers = { arxiv: 'arXiv', hexagon: 'Hexagon', zenodo: 'Zenodo', github: 'GitHub' }
+const tiers = {
+  EX: ['Exceptional', tr('千禧年级突破', 'Millennium breakthrough')],
+  UR: ['Ultra Rare', tr('世纪级突破', 'Breakthrough of the century')],
+  SSR: ['Super Special Rare', tr('里程碑式突破', 'Milestone breakthrough')],
+  SR: ['Super Rare', tr('顶尖研究成果', 'Outstanding research')],
+  R: ['Rare', tr('领域重大突破', 'Major advance in the field')],
+  N: ['Normal', tr('重要研究进展', 'Significant progress')],
+  C: ['Common', tr('研究进展', 'Research progress')],
+  '': ['', tr('暂未评级', 'Unrated')],
+}
+function StarChart({ level, variant }) {
+  const points = Array.from({ length: 12 }, (_, i) =>
+    [Math.cos((i * Math.PI) / 6) * 65, Math.sin((i * Math.PI) / 6) * 65].map(Math.round),
+  )
+  return (
+    <svg
+      className="paper-chart"
+      viewBox="-420 -64 620 128"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+    >
+      <g opacity=".65" strokeWidth=".8">
+        {[51, 56, 76, 84, 142, 174].map((radius) => (
+          <circle key={radius} r={radius} />
+        ))}
+        <circle r="70" strokeWidth="5" strokeDasharray="1 5.11" />
+        <circle r="150" strokeWidth="8" strokeDasharray="1 6.85" />
+        {points.map(([x, y], i) => (
+          <g key={i}>
+            <path d={'M' + x + ' ' + y + 'L' + points[(i + 5) % 12].join(' ')} />
+            <circle cx={x} cy={y} r="2.5" fill="currentColor" />
+          </g>
+        ))}
+        <ellipse rx="274" ry="27" transform="rotate(-12)" />
+        <ellipse rx="248" ry="54" transform="rotate(16)" />
+        <path d="M-430 0H205 M-360 4H-90M90 -4H205" />
+      </g>
+      <g transform={'rotate(' + (variant % 4) * 11.25 + ')'}>
+        <g className="paper-emblem">
+          {[0, 90, 180, 270].map((deg) => (
+            <g key={deg} transform={'rotate(' + deg + ')'}>
+              <path d="M0 -54L10 -15L31 -31L15 -10L54 0L0 0Z" fill="currentColor" strokeWidth="1" />
+              <path d="M0 -54L0 -12L10 -15Z M31 -31L9 -9L15 -10Z" fill="var(--sky)" stroke="none" />
+            </g>
+          ))}
+          <path d="M0 -22L17 0L0 22L-17 0Z" fill="var(--sky)" strokeWidth="2" />
+          <path d="M0 -14L10 0L0 14L-10 0Z" fill="white" />
+        </g>
+      </g>
+      {Array.from({ length: 24 + level * 6 }, (_, i) => (
+        <path
+          key={i}
+          transform={
+            'translate(' +
+            (((i * 137) % 615) - 416) +
+            ' ' +
+            (((i * i * 17 + i * 7) % 127) - 63) +
+            ') scale(' +
+            (i % 5 === 0 ? 1.5 : 0.3 + (i % 4) * 0.15) +
+            ')'
+          }
+          fill="white"
+          stroke="none"
+          d="M0 -5L1 -1L4 0L1 1L0 5L-1 1L-4 0L-1 -1Z"
+        />
+      ))}
+    </svg>
+  )
+}
+
+function Badge({ grade, variant = 0 }) {
+  const [full, label] = tiers[grade] || tiers['']
+  if (!grade) return <span className="paper-unrated">{label}</span>
+  const level = 7 - Object.keys(tiers).indexOf(grade)
+  return (
+    <div className="paper-badge" title={full}>
+      <StarChart level={level} variant={variant} />
+      <strong>{grade}</strong>
+      <span className="tier-caption">
+        <span aria-hidden="true" className="tier-stars">
+          {'★'.repeat(level)}
+        </span>
+        {label}
+      </span>
+      <span aria-hidden="true" className="tier-english">
+        {full}
+      </span>
+    </div>
+  )
+}
+function GradeSelect({ grade, change, busy }) {
+  return (
+    <select
+      aria-label={tr('论文评级', 'Paper grade')}
+      disabled={busy}
+      value={grade || ''}
+      onChange={(e) => change(e.target.value)}
+    >
+      {Object.entries(tiers).map(([key, [, label]]) => (
+        <option key={key} value={key}>
+          {key} {label}
+        </option>
+      ))}
+    </select>
+  )
+}
+const resourceLabels = {
+  Lean: tr('证明源码', 'Proof'),
+  Reproduction: tr('独立复现', 'Reproduction'),
+  Discussion: tr('研究讨论', 'Discussion'),
+}
 const labels = {
   published: tr('已发布', 'Published'),
   hidden: tr('已隐藏', 'Hidden'),
   deleted: tr('已删除', 'Deleted'),
 }
 const errors = {
+  grade: tr('请在相同评级和置顶状态下排序。', 'Reorder papers with matching grades and pin status.'),
   duplicate: tr('已收录或已邀请，请查看已有记录。', 'Already listed or invited.'),
   profile: tr('请输入知乎个人主页链接或主页 ID。', 'Enter a Zhihu profile link or slug.'),
   link: tr('无法解析。请检查来源、编号或稍后重试。', 'Check the source and identifier or try again later.'),
@@ -37,8 +150,8 @@ async function request(fields) {
   return data
 }
 
-function Paper({ paper: p, edit, mutate, busy, admin }) {
-  const [open, setOpen] = useState(false)
+function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
+  const detail = useRef(null)
   const [copy, setCopy] = useState('')
   async function cite() {
     const key = p.source + p.external_id.replace(/[^a-zA-Z0-9]/g, '')
@@ -62,12 +175,21 @@ function Paper({ paper: p, edit, mutate, busy, admin }) {
   }
   const links = [p.url, ...(p.related || [])]
   return (
-    <article className="paper-entry">
+    <article
+      className="paper-entry"
+      data-grade={p.grade || ''}
+      onDragOver={drop ? (e) => e.preventDefault() : undefined}
+      onDrop={drop}
+    >
+      <div className="paper-tools paper-head">
+        <Badge grade={p.grade} variant={p.position || 0} />
+        {controls}
+      </div>
       <div className="paper-tools">
         {p.pinned && <b>{tr('置顶', 'Pinned')}</b>}
         <span className="paper-label">{providers[p.source]}</span>
-        <span>
-          {p.external_id} {p.version}
+        <span className="paper-id">
+          {p.source === 'github' ? p.external_id.split('/').slice(0, 2).join('/') : p.external_id} {p.version}
         </span>
         <time>{p.published_at}</time>
         {p.source_status && p.source_status !== 'published' && <span>{p.source_status}</span>}
@@ -81,18 +203,43 @@ function Paper({ paper: p, edit, mutate, busy, admin }) {
       <p className="paper-authors">{p.authors.join(' · ')}</p>
       {p.abstract && (
         <>
-          <Formula as="p" className={'paper-summary' + (open ? '' : ' collapsed')} inline={false}>
-            {p.abstract}
+          <Formula as="p" className="paper-excerpt" inline={false}>
+            {lang === 'zh' && p.abstract_zh ? p.abstract_zh : p.abstract}
           </Formula>
-          <button aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? tr('收起摘要', 'Collapse') : tr('展开摘要', 'Full abstract')}
+          <button className="paper-expand" aria-haspopup="dialog" onClick={() => detail.current.showModal()}>
+            {tr('展开摘要', 'Full abstract')}
           </button>
+          <dialog ref={detail} className="paper-detail" aria-label={p.title}>
+            <form method="dialog">
+              <button>{tr('关闭', 'Close')} ×</button>
+            </form>
+            <h2>
+              <Formula>{p.title}</Formula>
+            </h2>
+            <p className="paper-authors">{p.authors.join(' · ')}</p>
+            {lang === 'zh' && p.abstract_zh && (
+              <Formula as="p" className="paper-summary" inline={false}>
+                {p.abstract_zh}
+              </Formula>
+            )}
+            <Formula as="p" className="paper-summary" inline={false}>
+              {p.abstract}
+            </Formula>
+            <a href={safeLink(p.url)} target="_blank" rel="noreferrer">
+              {tr('查看原文', 'Read original')} ↗
+            </a>
+          </dialog>
         </>
       )}
       <div className="paper-tools paper-links">
         {links.map((url) => (
           <a key={url} href={safeLink(url)} target="_blank" rel="noreferrer">
             {url === p.url ? providers[p.source] : url.includes('zenodo.org') ? 'Zenodo' : 'GitHub'} ↗
+          </a>
+        ))}
+        {p.resources?.map(([name, url]) => (
+          <a key={url} href={safeLink(url)} target="_blank" rel="noreferrer">
+            {resourceLabels[name] || name} ↗
           </a>
         ))}
         {p.pdf && (
@@ -137,6 +284,8 @@ function Editor({ item, mutate, busy, close }) {
   const [preview, setPreview] = useState(item)
   const [refresh, setRefresh] = useState(false)
   const [overrides, setOverrides] = useState(item?.overrides || {})
+  const [grade, setGrade] = useState(item?.grade || '')
+  const [reason, setReason] = useState(item?.grade_reason || '')
   const [pin, setPin] = useState(!!item?.pinned)
   const [hidden, setHidden] = useState(item?.status !== 'published' && !!item)
   async function parse() {
@@ -155,13 +304,15 @@ function Editor({ item, mutate, busy, close }) {
       ...(item ? { id: item.id, revision: item.revision } : {}),
       status: hidden ? 'hidden' : 'published',
       pinned: Number(pin),
+      grade,
+      grade_reason: reason,
       ...Object.fromEntries(
         Object.entries(overrides).map(([k, v]) => [k, Array.isArray(v) ? v.join('\n') : v]),
       ),
     })
   }
   return (
-    <form className="paper-entry paper-editor" onSubmit={submit}>
+    <form data-grade={grade} className="paper-entry paper-editor" onSubmit={submit}>
       <h2>{item ? tr('编辑论文', 'Edit paper') : tr('添加论文', 'Add paper')}</h2>
       <label>
         {tr('论文链接（必填）', 'Paper URL (required)')}
@@ -178,6 +329,14 @@ function Editor({ item, mutate, busy, close }) {
         />
       </label>
       <small>arXiv · Hexagon · Zenodo · GitHub</small>
+      <div className="paper-tools paper-grade-editor">
+        <GradeSelect grade={grade} change={setGrade} busy={busy} />
+        <Badge grade={grade} />
+      </div>
+      <label>
+        {tr('评级理由（选填，仅管理员可见）', 'Rating note (optional, admins only)')}
+        <textarea maxLength={500} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
       {preview && (
         <>
           <h3>{preview.title}</h3>
@@ -213,7 +372,7 @@ function Editor({ item, mutate, busy, close }) {
         <button disabled={busy} className="paper-primary">
           {busy ? tr('处理中…', 'Working…') : preview ? tr('确认保存', 'Save') : tr('自动解析', 'Preview')}
         </button>
-        {preview && (
+        {preview && item?.kind !== 'research' && (
           <button type="button" disabled={busy} onClick={parse}>
             {tr('重新解析', 'Refresh metadata')}
           </button>
@@ -315,21 +474,112 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
   const [q, setQ] = useState('')
   const [src, setSrc] = useState('')
   const [page, setPage] = useState(0)
+  const [tier, setTier] = useState('all')
+  const [latest, setLatest] = useState(false)
   const matches = papers.filter(
     (p) =>
-      (!src || p.source === src || p.related?.some((url) => url.includes(src + '.'))) &&
-      [p.title, ...p.authors, p.external_id, ...(p.related || [])]
+      (tier === 'all' || (p.grade || '') === tier) &&
+      (!src ||
+        p.source === src ||
+        [...(p.related || []), ...(p.resources || []).map((r) => r[1])].some((url) =>
+          url.includes(src + '.'),
+        )) &&
+      [
+        p.title,
+        ...p.authors,
+        p.external_id,
+        p.abstract_zh || '',
+        ...(p.related || []),
+        ...(p.resources || []).map((r) => r[1]),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
   )
-  const current = Math.min(page, Math.max(0, Math.ceil(matches.length / 10) - 1))
+  if (latest) matches.sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''))
+  function shift(from, to) {
+    if (!from || !to || busy || from === to) return
+    mutate({
+      action: 'reorder',
+      id: from.id,
+      revision: from.revision,
+      target: to.id,
+      target_revision: to.revision,
+    })
+  }
+  function tools(p) {
+    const group = matches.filter((x) => x.grade === p.grade && x.pinned === p.pinned)
+    const i = group.indexOf(p)
+    return (
+      <div className="paper-tools paper-controls">
+        <GradeSelect
+          grade={p.grade}
+          busy={busy}
+          change={(grade) =>
+            mutate({
+              action: 'save',
+              grade,
+              id: p.id,
+              revision: p.revision,
+              pinned: Number(p.pinned),
+              status: p.status,
+            })
+          }
+        />
+        {!latest && (
+          <>
+            <span
+              draggable={!busy}
+              className="paper-grip"
+              title={tr('拖动调整同级顺序', 'Drag to reorder peers')}
+              onDragStart={(e) => e.dataTransfer.setData('application/x-paper-id', p.id)}
+            >
+              ⠿
+            </span>
+            <button disabled={busy || !i} onClick={() => shift(p, group[i - 1])}>
+              ↑ {tr('上移', 'Up')}
+            </button>
+            <button disabled={busy || i === group.length - 1} onClick={() => shift(p, group[i + 1])}>
+              ↓ {tr('下移', 'Down')}
+            </button>
+          </>
+        )}
+      </div>
+    )
+  }
+  const current = Math.min(page, Math.max(0, Math.ceil(matches.length / 12) - 1))
   function move(to) {
     setPage(to)
     window.scrollTo(0, 0)
   }
   return (
     <>
+      <div className="tier-bar" aria-label={tr('评级筛选', 'Grade filters')}>
+        {['all', ...Object.keys(tiers)].map((g) => (
+          <button
+            key={g}
+            data-grade={g}
+            title={tiers[g]?.join(' · ')}
+            aria-pressed={tier === g}
+            onClick={() => {
+              setTier(g)
+              setPage(0)
+            }}
+          >
+            {g === 'all' ? tr('全部', 'All') : g || tiers[''][1]}
+          </button>
+        ))}
+        <button
+          className="paper-order"
+          aria-pressed={latest}
+          onClick={() => {
+            setLatest(!latest)
+            setPage(0)
+          }}
+        >
+          {latest ? tr('最新发表 ↓', 'Newest ↓') : tr('评级优先 ↓', 'Grade ↓')}
+        </button>
+      </div>
       <div className="paper-tools paper-filter">
         <input
           type="search"
@@ -365,16 +615,34 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
           ))}
       </div>
       {!matches.length && <p>{tr('没有符合条件的论文。', 'No matching papers.')}</p>}
-      {matches.slice(current * 10, current * 10 + 10).map((p) => (
-        <Paper key={p.id} paper={p} {...{ admin, edit, mutate, busy }} />
-      ))}
-      {matches.length > 10 && (
+      <div className="paper-grid">
+        {matches.slice(current * 12, current * 12 + 12).map((p) => (
+          <Paper
+            key={p.id}
+            paper={p}
+            controls={edit && tools(p)}
+            drop={
+              edit && !latest
+                ? (e) => {
+                    e.preventDefault()
+                    shift(
+                      papers.find((x) => x.id === e.dataTransfer.getData('application/x-paper-id')),
+                      p,
+                    )
+                  }
+                : undefined
+            }
+            {...{ admin, edit, mutate, busy }}
+          />
+        ))}
+      </div>
+      {matches.length > 12 && (
         <div className="paper-tools paper-pages">
           <button disabled={!current} onClick={() => move(current - 1)}>
             {tr('上一页', 'Previous')}
           </button>
-          {current + 1} / {Math.ceil(matches.length / 10)}
-          <button disabled={(current + 1) * 10 >= matches.length} onClick={() => move(current + 1)}>
+          {current + 1} / {Math.ceil(matches.length / 12)}
+          <button disabled={(current + 1) * 12 >= matches.length} onClick={() => move(current + 1)}>
             {tr('下一页', 'Next')}
           </button>
         </div>
@@ -483,8 +751,8 @@ export default function Papers() {
           <>
             <p>
               {tr(
-                '浏览研究成果、预印本与形式化证明。收录不代表已通过同行评审。',
-                'Explore research, preprints and formal proofs. Inclusion does not imply peer review.',
+                '浏览论文、预印本与形式化证明。评级由社区管理员评定，仅供参考，不代表同行评审或获奖。',
+                'Explore papers, preprints and formal proofs. Community ratings do not imply peer review or awards.',
               )}
             </p>
             <PublicLibrary />

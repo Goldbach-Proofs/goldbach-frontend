@@ -79,11 +79,14 @@ test('site and desk prompts copy distinct scopes and the leaderboard links to th
     assert.equal(copies.length, 2)
     assert.ok(copies[0].includes('/problems/?lang=' + lang))
     assert.match(copies[0], /tasks --problem <desk>/)
+    assert.ok(copies[0].includes('tasks --problem <desk> --limit 20 --include-challenges --full-statement'))
+    assert.match(copies[0], /challenge_only=true/)
     assert.match(copies[0], /submit --gap ID --problem <desk>/)
     assert.ok(copies[1].includes('--problem ' + slug))
     assert.match(copies[0], /goldbach-cli skills show goldbach-cli/)
     assert.match(copies[0], /submit proof\.lean --gap ID --problem <desk> --dry-run/)
     if (path === '/') {
+      assert.ok(copies[1].includes('tasks --problem goldbach --limit 20 --include-challenges --full-statement'))
       assert.match(copies[1], /goldbach-cli status --gap ID --problem goldbach --wait/)
       assert.doesNotMatch(copies[1], /<desk>|goldbach_cli\.py/)
     }
@@ -146,6 +149,41 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   await page.locator('#site-rankings-list').getByText('@hour-leader').waitFor()
   assert.equal(await impact.innerText(), '影响分 0')
   assert.doesNotMatch(await siteHeading.innerText(), /位贡献者/)
+  await page.locator('[data-site-mode=agents]').click()
+  await page.locator('#site-rankings .agent-ranking-row').getByText('Site Provider').waitFor()
+  assert.equal(await page.locator('#site-rankings .ranking-impact-method').count(), 0)
+  await page.locator('#site-rankings .provider-toggle').click()
+  await page.locator('#site-rankings .provider-models-list').getByText('Site Model A').waitFor()
+  await page.locator('#site-rankings [data-agent-dimension=models]').click()
+  await page.locator('#site-rankings .agent-ranking-row').getByText('Site Model A').waitFor()
+  await page.locator('#site-rankings [data-agent-dimension=harnesses]').click()
+  await page.locator('#site-rankings .agent-ranking-row').getByText('Codex').waitFor()
+  assert.ok(
+    requests.some(
+      (url) =>
+        url.pathname === '/api/rankings' &&
+        url.searchParams.get('scope') === 'site' &&
+        url.searchParams.get('mode') === 'providers',
+    ),
+  )
+  assert.ok(
+    requests.some(
+      (url) =>
+        url.pathname === '/api/rankings' &&
+        url.searchParams.get('scope') === 'site' &&
+        url.searchParams.get('mode') === 'models',
+    ),
+  )
+  assert.ok(
+    requests.some(
+      (url) =>
+        url.pathname === '/api/rankings' &&
+        url.searchParams.get('scope') === 'site' &&
+        url.searchParams.get('mode') === 'harnesses',
+    ),
+  )
+  await page.locator('[data-site-mode=all_time]').click()
+  await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
   await page.locator('[data-ranking-mode=agents]').click()
   await page.locator('.provider-toggle').click()
   await page.locator('.provider-models-list').getByText('Example Model').waitFor()

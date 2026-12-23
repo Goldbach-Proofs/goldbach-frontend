@@ -1,6 +1,7 @@
 import { select, zoom, zoomIdentity, easeCubicInOut } from 'd3'
 import { cameraAt, constrainCamera, maxZoom, restoreCamera, saveCamera, zoomCamera } from './atlas-camera.mjs'
 import { tr } from './config.mjs'
+import { approach, pacer } from './frames.mjs'
 import { MAP_FLOW_SPEED } from './motion.mjs'
 import { findAtlasNode, previewTrace, routeAt, routeLabels, sectorRim, sectorTally } from './atlas-layout.mjs'
 import { backgroundPaths, flowPaths, isBridge } from './atlas-links.mjs'
@@ -179,7 +180,7 @@ function routeEdge(ctx, { cx, cy, radius }, scale) {
   return ctx.createRadialGradient(cx, cy, radius - feather, cx, cy, radius + feather * 0.4)
 }
 
-function highlightRoute(ctx, route, scale, colors) {
+function highlightRoute(ctx, route, scale, colors, opacity = 1) {
   const { cx, cy, radius } = route
   const edge = colors.sector
   const surface = routeEdge(ctx, route, scale)
@@ -188,25 +189,31 @@ function highlightRoute(ctx, route, scale, colors) {
   surface.addColorStop(0.68, edge + (colors.dark ? '99' : '73'))
   surface.addColorStop(1, edge + '00')
   ctx.fillStyle = surface
-  ctx.globalAlpha = 1
+  ctx.globalAlpha = opacity
   const r = radius + 2 / scale
   ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r)
 }
 
 // The graph and its highlights are static. Only the gradient overlay moves.
-function paint(ctx, layout, camera, view, colors, previewScale = 0) {
+// `plain` is the finished picture of the same map with nothing selected.
+function paint(ctx, layout, camera, view, colors, previewScale = 0, plain = null) {
   const { width, height, links, graph } = layout
   const { k, x, y } = camera
   const { focus, matches, edges, highlight } = view
+  const active = focus?.nodes || matches
+  const faint = plain && (active || highlight)
   ctx.clearRect(0, 0, width, height)
   ctx.save()
+  if (faint) {
+    ctx.globalAlpha = 0.09
+    ctx.drawImage(plain, 0, 0, width, height)
+  }
   ctx.translate(x, y)
   ctx.scale(k, k)
   const inView = (n) =>
     n.x * k + x >= -24 && n.x * k + x <= width + 24 && n.y * k + y >= -24 && n.y * k + y <= height + 24
   // Size the cached drag preview for the destination scale.
   const scale = previewScale || k
-  const active = focus?.nodes || matches
   const emphasis = []
   let flowing = []
   if (scale < 3) for (const sector of layout.sectors) background(ctx, sector, scale, colors, view)
@@ -257,6 +264,7 @@ function paint(ctx, layout, camera, view, colors, previewScale = 0) {
   for (const n of graph.nodes) {
     if (!inView(n) || (view.linkedOnly && !n.linked)) continue
     const on = (!active || active.has(n)) && (!highlight || n.field === highlight)
+    if (!on && faint) continue
     const color = colors[n.state]
     const isolated = !active && !n.linked && scale < 2
     const r = Math.min(5.8, n.size * scale ** 0.78 * (isolated ? colors.isolatedSize : 1)) / scale
@@ -318,11 +326,32 @@ function paint(ctx, layout, camera, view, colors, previewScale = 0) {
   return { targets, badges, starRadius, lights: focus ? [] : flowPaths(flowing, k, width, false) }
 }
 
+// Shade the map around the route being inspected, and mark its edge.
+function paintLens(ctx, { width, height }, { x, y, r, ring, shade }, colors) {
+  ctx.clearRect(0, 0, width, height)
+  const route = { cx: x, cy: y, radius: r }
+  if (shade > 0) {
+    ctx.globalAlpha = shade
+    ctx.fillStyle = colors.wash
+    if (ring > 0) {
+      const edge = routeEdge(ctx, route, 1)
+      const inside = Math.round(255 * (1 - ring / 2))
+      edge.addColorStop(0, colors.wash + inside.toString(16).padStart(2, '0'))
+      edge.addColorStop(1, colors.wash)
+      ctx.fillStyle = edge
+    }
+    ctx.fillRect(0, 0, width, height)
+  }
+  if (ring > 0) highlightRoute(ctx, route, 1, colors, ring)
+}
+
 // Prefer the side covering the fewest neighbours. Never cover the pointer.
-function choosePanel({ width, height }, camera, trace) {
+// An open panel stays on its side for as long as that is possible.
+function choosePanel({ width, height }, camera, trace, open) {
   const margin = Math.min(width * 0.46, 352) + 40
   const centre = camera.applyX(trace.node.x)
   if (centre < margin || centre > width - margin) return centre < width / 2 ? 'right' : 'left'
+  if (open) return open
   let balance = 0
   for (const n of trace.nodes) {
     const [x, y] = camera.apply([n.x, n.y])
@@ -511,23 +540,12 @@ function mark(ctx, n, k, color, r, outline, opacity = 1) {
 // Cache the preview once per hover, even for very long proof chains.
 function paintPreview(ctx, layout, camera, focus, colors) {
   const { k, x, y } = camera
-  const { node, paths, before, after, group } = focus
+  const { node, paths, before, after } = focus
   const busy = paths.length > 44
   ctx.clearRect(0, 0, layout.width, layout.height)
   ctx.save()
-  ctx.fillStyle = colors.wash
-  ctx.globalAlpha = node.linked || node.origin || node.cuts?.length ? 0.8 : 0.48
   ctx.translate(x, y)
   ctx.scale(k, k)
-  // Leave the local route visible underneath the dependency preview.
-  if (group) {
-    const wash = routeEdge(ctx, group, k)
-    wash.addColorStop(0, colors.wash + '80')
-    wash.addColorStop(1, colors.wash)
-    ctx.fillStyle = wash
-  }
-  ctx.fillRect(-x / k, -y / k, layout.width / k, layout.height / k)
-  if (group) highlightRoute(ctx, group, k, colors)
   paintOrigin(ctx, node, k, colors)
   traceLinks(ctx, paths, k, colors, true)
   for (const [depths, color] of [
@@ -646,8 +664,25 @@ function coversViewport(cache, camera, width, height) {
   return x <= 0 && y <= 0 && x + k * width >= width && y + k * height >= height
 }
 
+const disc = (radius, [x, y]) => `circle(${radius}px at ${x}px ${y}px)`
+
+// How far a preview reaches on screen from the lemma it belongs to.
+function reachOf({ width, height }, camera, trace, labels, [x, y]) {
+  let reach = 40
+  for (const n of trace.nodes) {
+    const [u, v] = camera.apply([n.x, n.y])
+    reach = Math.max(
+      reach,
+      Math.hypot(Math.max(0, Math.min(width, u)) - x, Math.max(0, Math.min(height, v)) - y),
+    )
+  }
+  for (const box of labels)
+    reach = Math.max(reach, Math.hypot(Math.max(x - box.x, box.x + box.w - x), Math.abs(box.y - y) + 16))
+  return reach + 24
+}
+
 export function mountAtlas(
-  { canvas, trails, particles, preview, cursor },
+  { picture, canvas, trails, particles, preview, lens, veil, cursor },
   layout,
   initial,
   callbacks,
@@ -664,6 +699,9 @@ export function mountAtlas(
   }
   const ctx = context(canvas)
   const traceLayer = context(trails)
+  // The shade has no fine detail. Repaint it at the plain screen resolution.
+  const lensLayer = context(lens, 1)
+  const veilLayer = context(veil)
   // Animate the streams and the conjecture without repainting the catalogue.
   const fx = context(particles, Math.min(ratio, 1.25))
   const surface = select(canvas)
@@ -675,16 +713,18 @@ export function mountAtlas(
     starRadius = 0,
     targets,
     frame,
-    previous = 0,
     moving = false
   let pointed = null,
     indicated = null,
     pendingNode,
     hoverTimer,
+    leaveTimer,
+    behind = null,
     labels = [],
     previewLights = []
+  const due = pacer()
   function tick(now) {
-    if (now - previous >= 1000 / 35) {
+    if (due(now)) {
       paintMotion(
         fx,
         layout,
@@ -696,7 +736,6 @@ export function mountAtlas(
         colors,
         pointed ? 0 : starRadius,
       )
-      previous = now
     }
     frame = requestAnimationFrame(tick)
   }
@@ -709,19 +748,127 @@ export function mountAtlas(
     if (view.motion && !moving && (pointed ? previewLights.length : lights.length || starRadius))
       frame = requestAnimationFrame(tick)
   }
-  // Only touch the transparent foreground as the pointer crosses routes.
+  // Fade the streams in again whenever they start to follow other paths.
+  function changeLights() {
+    syncLights()
+    if (frame != null)
+      particles.animate({ opacity: [0, 1] }, { duration: 420, delay: pointed ? 160 : 0, fill: 'backwards' })
+  }
+
+  // The ring around a route glides after the pointer, and the shade behind a
+  // preview closes in and lifts with it. Neither repaints the catalogue.
+  let seen = { x: 0, y: 0, r: 0, ring: 0, shade: 0 },
+    aim = seen,
+    lensFrame,
+    lensTime
+  function glide(now) {
+    const seconds = Math.min(0.05, lensTime ? (now - lensTime) / 1000 : 1 / 120)
+    lensTime = now
+    let busy = false
+    for (const [key, rate, near] of [
+      ['x', 17, 0.2],
+      ['y', 17, 0.2],
+      ['r', 17, 0.2],
+      ['ring', 15, 0.01],
+      ['shade', 13, 0.006],
+    ]) {
+      seen[key] = approach(seen[key], aim[key], seconds, rate, near)
+      busy ||= seen[key] !== aim[key]
+    }
+    paintLens(lensLayer, layout, seen, colors)
+    lensFrame = busy ? requestAnimationFrame(glide) : null
+    if (!busy) lensTime = null
+  }
+  function look(route, shade = 0, now = !view.motion || moving) {
+    aim = route
+      ? { x: camera.applyX(route.cx), y: camera.applyY(route.cy), r: route.radius * camera.k, ring: 1, shade }
+      : { ...aim, ring: 0, shade }
+    // A ring that is not on screen yet opens in its place.
+    if (seen.ring < 0.04) seen = { ...seen, x: aim.x, y: aim.y, r: aim.r * 0.9 }
+    if (!now) {
+      lensFrame ??= requestAnimationFrame(glide)
+      return
+    }
+    cancelAnimationFrame(lensFrame)
+    lensFrame = lensTime = null
+    seen = { ...aim }
+    paintLens(lensLayer, layout, seen, colors)
+  }
   function indicate(route, force = false) {
     if (!force && indicated === route) return
     indicated = route
     callbacks.route(route)
-    if (pointed) return
+    if (!pointed) look(route)
+  }
+
+  // What disappears moves to a layer of its own. There it can still return to
+  // its lemma or dissolve, while the layers below already show the next state.
+  let veilCamera, fading, growth
+  function part(layers, frames, timing) {
+    fading?.cancel()
+    veilLayer.clearRect(0, 0, width, height)
+    for (const layer of layers) veilLayer.drawImage(layer, 0, 0, width, height)
+    veilCamera = camera
+    veil.style.transform = ''
+    veil.hidden = false
+    fading = veil.animate(frames, { ...timing, fill: 'forwards' })
+    fading.onfinish = () => {
+      veil.hidden = true
+      fading.cancel()
+    }
+  }
+  function followCamera() {
+    if (veil.hidden) return
+    const k = camera.k / veilCamera.k
+    const x = camera.x - k * veilCamera.x,
+      y = camera.y - k * veilCamera.y
+    veil.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${k})`
+  }
+  // Lines, points and names grow out of the lemma and return to it.
+  function grow(trace) {
+    const at = camera.apply([trace.node.x, trace.node.y])
+    const reach = reachOf(layout, camera, trace, labels, at)
+    growth = {
+      at,
+      reach,
+      run: view.motion
+        ? trails.animate(
+            { clipPath: [disc(12, at), disc(reach, at)] },
+            { duration: Math.min(640, 260 + reach * 0.55), easing: 'cubic-bezier(.22,.61,.2,1)' },
+          )
+        : null,
+    }
+  }
+  function shrink() {
+    if (!growth) return
+    const { at, reach, run } = growth
+    growth = null
+    const progress = run ? (run.effect.getComputedTiming().progress ?? 1) : 1
+    if (run) run.cancel()
+    if (view.motion && moving)
+      part([lens, trails], { opacity: [1, 0] }, { duration: 160, easing: 'ease-out' })
+    else if (view.motion)
+      part(
+        [trails],
+        { clipPath: [disc(12 + (reach - 12) * progress, at), disc(9, at)], opacity: [1, 0.9, 0] },
+        { duration: Math.min(330, 190 + reach * 0.2), easing: 'cubic-bezier(.45,0,.6,.75)' },
+      )
     traceLayer.clearRect(0, 0, width, height)
-    if (!route) return
-    traceLayer.save()
-    traceLayer.translate(camera.x, camera.y)
-    traceLayer.scale(camera.k, camera.k)
-    highlightRoute(traceLayer, route, camera.k, colors)
-    traceLayer.restore()
+  }
+  // Let the last picture of the map dissolve into the next one. The new one is
+  // nearly opaque long before the old one has gone, so shared points stay lit.
+  function dissolve() {
+    if (!view.motion) return
+    const flying = !preview.hidden
+    part(flying ? [] : [canvas, lens, trails], { opacity: [1, 0] }, { duration: 340, easing: 'ease-in-out' })
+    if (flying) {
+      veilLayer.save()
+      veilLayer.translate(shown.x, shown.y)
+      veilLayer.scale(shown.k, shown.k)
+      veilLayer.drawImage(preview, 0, 0, width, height)
+      veilLayer.restore()
+    }
+    picture.animate({ opacity: [0, 1] }, { duration: 340, easing: 'cubic-bezier(.2,.8,.4,1)' })
   }
   // One non-interactive ring marks a hit immediately. Never redraw the
   // catalogue or trace a chain while the mouse is crossing nearby nodes.
@@ -734,6 +881,11 @@ export function mountAtlas(
     const [x, y] = camera.apply([node.x, node.y])
     cursor.style.left = x + 'px'
     cursor.style.top = y + 'px'
+    if (!back && view.motion)
+      cursor.animate(
+        { scale: [0.35, 1], opacity: [0, 1] },
+        { duration: 180, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      )
     if (back) {
       returning = cursor.animate(
         [
@@ -750,25 +902,39 @@ export function mountAtlas(
       }
     }
   }
-  function pointAt(node, route = null) {
+  function groupAt(x, y) {
+    const route = routeAt(layout, x, y)
+    return route?.items.length > 1 && route.field !== 'external' ? route : null
+  }
+  function pointAt(node, route = null, dissolved = false) {
     placeCursor(null)
     clearTimeout(hoverTimer)
-    pendingNode = null
+    clearTimeout(leaveTimer)
+    leaveTimer = pendingNode = null
     if ((pointed?.node ?? null) === node) {
       if (!node) indicate(route)
       return
     }
+    if (dissolved) {
+      growth?.run?.cancel()
+      growth = null
+      traceLayer.clearRect(0, 0, width, height)
+      look(null, 0, true)
+    } else shrink()
     if (node) {
       const trace = previewTrace(layout, node)
-      trace.group = indicated
+      const group = groupAt(node.x, node.y)
       trace.paths = trace.paths.map(({ link, side, depth }) => ({
         link,
         tone: side === 'before' ? 'upstream' : 'downstream',
         direct: depth === 0,
       }))
-      trace.panel = choosePanel(layout, camera, trace)
+      trace.panel = choosePanel(layout, camera, trace, pointed?.panel)
       pointed = trace
       labels = paintPreview(traceLayer, layout, camera, trace, colors)
+      indicate(group)
+      look(group, node.linked || node.origin || node.cuts?.length ? 0.8 : 0.48)
+      grow(trace)
       previewLights = flowPaths(trace.paths, camera.k, width, true)
       callbacks.hover({ ...trace, point: camera.apply([node.x, node.y]) })
     } else {
@@ -776,11 +942,20 @@ export function mountAtlas(
       indicate(route, true)
       callbacks.hover(null)
     }
-    syncLights()
+    changeLights()
   }
 
   function clearHover() {
     if (pendingNode || pointed || indicated) pointAt(null)
+  }
+  // Crossing a gap between two lemmas does not close the preview.
+  function leaveSoon(route) {
+    placeCursor(null)
+    clearTimeout(hoverTimer)
+    pendingNode = null
+    behind = route
+    if (!pointed) indicate(route)
+    else leaveTimer ??= setTimeout(() => pointAt(null, behind), 120)
   }
   const intents = new AbortController()
   for (const type of ['scroll', 'blur', 'pagehide'])
@@ -788,7 +963,7 @@ export function mountAtlas(
   // Keep one viewport-sized texture, regardless of zoom. At high magnification
   // cache a wider area around the camera so pans stay sharp without repainting
   // thousands of links and labels on every device event.
-  let buffer, cached, overviewReady, dirty, cameraFrame, searchTimer, pendingClick
+  let buffer, cached, overviewReady, dirty, cameraFrame, searchTimer, pendingClick, shown, waiting
   let lastScale = +camera.k.toFixed(3),
     lastScaleTime = 0
   function reportScale(final) {
@@ -800,10 +975,33 @@ export function mountAtlas(
     lastScaleTime = now
     callbacks.scale(k)
   }
+  // The whole map takes thousands of points and halos to paint. Keep the plain
+  // picture: to return to, and as the faint ground behind a selection.
+  let plain
+  function render(target, at, scale) {
+    const home = at.k === 1 && !at.x && !at.y
+    const simple = !view.focus && !view.matches && !view.highlight && !view.searching
+    const fits =
+      home && plain?.colors === colors && plain.edges === view.edges && plain.linkedOnly === view.linkedOnly
+    if (fits && simple) {
+      target.clearRect(0, 0, width, height)
+      target.globalAlpha = 1
+      target.drawImage(plain.layer.canvas, 0, 0, width, height)
+      return plain.scene
+    }
+    const scene = paint(target, layout, at, view, colors, scale, fits ? plain.layer.canvas : null)
+    if (home && simple && scene) {
+      const layer = plain?.layer ?? context(document.createElement('canvas'))
+      layer.clearRect(0, 0, width, height)
+      layer.drawImage(target.canvas, 0, 0, width, height)
+      plain = { layer, scene, colors, edges: view.edges, linkedOnly: view.linkedOnly }
+    }
+    return scene
+  }
   function draw() {
     dirty = false
     overviewReady = camera.k === 1 && !camera.x && !camera.y
-    const scene = paint(ctx, layout, camera, view, colors)
+    const scene = render(ctx, camera)
     callbacks.badges(scene.badges)
     lights = scene.lights
     starRadius = scene.starRadius
@@ -817,13 +1015,17 @@ export function mountAtlas(
       const [x, y] = camera.invert([width / 2, height / 2])
       cached = k === 1 ? zoomIdentity : zoomIdentity.translate(width / 2 - x * k, height / 2 - y * k).scale(k)
       buffer ??= context(preview)
-      if (overviewReady && k === 1) buffer.drawImage(canvas, 0, 0, width, height)
-      else paint(buffer, layout, cached, view, colors, k === 1 ? 1 : camera.k)
+      if (overviewReady && k === 1) {
+        buffer.clearRect(0, 0, width, height)
+        buffer.drawImage(canvas, 0, 0, width, height)
+      } else render(buffer, cached, k === 1 ? 1 : camera.k)
     }
     const k = camera.k / cached.k
     const x = camera.x - k * cached.x
     const y = camera.y - k * cached.y
     preview.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${k})`
+    shown = { k, x, y }
+    followCamera()
     preview.hidden = false
     canvas.style.opacity = '0'
     reportScale(false)
@@ -845,19 +1047,21 @@ export function mountAtlas(
       if (e.type === 'wheel') return e.ctrlKey || e.metaKey || view.full || document.activeElement === canvas
       return !e.button
     })
-    .on('start', () => {
-      moving = true
-      pointAt(null)
-      syncLights()
-    })
     .on('zoom', ({ transform }) => {
       if (transform.k === camera.k && transform.x === camera.x && transform.y === camera.y) return
+      // Pressing a button alone moves nothing, so it leaves the preview open.
+      if (!moving) {
+        moving = true
+        pointAt(null)
+        syncLights()
+      }
       camera = transform
       dirty = true
       if (cameraFrame == null) cameraFrame = requestAnimationFrame(renderCamera)
     })
     .on('end', () => {
       destination = null
+      if (!moving) return
       moving = false
       cancelAnimationFrame(cameraFrame)
       cameraFrame = null
@@ -865,7 +1069,8 @@ export function mountAtlas(
       canvas.style.opacity = ''
       reportScale(true)
       if (dirty) draw()
-      else syncLights()
+      changeLights()
+      if (waiting) track(waiting)
     })
   surface.call(controller).on('dblclick.zoom', null).property('__zoom', camera)
   callbacks.scale(lastScale)
@@ -881,7 +1086,7 @@ export function mountAtlas(
       return
     }
     if (pointed) labels = paintPreview(traceLayer, layout, camera, pointed, colors)
-    else if (indicated) indicate(indicated, true)
+    paintLens(lensLayer, layout, seen, colors)
     draw()
   })
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
@@ -913,30 +1118,47 @@ export function mountAtlas(
           : 10) / camera.k
     return findAtlasNode(layout.tree, dirty ? view : { matches: targets }, x, y, radius)
   }
+  function track(e) {
+    // A pointer may come to rest before the map does. It counts once that stops.
+    waiting = moving ? e : null
+    if (moving || e.pointerType === 'touch' || e.buttons) return
+    const n = pick(e, true)
+    canvas.style.cursor = n ? 'pointer' : 'grab'
+    // Keep neighbours clickable without covering the pinned paths or search results.
+    if (view.focus || view.searching) return
+    if (!n) {
+      leaveSoon(groupAt(...camera.invert(eventPoint(e))))
+      return
+    }
+    // Small movements over the same lemma must not restart the timer.
+    if (n === pendingNode) return
+    clearTimeout(hoverTimer)
+    clearTimeout(leaveTimer)
+    leaveTimer = pendingNode = null
+    if (n === pointed?.node) {
+      placeCursor(null)
+      return
+    }
+    pendingNode = n
+    placeCursor(n)
+    if (!pointed) indicate(groupAt(n.x, n.y))
+    // An open preview moves on sooner than the first one appears.
+    const wait = pointed ? 60 : layout.spacing * camera.k < 14 ? 150 : 100
+    hoverTimer = setTimeout(() => pointAt(n), wait)
+  }
   surface
-    .on('pointermove.atlas', (e) => {
-      if (moving || e.pointerType === 'touch' || e.buttons) return
-      const n = pick(e, true)
-      canvas.style.cursor = n ? 'pointer' : 'grab'
-      // Keep neighbours clickable without covering the pinned paths or search results.
-      if (view.focus || view.searching) return
-      // Small movements over the same lemma must not restart the timer.
-      if (n && (n === pointed?.node || n === pendingNode)) return
-      const [x, y] = n ? [n.x, n.y] : camera.invert(eventPoint(e))
-      const route = routeAt(layout, x, y)
-      pointAt(null, route?.items.length > 1 && route.field !== 'external' ? route : null)
-      if (n) {
-        pendingNode = n
-        placeCursor(n)
-        hoverTimer = setTimeout(() => pointAt(n), layout.spacing * camera.k < 14 ? 150 : 100)
-      }
+    .on('pointermove.atlas', track)
+    .on('pointerleave.atlas', () => {
+      waiting = null
+      leaveSoon(null)
     })
-    .on('pointerleave.atlas pointercancel.atlas', clearHover)
+    .on('pointercancel.atlas', clearHover)
     .on('click.atlas', (e) => {
       if (e.defaultPrevented || moving) return
       // Give double-click precedence over picking a dot in a dense region.
       clearTimeout(pendingClick)
       const n = pick(e)
+      if (n && n !== view.focus?.node && view.motion) placeCursor(n, true)
       pendingClick = setTimeout(
         () => {
           if (n) callbacks.pick(n)
@@ -962,7 +1184,12 @@ export function mountAtlas(
       const previous = view
       view = next
       const selectionChanged = previous.matches !== next.matches || previous.focus !== next.focus
-      if (selectionChanged) pointAt(null)
+      // Typing only repaints the map once it pauses.
+      const typing = next.searching && selectionChanged
+      if (selectionChanged) {
+        if (!typing) dissolve()
+        pointAt(null, null, !typing && view.motion)
+      }
       if (
         !selectionChanged &&
         previous.edges === next.edges &&
@@ -973,6 +1200,7 @@ export function mountAtlas(
         if (previous.motion !== next.motion) syncLights()
         return
       }
+      if (!selectionChanged) dissolve()
       cached = null
       overviewReady = false
       dirty = true
@@ -982,12 +1210,15 @@ export function mountAtlas(
         if (next.fit) fly(next.fit.target)
         else if (next.searching) fly(zoomIdentity)
       }
-      if (moving || !dirty) return
+      // A flight that is about to start paints the new view itself.
+      if (moving || destination || !dirty) return
       // The result list and hit tests use the latest query immediately.
       // Batch only the expensive redraw of the background during typing.
-      if (next.searching && selectionChanged) {
+      if (typing) {
         searchTimer = setTimeout(() => {
-          if (dirty && !moving) draw()
+          if (!dirty || moving) return
+          dissolve()
+          draw()
         }, 110)
       } else draw()
     },
@@ -1011,6 +1242,8 @@ export function mountAtlas(
       fly(zoomIdentity)
     },
     indicate,
+    // Where a lemma is on screen at this moment.
+    where: (node) => camera.apply([node.x, node.y]),
     field({ x, y, radius }) {
       const k = Math.max(1.5, Math.min(maxZoom, (0.47 * Math.min(width, height)) / radius))
       fly(constrainCamera(layout, null, cameraAt(x, y, k, width / 2, height / 2)))
@@ -1020,12 +1253,17 @@ export function mountAtlas(
       intents.abort()
       placeCursor(null)
       clearTimeout(hoverTimer)
+      clearTimeout(leaveTimer)
       clearTimeout(pendingClick)
       clearTimeout(searchTimer)
       cancelAnimationFrame(cameraFrame)
+      cancelAnimationFrame(lensFrame)
+      growth?.run?.cancel()
+      fading?.cancel()
+      veil.hidden = true
       preview.hidden = true
       canvas.style.opacity = ''
-      controller.on('start', null).on('zoom', null).on('end', null)
+      controller.on('zoom', null).on('end', null)
       surface.interrupt().on('.zoom', null).on('.atlas', null)
       cancelAnimationFrame(frame)
     },

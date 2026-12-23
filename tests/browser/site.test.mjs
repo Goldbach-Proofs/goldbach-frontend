@@ -759,10 +759,16 @@ test('a large atlas paints every star at 100% using only the shared structure an
     const { page } = await visit(t, '/?lang=' + lang + '#lemmas', width, async (p) => {
       await p.addInitScript(() => {
         const proto = CanvasRenderingContext2D.prototype
-        const { clearRect, arc } = proto
+        const { clearRect, arc, drawImage } = proto
         proto.clearRect = function (...args) {
-          if (this.canvas.matches?.('.atlas-canvas')) this.canvas.stars = []
+          if (this.canvas.stars || this.canvas.matches?.('.atlas-canvas')) this.canvas.stars = []
           return clearRect.apply(this, args)
+        }
+        // The plain map is kept, and copied back whole or as a faint ground.
+        proto.drawImage = function (source, ...args) {
+          const copies = source.stars?.map(([x, y, alpha, r]) => [x, y, alpha * this.globalAlpha, r])
+          if (copies) this.canvas.stars = [...(this.canvas.stars ?? []), ...copies]
+          return drawImage.call(this, source, ...args)
         }
         proto.arc = function (x, y, radius, ...args) {
           // Field outlines are stroked about a translated origin.
@@ -1250,6 +1256,115 @@ test('hover shows both directions through indirect lemma dependencies even with 
   await canvas.hover({ position: point('L-prime-correlation-0') })
   await page.locator('.atlas-tooltip').waitFor({ state: 'hidden' })
   assert.ok(!requests.some((url) => url.pathname === '/api/task'))
+})
+
+test('one preview follows the pointer between lemmas, opens into the pinned panel and returns to the map', async (t) => {
+  let rows
+  const { page } = await visit(t, '/?lang=zh#lemmas', 1440, async (p) => {
+    rows = (await mockAtlas(p)).rows
+  })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const canvas = page.locator('canvas.atlas-canvas')
+  await canvas.waitFor()
+  await page.locator('.rm-visual[data-motion=true]').waitFor()
+  await canvas.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await settleLayout(page)
+  const { graph } = await layoutForCanvas(canvas, rows)
+  // Scrolling closes a preview, and `canvas.hover()` may scroll. The mouse alone does not.
+  const hover = async (id) => {
+    const { x, y } = graph.byId.get(id)
+    const box = await canvas.boundingBox()
+    await page.mouse.move(box.x + x, box.y + y)
+    await page.locator(`.atlas-callout[data-open] > [data-hover-id="${id}"]`).waitFor()
+  }
+  await hover('L-extra-grh-0')
+  const side = await page.locator('.atlas-tooltip').getAttribute('data-side')
+  await page.locator('.atlas-callout').evaluate((el) => {
+    window.panel = { el, closings: 0 }
+    new MutationObserver(() => (window.panel.closings += !('open' in el.dataset))).observe(el, {
+      attributeFilter: ['data-open'],
+    })
+  })
+  // The next lemma takes over the same open panel.
+  const neighbour = rows.find(
+    ({ id }) => id !== 'L-extra-grh-0' && graph.byId.get(id).linked && id !== 'main-goal',
+  ).id
+  await hover(neighbour)
+  if ((await page.locator('.atlas-callout[data-open] > .atlas-tooltip').getAttribute('data-side')) === side)
+    assert.deepEqual(await page.evaluate(() => [window.panel.closings, window.panel.el.isConnected]), [
+      0,
+      true,
+    ])
+  await page.waitForFunction(() => document.querySelectorAll('.atlas-card').length === 1)
+
+  // It stays in the page until it is back at the lemma.
+  await page.mouse.move(0, 0)
+  const callout = page.locator('.atlas-callout')
+  await page.locator('.atlas-callout:not([data-open])').waitFor({ state: 'attached' })
+  await callout.waitFor({ state: 'detached' })
+  assert.equal(await page.locator('.atlas-ring').count(), 0)
+
+  // The pinned panel starts exactly where the preview was.
+  const right = rows.find(({ id }) => {
+    const node = graph.byId.get(id)
+    return node.linked && node.x < 380
+  })
+  await hover(right.id)
+  const tooltip = page.locator('.atlas-callout[data-open] > .atlas-tooltip')
+  assert.equal(await tooltip.getAttribute('data-side'), 'right')
+  await tooltip.evaluate((el) => Promise.all(el.getAnimations().map((run) => run.finished)))
+  await page.evaluate(() => {
+    const box = (el) => {
+      const { top, right, width, height } = el.getBoundingClientRect()
+      return [top, right, width, height]
+    }
+    const before = box(document.querySelector('.atlas-callout[data-open] > .atlas-tooltip'))
+    new MutationObserver((_, observer) => {
+      const detail = document.querySelector('.atlas-detail')
+      if (!detail) return
+      observer.disconnect()
+      window.handover = { before, after: box(detail), old: !!detail.querySelector('.atlas-card.is-leaving') }
+    }).observe(document.querySelector('.atlas-plot'), { childList: true })
+  })
+  await page.mouse.down()
+  await page.mouse.up()
+  const detail = page.locator('.atlas-detail')
+  await detail.waitFor()
+  const { before, after, old } = await page.evaluate(() => window.handover)
+  assert.equal(old, true)
+  assert.ok(
+    before.every((value, i) => Math.abs(value - after[i]) < 2),
+    `The panel jumped from ${before} to ${after}`,
+  )
+  await page.waitForFunction(() => !document.querySelector('.atlas-card'))
+  assert.equal(await detail.locator('code').textContent(), right.id)
+
+  // Closing it plays once. What is leaving cannot be reached any more.
+  await page.keyboard.press('Escape')
+  const leaving = page.locator('.atlas-detail.is-leaving')
+  await leaving.waitFor({ state: 'attached' })
+  assert.equal(await leaving.evaluate((el) => el.inert), true)
+  await detail.waitFor({ state: 'detached' })
+  await page.locator('.atlas-field').first().waitFor()
+
+  // The map is still on its way back to the overview when the pointer comes to rest.
+  await page.locator('.atlas-buttons').getByRole('button', { name: '全屏查看' }).hover()
+  await hover(neighbour)
+  await canvas.dispatchEvent('dblclick', await page.evaluate(() => ({ clientX: 700, clientY: 500 })))
+  await page.waitForFunction(() => document.querySelector('.atlas-scale').textContent !== '100%')
+  await page.keyboard.press('Escape')
+  await hover(right.id)
+
+  // Without motion nothing lingers.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('.rm-visual[data-motion=false]').waitFor()
+  await page.mouse.down()
+  await page.mouse.up()
+  await detail.waitFor()
+  assert.equal(await detail.evaluate((el) => el.getAnimations({ subtree: true }).length), 0)
+  assert.equal(await page.locator('.atlas-tooltip').count(), 0)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('.atlas-detail'))
 })
 
 // Without a goal star, only the dependency streams paint this layer.

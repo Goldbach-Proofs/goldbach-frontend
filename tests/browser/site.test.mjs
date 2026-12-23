@@ -4363,12 +4363,20 @@ test('V5: map return preserves pin, fullscreen and zoom, with a single foregroun
   await page.locator('button[data-lemma-id="' + task.id + '"]').click()
   const pin = page.locator('.atlas-actions [data-pin-id]')
   await pin.waitFor()
+  // Selecting a result fits its neighbourhood first. Interrupting that flight
+  // can briefly hide the preview at an intermediate scale before zoom starts.
+  const full = await layoutForCanvas(canvas, rows)
+  const { target } = fitFocus(full, traceAtlas(full.graph.byId.get(task.id), false))
+  const waitForScale = (k) =>
+    page.waitForFunction(
+      (expected) =>
+        document.querySelector('.atlas-preview').hidden &&
+        document.querySelector('.atlas-scale').textContent === expected,
+      Math.round(Number(k.toFixed(3)) * 100) + '%',
+    )
+  await waitForScale(target.k)
   await page.locator('.atlas-zoom button[aria-label="放大"]').click()
-  await page.waitForFunction(
-    () =>
-      !document.querySelector('.atlas-preview:not([hidden])') &&
-      parseFloat(document.querySelector('.atlas-scale').innerText) > 100,
-  )
+  await waitForScale(target.k * 1.8)
   const zoom = await page.locator('.atlas-scale').innerText()
   await pin.click()
   await page.locator('#lemma-detail[open] h3').waitFor()

@@ -14,6 +14,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Account } from '../../components/WebContent'
+import { ZhihuScience } from '../../components/ZhihuScience'
 import { lang, tr } from '../../js/config.mjs'
 import { languageLink, route } from '../../js/routes.mjs'
 import { groupOf, groups, libraryHash, libraryParams, navigation, primary } from './workspace.mjs'
@@ -253,12 +254,26 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
       </a>
       <header className="masthead workspace-head">
         <div className="shell workspace-bar">
-          <a className="brand" href={pages.top.href}>
-            <span className="wordmark" aria-hidden="true">
-              p + q ?
-            </span>
-            <span className="header-title">{tr('哥德巴赫研究台', 'Goldbach Research')}</span>
-          </a>
+          <div className="workspace-identity">
+            <a className="brand" href={pages.top.href}>
+              <span className="wordmark" aria-hidden="true">
+                p + q ?
+              </span>
+              <span className="header-title">{tr('哥德巴赫研究台', 'Goldbach Research')}</span>
+            </a>
+            <a
+              className="co-brand"
+              href="https://www.zhihu.com/org/zhi-hu-ke-xue"
+              target="_blank"
+              rel="noopener"
+              title={tr('联合发起：知乎科学', 'Co-initiated by Zhihu Science')}
+              data-partner-id="zhihu"
+              data-placement-id="masthead"
+              data-destination-id="science"
+            >
+              <ZhihuScience />
+            </a>
+          </div>
           <nav
             ref={primaryLine}
             className="workspace-primary"

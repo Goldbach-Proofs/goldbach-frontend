@@ -1113,6 +1113,19 @@ test('Goldbach opens the complete lemma atlas and lets readers inspect a lemma i
 // Let the browser apply media query changes and the resulting resize/paint.
 const settleLayout = (page) =>
   page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+// Rows and panels keep moving for up to half a second while they arrive.
+const settleMotion = (page) =>
+  page.waitForFunction(
+    () =>
+      !document
+        .getAnimations()
+        .some(
+          (a) =>
+            a.playState === 'running' &&
+            a.timeline === document.timeline &&
+            a.effect.getComputedTiming().iterations !== Infinity,
+        ),
+  )
 
 test('theme changes repaint the atlas in place and keep the focused lemma and zoom', async (t) => {
   let fixture
@@ -2072,6 +2085,75 @@ test('desktop masthead keeps the site title and navigation on one line', async (
       }
     })
     assert.deepEqual(layout, { titleLines: 1, navLines: 1, fits: true }, String(width))
+  }
+})
+
+test('V5: the co-initiator is legible in both themes and stays clear of the name and the menu', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1440, (p) =>
+    p.route('**/api/frontend/account?*', (route) =>
+      route.fulfill({ json: { label: 'A long account name', url: '/auth/zhihu' } }),
+    ),
+  )
+  for (const [lang, name] of [
+    ['zh', '知乎科学'],
+    ['en', 'Zhihu Science'],
+  ]) {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(base + '/?lang=' + lang)
+    const mark = page.locator('.workspace-head').getByRole('link', { name, exact: true })
+    assert.equal(await mark.getAttribute('href'), 'https://www.zhihu.com/org/zhi-hu-ke-xue')
+    await page.locator('.account-link').getByText('A long account name').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [1440, 1391, 1251, 1161, 1111, 981, 800, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      await settleLayout(page)
+      await settleMotion(page)
+      const touching = await mark.evaluate((link) => {
+        const box = (el) => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          return range.getBoundingClientRect()
+        }
+        const logo = link.querySelector('svg').getBoundingClientRect()
+        const bar = link.closest('.workspace-bar')
+        const header = bar.parentElement.getBoundingClientRect()
+        const others = [
+          ...bar.querySelectorAll('.header-title, .workspace-primary > *, .workspace-actions > *'),
+        ]
+          .filter((el) => el.checkVisibility())
+          .map((el) => [el.className || el.textContent, box(el)])
+          .filter(([, b]) => b.width && b.height)
+        if (logo.height < 14 || logo.top < header.top || logo.bottom > header.bottom) return ['cut off']
+        return others
+          .filter(
+            ([, b]) =>
+              b.left < logo.right &&
+              b.right > logo.left &&
+              b.top < logo.bottom - 1 &&
+              b.bottom > logo.top + 1,
+          )
+          .map(([label]) => label)
+      })
+      assert.deepEqual(touching, [], lang + ' at ' + width)
+    }
+  }
+  const contrast = () =>
+    page.locator('.co-brand').evaluate((el) => {
+      const channels = (color) => color.match(/[\d.]+/g).slice(0, 3)
+      const light = (color) =>
+        channels(color)
+          .map((v) => v / 255)
+          .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+      const paper = light(getComputedStyle(document.body).backgroundColor) + 0.05
+      const ink = light(getComputedStyle(el).color) + 0.05
+      return Math.max(paper, ink) / Math.min(paper, ink)
+    })
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((next) => (document.documentElement.dataset.theme = next), theme)
+    await settleLayout(page)
+    await settleMotion(page)
+    assert.ok((await contrast()) > 7, theme)
   }
 })
 

@@ -55,6 +55,8 @@
   font:500 clamp(2.7rem,min(5.55vw,10svh),6.5rem)/1.18 var(--display);
   letter-spacing:-.038em; margin:.38em 0 .34em;text-wrap:balance;
 }
+/* Zhuque Fangsong has one light weight; a hairline outline steadies it beside the formula. */
+html:lang(zh) :is(.prelude h1,.prelude h2,.prelude-infinity p) {-webkit-text-stroke:.014em currentColor}
 .prelude-copy p {font-size:clamp(1rem,1.45vw,1.42rem);color:rgb(var(--star-sub));line-height:1.75;text-wrap:balance}
 html:lang(en) .prelude h1 {font-size:clamp(2.65rem,min(4.45vw,8.6svh),5.5rem);line-height:1.07}
 html:lang(en) .prelude-copy p {max-width:35ch}

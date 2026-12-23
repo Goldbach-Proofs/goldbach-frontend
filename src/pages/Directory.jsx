@@ -7,10 +7,12 @@ import { Navigation } from '../components/Navigation'
 import { Failure, Formula, Loading } from '../components/Common'
 import { getDeskTitle } from '../features/desks/profile'
 import { DeskTitle } from '../features/desks/DeskTitle'
+import { useListChange } from '../features/desks/feedback'
 
 export default function Directory() {
   const site = useFrontend('site')
   const problems = useFrontend('problems')
+  const list = useListChange(problems.data ? 1 : null)
   const heading = tr('更多猜想', 'Research problems')
   const platform = tr('数学猜想协作平台', 'Open Conjecture Platform')
   useTitle(tr('研究问题 · 开放猜想平台', 'Research problems · Open Conjecture Platform'), platform)
@@ -34,7 +36,7 @@ export default function Directory() {
         </div>
         {problems.isLoading && <Loading fill="space" />}
         {problems.isError && <Failure query={problems} />}
-        <div className="problem-list">
+        <div className="problem-list" ref={list}>
           {problems.data?.items.map((card) => {
             const hash = card.preview ? '' : card.slug === 'goldbach' ? '#lemmas' : '#roadmap'
             return (

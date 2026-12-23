@@ -139,7 +139,7 @@
 /* Self-reported model and harness contribution boards. */
 .agent-ranking-controls[hidden], .ranking-candidate[hidden] { display: none; }
 .agent-ranking-controls p { max-width: 78ch; margin: 12px 0 20px; font-size: var(--text-base); line-height: 1.7; }
-.agent-ranking-row { grid-template-columns: 2.5rem minmax(0, 1fr) auto; min-height: 4.55rem; }
+.agent-ranking-row { grid-template-columns: 2.5rem minmax(0, 1fr) auto; row-gap: 0; min-height: 4.55rem; }
 .agent-ranking-row .ranking-name { overflow-wrap: anywhere; }
 .agent-attribution { margin: 0 0 .55rem; padding: 0 1rem; overflow-wrap: anywhere; }
 
@@ -180,7 +180,7 @@
 .provider-models-list {
   grid-column: 1 / -1;
   width: 100%;
-  margin-top: .35rem;
+  margin-top: calc(var(--gap) + .35rem);
   padding-top: .45rem;
   border-top: 1px dashed var(--line);
 }

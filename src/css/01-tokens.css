@@ -77,8 +77,7 @@
   --logo-plate: #fffdf8;
   --colophon-logo-blend: multiply;
   --colophon-logo-bg: transparent;
-  --shimmer-a: #ebe9e0;
-  --shimmer-b: #f7f5ee;
+  --skeleton: #e9e6db;
   --backdrop: rgb(20 36 30 / .6);
   --nav-accent: #14241e;
   --map-track-bg: #faf7ef;
@@ -128,6 +127,9 @@
   --ease-out: cubic-bezier(.2, .7, .2, 1);
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);
   --ease-ink: cubic-bezier(.3, 0, .1, 1);
+  /* Whatever opens grows out of its trigger, and folds back into it. */
+  --unfold: cubic-bezier(.22, .9, .24, 1);
+  --refold: cubic-bezier(.5, 0, .7, .3);
   --t-1: 120ms;
   --t-2: 200ms;
   --t-3: 320ms;

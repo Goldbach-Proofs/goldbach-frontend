@@ -1,4 +1,4 @@
-import { openReading } from '../features/desks/feedback'
+import { openReading, useListChange } from '../features/desks/feedback'
 import { Children, useId, useRef, useState } from 'react'
 import { lang, tr } from '../js/config.mjs'
 
@@ -137,6 +137,7 @@ function ExternalSource({ children, ...props }) {
 }
 
 export function RecentUpdates() {
+  const list = useListChange(1)
   return (
     <aside className="story-papers" aria-labelledby="story-news-title">
       <div className="story-news-heading">
@@ -147,7 +148,7 @@ export function RecentUpdates() {
           {tr('科研成果', 'Research Results')} <span aria-hidden="true">→</span>
         </a>
       </div>
-      <ol className="story-news">
+      <ol className="story-news" ref={list}>
         <Update
           latest
           date={report.date}

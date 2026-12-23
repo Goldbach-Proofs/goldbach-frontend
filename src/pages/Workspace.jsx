@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ArrowRight, ListFilter, Trophy } from 'lucide-react'
 import { Navigation } from '../components/Navigation'
 import { useDesk } from '../features/desks/useDesk'
@@ -25,18 +25,64 @@ import '../css/prelude.css'
 import '../css/home-community.css'
 
 // The introduction can run without downloading the library, map or leaderboards.
-const TaskStatus = lazy(() => import('../features/desks/TaskStatus'))
-const Library = lazy(() => import('../features/desks/Library').then((m) => ({ default: m.Library })))
-const Research = lazy(() => import('../components/Research').then((m) => ({ default: m.Research })))
-const Community = lazy(() => import('../components/Records').then((m) => ({ default: m.Community })))
-const Records = lazy(() => import('../components/Records').then((m) => ({ default: m.Records })))
-const Rankings = lazy(() => import('../components/Rankings').then((m) => ({ default: m.Rankings })))
-const SiteRankings = lazy(() => import('../components/Rankings').then((m) => ({ default: m.SiteRankings })))
-const Donations = lazy(() => import('../components/Donations').then((m) => ({ default: m.Donations })))
-const GoldbachPrelude = lazy(() =>
-  import('../features/desks/GoldbachPrelude').then((m) => ({ default: m.GoldbachPrelude })),
-)
+const chunks = {
+  top: () => import('../features/desks/GoldbachPrelude'),
+  status: () => import('../features/desks/TaskStatus'),
+  library: () => import('../features/desks/Library'),
+  lemmas: () => import('../components/Research'),
+  community: () => import('../components/Records'),
+  records: () => import('../components/Records'),
+  rankings: () => import('../components/Rankings'),
+  'site-rankings': () => import('../components/Rankings'),
+  donations: () => import('../components/Donations'),
+}
+const fetched = {}
+const fetchSection = (id) => chunks[id]().then((module) => (fetched[id] = module))
+// React waits a beat for any promise, and shows the waiting state meanwhile.
+// Answer at once if the code is there, so that the section opens complete.
+const load = (id, name) =>
+  lazy(() => {
+    const pick = (module) => ({ default: module[name] })
+    return fetched[id] ? { then: (done) => done(pick(fetched[id])) } : fetchSection(id).then(pick)
+  })
+const TaskStatus = load('status', 'default')
+const Library = load('library', 'Library')
+const Research = load('lemmas', 'Research')
+const Community = load('community', 'Community')
+const Records = load('records', 'Records')
+const Rankings = load('rankings', 'Rankings')
+const SiteRankings = load('site-rankings', 'SiteRankings')
+const Donations = load('donations', 'Donations')
+const GoldbachPrelude = load('top', 'GoldbachPrelude')
 const pages = navigation(lang, true)
+
+// Pointing at a link fetches the code of its section, never any data, so that
+// the page is ready to move when the link is pressed.
+function prepare(event) {
+  const link = event.target.closest?.('a[href*="#"]')
+  if (link?.pathname !== location.pathname || link.host !== location.host) return
+  const section = deskSection(link.hash, link.search)
+  if (chunks[section]) fetchSection(section).catch(() => {})
+  if (section === 'lemmas') import('../components/ResearchMap').catch(() => {})
+}
+
+// Later on, the rest follows in quiet moments: about 30 KB for all sections,
+// without the map. After that none of them opens with a wait, by touch either.
+function prepareAll() {
+  let stopped = !!navigator.connection?.saveData
+  const quiet = () => new Promise((run) => (window.requestIdleCallback ?? setTimeout)(run))
+  const timer = setTimeout(async () => {
+    for (const id in chunks) {
+      await quiet()
+      if (stopped) return
+      await fetchSection(id).catch(() => {})
+    }
+  }, 2000)
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+  }
+}
 const number = (value) => value?.toLocaleString(locale) ?? '—'
 const stats = [
   ['published', tr('已发布命题', 'Published statements'), '#library'],
@@ -369,6 +415,10 @@ function LoadingSection({ section }) {
   useEffect(() => {
     if (panel.current && !restoringPosition()) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [])
+  useLayoutEffect(() => {
+    const view = panel.current.parentElement
+    return () => (view.dataset.waited = '')
+  }, [])
   return (
     <div ref={panel} className="workspace-wait" data-view={section}>
       <strong>{pages[section].label}</strong>
@@ -449,6 +499,31 @@ function FooterLinks() {
   )
 }
 
+// A new section settles in once, in the direction the reader moved. What
+// loads or changes afterwards appears in place.
+function View({ section, children }) {
+  const view = useRef(null)
+  const [entry, setEntry] = useState(
+    () => section !== 'top' && (document.documentElement.dataset.deskShift || 'open'),
+  )
+  useEffect(() => {
+    let timer
+    const finish = () => {
+      const moving = view.current.getAnimations?.({ subtree: true })
+      if (moving?.some((animation) => animation.animationName === 'settle-in')) wait(200)
+      else setEntry(false)
+    }
+    const wait = (time) => (timer = setTimeout(finish, time))
+    wait(1200)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <div ref={view} className="workspace-view" data-entry={entry || undefined}>
+      {children}
+    </div>
+  )
+}
+
 // Keep the same live counters mounted through every navigation. Presence
 // binds once to these four slots and runs one shared refresh per tab.
 function WorkspaceEnd({ home, site }) {
@@ -495,7 +570,13 @@ export default function Workspace() {
     initDesktopChrome(() => graph.current?.clearFocus())
     initClickTracker()
     import('../js/presence.js')
+    const kinds = ['pointerover', 'focusin']
+    for (const kind of kinds) document.addEventListener(kind, prepare, { passive: true })
+    return () => {
+      for (const kind of kinds) document.removeEventListener(kind, prepare)
+    }
   }, [])
+  useEffect(prepareAll, [])
   useEffect(() => {
     document.documentElement.classList.toggle('is-live', data?.desk?.active > 0)
   }, [data?.desk?.active])
@@ -519,7 +600,7 @@ export default function Workspace() {
         data-section={section}
         data-attempts={data?.counts.attempts}
       >
-        <div className="workspace-view" key={section}>
+        <View key={section} section={section}>
           {section !== 'top' &&
             !['library', 'status', 'research-story', 'join', 'contribute', 'groups', 'partners'].includes(
               section,
@@ -541,7 +622,7 @@ export default function Workspace() {
               <Failure query={query} text={data ? strings.stale : strings.failure} />
             )}
           {desk.isError && desk.data && <Failure query={desk} text={strings.stale} />}
-        </div>
+        </View>
       </main>
       <WorkspaceEnd home={section === 'top'} site={site.data} />
       <Credits

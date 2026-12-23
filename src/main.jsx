@@ -6,6 +6,7 @@ import { lang, tr } from './js/config.mjs'
 import { Loading } from './components/Common'
 import { useTitle } from './hooks'
 import { publicReadPolicy } from './api/http.mjs'
+import './js/origin.mjs'
 import './css/site.css'
 
 const pages = {

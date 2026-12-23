@@ -1,107 +1,51 @@
 /* Workspace-only transitions. The browser owns history, keyboard input
    and the top layer. No page, backdrop or list is cloned into the DOM. */
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-desk-shift] {
-    --travel-x: 0px;
-    --travel-y: 8px;
-    --arrival: 260ms;
-    --departure: 140ms;
-  }
-  :root[data-desk-shift=return] { --travel-y: -6px; --arrival: 195ms; --departure: 120ms }
-  :root[data-desk-shift=previous] { --travel-y: 0px; --travel-x: -11px; --arrival: 195ms }
-  :root[data-desk-shift=next] { --travel-y: 0px; --travel-x: 11px; --arrival: 210ms }
-  :root[data-desk-shift] .workspace-head { view-transition-name: desk-head }
-  :root:is([data-desk-shift=next],[data-desk-shift=previous]) .workspace-tabs {
-    view-transition-name: desk-tabs;
-  }
-  :root[data-desk-shift]::view-transition { pointer-events: none }
-  :root[data-desk-shift]::view-transition-group(desk-head),
-  :root[data-desk-shift]::view-transition-group(desk-tabs),
-  :root[data-desk-shift]::view-transition-new(desk-head),
-  :root[data-desk-shift]::view-transition-new(desk-tabs) {
-    animation: none;
-    mix-blend-mode: normal;
-  }
-  :root[data-desk-shift]::view-transition-old(desk-head),
+  /* The tab bar stays put between sibling tabs. Entering a group, it slides
+     out from under the header, and it slides back when the group is left. */
+  :root[data-desk-shift] .workspace-tabs { view-transition-name: desk-tabs }
+  :root[data-desk-shift]::view-transition-group(desk-tabs) { animation: none; z-index: 1 }
+  :root[data-desk-shift]::view-transition-new(desk-tabs) { animation: none; mix-blend-mode: normal }
   :root[data-desk-shift]::view-transition-old(desk-tabs) { display: none }
-  :root[data-desk-shift]::view-transition-old(root) {
-    animation: pane-out var(--departure) ease-out both;
-    mix-blend-mode: normal;
+  :root:is([data-desk-shift=open], [data-desk-shift=return])::view-transition-new(desk-tabs) {
+    animation: page-show .18s linear both;
   }
-  :root[data-desk-shift]::view-transition-new(root) {
-    animation: pane-in var(--arrival) var(--ease-out) both;
-    mix-blend-mode: normal;
+  :root[data-desk-shift]::view-transition-new(desk-tabs):only-child { animation: tabs-out .4s var(--unfold) both }
+  :root[data-desk-shift]::view-transition-old(desk-tabs):only-child {
+    display: block;
+    animation: tabs-back .22s var(--refold) both;
   }
-  @keyframes pane-out {
-    to { opacity: 0; translate: calc(-.55 * var(--travel-x)) calc(-.55 * var(--travel-y)) }
+  @keyframes tabs-out { from { transform: translateY(-101%) } to { transform: none } }
+  @keyframes tabs-back { from { transform: none } to { transform: translateY(-101%) } }
+
+  /* One stroke of gold runs along the header from the point that was pressed. */
+  :root[data-desk-shift] .workspace-head::after {
+    display: block;
+    transform-origin: var(--origin, 50% 0);
+    animation: head-stroke .44s linear both;
+    animation-timeline: auto;
   }
-  @keyframes pane-in {
-    from { opacity: 0; translate: var(--travel-x) var(--travel-y) }
-    68% { opacity: 1 }
-  }
-  @supports selector(::view-transition-group(root)) {
-    .workspace-main:not([data-section=top]) .workspace-view { animation: none }
+  @keyframes head-stroke {
+    from { transform: scaleX(0); opacity: 1; animation-timing-function: var(--ease-ink) }
+    68% { transform: none; opacity: 1 }
+    to { transform: none; opacity: 0 }
   }
 
-  /* Only a real change of section gets a stagger. Headings lead the
-     content by 40ms without delaying input or changing row positions. */
-  :root[data-desk-shift] .workspace-main :is(.workspace-title, .section-heading, .rankings-heading) {
-    animation: pane-settle .16s var(--ease-out) backwards;
+  /* A newly opened page settles from the title down, once. Its rows follow on
+     their own as they load (staggerIn). Going back restores a section at once. */
+  .workspace-view:is([data-entry=open], [data-entry=next], [data-entry=previous]) > * > :not(dialog),
+  .workspace-head ~ main:not(.workspace-main) > :not(dialog) {
+    --step: 3;
+    animation: settle-in .5s var(--unfold) calc(var(--step) * 45ms + 30ms) backwards;
   }
-  :root[data-desk-shift] .workspace-main :is(.records-card, .community-grid,
-    .library-page > .desk, .watch-layout, .join-guide, .community-hub, .rankings-stage) {
-    animation: pane-settle .15s var(--ease-out) 40ms backwards;
-  }
-  @keyframes pane-settle { from { opacity:.62 } }
+  :is(.workspace-view[data-entry] > *, .workspace-head ~ main) > :first-child { --step: 0 }
+  :is(.workspace-view[data-entry] > *, .workspace-head ~ main) > :nth-child(2) { --step: 1 }
+  :is(.workspace-view[data-entry] > *, .workspace-head ~ main) > :nth-child(3) { --step: 2 }
+  .workspace-view[data-entry=next] { --slide: min(2rem, var(--gutter)); --rise: 0px }
+  .workspace-view[data-entry=previous] { --slide: max(-2rem, -1 * var(--gutter)); --rise: 0px }
+  /* The title was already there while the section's code was loading. */
+  .workspace-view[data-waited] > * > :first-child { animation: none }
 
-  :is(.workspace-panel,.lemma-dialog,.stage-news,.paper-detail,.run-diagnostic) {
-    --offset-x: var(--from-x, 0px);
-    --offset-y: var(--from-y, 8px);
-    --settle: 154ms;
-    opacity: 0;
-    transform-origin: var(--from-at, 50% 50%);
-    translate: var(--offset-x) var(--offset-y);
-    scale: .985;
-    transition: opacity var(--settle) ease-out, translate var(--settle) var(--ease-out),
-                scale var(--settle) var(--ease-out), overlay var(--settle) allow-discrete,
-                display var(--settle) allow-discrete;
-  }
-  :is(.workspace-panel,.lemma-dialog,.stage-news,.paper-detail,.run-diagnostic)[open] {
-    --settle: 228ms;
-    opacity: 1; translate: 0 0; scale: 1;
-  }
-  :is(.workspace-panel,.lemma-dialog,.stage-news,.paper-detail,.run-diagnostic):not([open]),
-  :is(.workspace-panel,.lemma-dialog,.stage-news,.paper-detail,.run-diagnostic):not([open])::backdrop {
-    pointer-events:none;
-  }
-  :is(.workspace-panel,.lemma-dialog,.stage-news,.paper-detail,.run-diagnostic)::backdrop {
-    background-color:rgb(7 21 15 / 0);
-    backdrop-filter:blur(0);
-    transition: background-color 160ms, backdrop-filter 160ms, overlay 160ms allow-discrete,
-                display 160ms allow-discrete;
-  }
-  :is(.workspace-panel,.lemma-dialog,.stage-news,.paper-detail,.run-diagnostic)[open]::backdrop {
-    background-color:rgb(7 21 15 / .52);
-    backdrop-filter:blur(4px);
-  }
-  @starting-style {
-    :is(.workspace-panel,.lemma-dialog,.stage-news,.paper-detail,.run-diagnostic)[open] {
-      opacity: 0;
-      translate: var(--offset-x) var(--offset-y);
-      scale: .985;
-    }
-    :is(.workspace-panel,.lemma-dialog,.stage-news,.paper-detail,.run-diagnostic)[open]::backdrop {
-      background-color:rgb(7 21 15 / 0);
-      backdrop-filter:blur(0);
-    }
-  }
-  @media(max-width:760px) {
-    :is(.workspace-panel,.lemma-dialog,.stage-news,.paper-detail,.run-diagnostic) {
-      --offset-x:0px;
-      --offset-y:18px;
-      transform-origin:50% 100%;
-    }
-  }
   .workspace-panel[open] .workspace-directory-groups section {
     animation-duration: .25s;
   }

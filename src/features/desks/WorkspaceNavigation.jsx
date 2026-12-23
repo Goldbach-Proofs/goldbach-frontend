@@ -17,9 +17,10 @@ import { Account } from '../../components/WebContent'
 import { ZhihuScience } from '../../components/ZhihuScience'
 import { lang, tr } from '../../js/config.mjs'
 import { languageLink, route } from '../../js/routes.mjs'
+import { openDialog } from '../../js/origin.mjs'
 import { groupOf, groups, libraryHash, libraryParams, navigation, primary } from './workspace.mjs'
 import { useLocation } from './location'
-import { motionEnabled, setDialogOrigin, useExitValue } from './feedback'
+import { motionEnabled, useExitValue } from './feedback'
 import { useMovingLine } from './useMovingLine'
 import { Finder } from './Finder'
 import '../../css/workspace.css'
@@ -203,10 +204,7 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
   useLayoutEffect(() => {
     if (!panel) return
     const el = dialog.current
-    if (!el.open) {
-      setDialogOrigin(el, document.activeElement)
-      el.showModal()
-    }
+    if (!el.open) openDialog(el, document.querySelector('.find-trigger'))
     el.scrollTop = 0
     el.querySelector('input')?.focus({ preventScroll: true })
     // The same native dialog keeps its backdrop and focus trap. Match its

@@ -23,7 +23,8 @@ import {
 import { renderMathIn } from '../js/latex.mjs'
 import { safeLink } from '../js/frontend.mjs'
 import { Failure, Formula, Loading, RunLink } from './Common'
-import { markReturn, setDialogOrigin, useExitValue } from '../features/desks/feedback'
+import { markReturn, useExitValue, useGrowth } from '../features/desks/feedback'
+import { openDialog } from '../js/origin.mjs'
 import { SaveTask } from '../features/desks/SavedTasks'
 import { RatingLabelChip, TaskRatingPanel } from './RatingWidgets'
 
@@ -426,8 +427,7 @@ export function TaskDialog({ id, onClose, programs }) {
       if (!dialog.open) {
         const source = document.activeElement
         trigger.current = source?.matches('button,a,input,[tabindex="0"]') ? source : null
-        setDialogOrigin(dialog, trigger.current)
-        dialog.showModal()
+        openDialog(dialog, trigger.current)
       }
       dialog.querySelector('#lemma-detail-content').scrollTop = 0
       return
@@ -459,6 +459,7 @@ export function TaskDialog({ id, onClose, programs }) {
       }
     }
   }, [id])
+  useGrowth(ref, id ? query.status : null)
   return (
     <>
       {missing && (

@@ -1,5 +1,6 @@
 import { bindPromptCopy, setTrackEndpoint, trackAnalytics, trackEvent } from './dom.mjs'
 import { motionOK, placePill } from './motion.mjs'
+import { openDialog } from './origin.mjs'
 
 export function initStageDialogs() {
   const researchNews = document.getElementById('lpf-news')
@@ -12,7 +13,7 @@ export function initStageDialogs() {
     const seenKey = 'quadratic-primes.news.coe-2026-s41cw'
     opener.addEventListener('click', (event) => {
       event.preventDefault()
-      researchNews.showModal()
+      openDialog(researchNews, opener)
     })
     researchNews.addEventListener('close', () => {
       try {

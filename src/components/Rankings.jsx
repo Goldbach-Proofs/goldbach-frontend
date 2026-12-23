@@ -1,4 +1,4 @@
-import { useListChange } from '../features/desks/feedback'
+import { useExitValue, useListChange } from '../features/desks/feedback'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hashKey, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -15,7 +15,7 @@ import { agentName, bindPromptCopy, rankingTimeText, zhihuUrl } from '../js/dom.
 import { isProofMeshContributor, rankingSeed, nextOffset } from '../js/rankings.mjs'
 import { overviewQuery, validRankings } from '../api/overview'
 import { fetchPublicJson, nextPoll } from '../api/http.mjs'
-import { placePill, staggerIn } from '../js/motion.mjs'
+import { placePill } from '../js/motion.mjs'
 import { RankingCopy, RankingLinks, AgentExplanation } from '../content/Introduction'
 import { Failure } from './Common'
 
@@ -35,8 +35,10 @@ const dimensions = {
   harnesses: tr('Harness 工具', 'Harness tools'),
 }
 
+const order = [...Object.keys(modes), ...Object.keys(dimensions)]
 function RankingStage({ mode, id, children }) {
-  const stage = useListChange(mode)
+  const place = order.indexOf(mode)
+  const stage = useListChange(place < 0 ? null : place, '.ranking-scroll > .ranking-row')
   return (
     <div ref={stage} className="rankings-stage" id={id}>
       {children}
@@ -187,6 +189,7 @@ function Contributor({ entry, rank, mode }) {
 
 function Agent({ entry, rank, mode }) {
   const [open, setOpen] = useState(false)
+  const visible = useExitValue(open)
   const provider = mode === 'providers'
   const unknown = provider && entry.name === 'unknown'
   const icon = /^[a-z0-9][a-z0-9-]{0,31}$/.test(entry.icon || '')
@@ -222,8 +225,8 @@ function Agent({ entry, rank, mode }) {
         )}
       </div>
       <Score entry={entry} />
-      {open && (
-        <ol className="ranking-list provider-models-list">
+      {visible && (
+        <ol className="ranking-list provider-models-list" data-open={open}>
           {entry.models.map((model, i) => (
             <Agent key={i} entry={model} rank={i + 1} mode="models" />
           ))}
@@ -352,7 +355,7 @@ export function SiteRankings() {
           <AgentExplanation />
         </div>
       )}
-      <RankingStage mode={key}>
+      <RankingStage mode={query.data && key}>
         {agents ? (
           <div className="agent-ranking-columns">
             <div className="agent-ranking-views">
@@ -383,9 +386,6 @@ function RankingList({ mode, agents, query, fetchNextPage, site }) {
   useLayoutEffect(() => {
     scroll()
   }, [entries.length])
-  useLayoutEffect(() => {
-    staggerIn(ref.current)
-  }, [mode])
   useEffect(() => {
     if (!hasNextPage || isFetching || isError) return
     const observer = new IntersectionObserver(
@@ -494,7 +494,7 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
           <AgentExplanation />
         </div>
       )}
-      <RankingStage mode={key} id="rankings-stage">
+      <RankingStage mode={rankings && key} id="rankings-stage">
         {agents ? (
           <div className="agent-ranking-columns" id="agent-ranking-columns">
             <div className="agent-ranking-views">

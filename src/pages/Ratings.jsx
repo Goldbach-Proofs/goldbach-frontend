@@ -5,7 +5,9 @@ import { deskPath } from '../js/routes.mjs'
 import { fetchRatingBoard } from '../js/api.mjs'
 import { RATING_LABEL_KEYS, RATING_LABELS, ratingSummaryBadge } from '../js/tasks.mjs'
 import { safeLink } from '../js/frontend.mjs'
+import { openDialog } from '../js/origin.mjs'
 import { useFrontend, useTitle } from '../hooks'
+import { useExitValue, useListChange } from '../features/desks/feedback'
 import { Navigation } from '../components/Navigation'
 import { CommunityBand } from '../components/WebContent'
 import { Failure, Formula, Loading } from '../components/Common'
@@ -23,13 +25,14 @@ const ORIGIN_NAMES = {
   en: { seed: 'Catalogue', dynamic: 'Dynamic', cut: 'Cut subproblem' },
 }
 
-function RateDialog({ item, viewer, onClose }) {
+function RateDialog({ item: active, viewer, onClose }) {
   const ref = useRef(null)
+  const item = useExitValue(active)
   useEffect(() => {
     const dialog = ref.current
-    if (item && !dialog.open) dialog.showModal()
-    if (!item && dialog.open) dialog.close()
-  }, [item])
+    if (active && !dialog.open) openDialog(dialog)
+    if (!active && dialog.open) dialog.close()
+  }, [active])
 
   const statement = item
     ? lang === 'zh'
@@ -143,6 +146,7 @@ export default function Ratings() {
   })
 
   const data = boardQuery.data
+  const list = useListChange(data && !boardQuery.isPlaceholderData ? page : null)
   const stats = data?.stats
   const count = (value) => value?.toLocaleString(locale) ?? '—'
   const viewer = data?.viewer
@@ -341,7 +345,7 @@ export default function Ratings() {
                       <th className="col-action">{tr('打分操作', 'Action')}</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody ref={list}>
                     {data.items.map((item) => {
                       const info = ratingSummaryBadge(item.rating_summary)
                       const plain =

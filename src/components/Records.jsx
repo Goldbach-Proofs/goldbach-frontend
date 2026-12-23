@@ -57,7 +57,7 @@ export function Community({ desk, failed, waiting }) {
   const events = desk?.activities ?? []
   const pages = Math.max(1, Math.ceil(events.length / ACTIVITY_PAGE_SIZE))
   const page = Math.min(pages, current)
-  const list = useListChange(page)
+  const list = useListChange(events.length ? page : null)
   const activeCount = useChangeMark(desk?.active)
   const sessions = useChangeMark(desk?.sessions)
   return (

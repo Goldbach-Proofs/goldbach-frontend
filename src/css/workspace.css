@@ -152,7 +152,6 @@ body:has(.workspace-panel[open]) { overflow: hidden; }
   background: var(--sheet);
   overscroll-behavior: contain;
 }
-.workspace-panel::backdrop { background: rgb(7 21 15 / .48); backdrop-filter: blur(6px); }
 .workspace-panel-bar {
   position: sticky;
   top: 0;
@@ -474,12 +473,6 @@ body:has(.workspace-panel[open]) { overflow: hidden; }
 .join-page .join-notes { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; padding-top: 1.4rem; border-top: 1px solid var(--line); }
 .join-notes > :first-child { width: 100%; }
 
-@media (prefers-reduced-motion: no-preference) {
-  .workspace-main:not([data-section=top]) .workspace-view {
-    animation: workspace-enter 230ms var(--ease-out) backwards;
-  }
-  @keyframes workspace-enter { from { opacity: .44; translate: 0 .38rem; } }
-}
 @media (max-width: 1280px) {
   .workspace-bar { gap: .75rem; }
   .workspace-primary { gap: 1.2rem; }

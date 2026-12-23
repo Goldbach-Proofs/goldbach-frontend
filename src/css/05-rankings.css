@@ -27,7 +27,7 @@
   gap: .38rem;
   flex: 1 1 0;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior-y: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -131,7 +131,8 @@
   display: grid;
   grid-template-columns: 1.6rem 2.45rem minmax(0, 1fr) auto;
   align-items: center;
-  gap: .78rem;
+  --gap: .78rem;
+  gap: var(--gap);
   min-height: 4.25rem;
   padding: .72rem 1rem;
 }
@@ -288,7 +289,7 @@
 
 @media (max-width: 540px) {
   .rankings-heading { align-items: start; flex-direction: column; gap: .58rem; }
-  .ranking-row { grid-template-columns: 1rem 2.15rem minmax(0, 1fr) auto; gap: .55rem; padding-inline: .68rem; }
+  .ranking-row { grid-template-columns: 1rem 2.15rem minmax(0, 1fr) auto; --gap: .55rem; padding-inline: .68rem; }
   .ranking-avatar { width: 2.15rem; height: 2.15rem; }
   .ranking-result { display: grid; gap: .12rem; text-align: end; }
 }

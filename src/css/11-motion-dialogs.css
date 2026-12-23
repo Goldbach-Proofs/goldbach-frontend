@@ -1,7 +1,7 @@
 /*
  * 【样式层 11】动效材质、弹窗过渡与骨架屏层（11-motion-dialogs.css）
  * 【设计意图】集中管理页面微动效、滚动进度条、`dialog`/`details` 离散过渡与 `prefers-reduced-motion` 无障碍兜底。
- * 【核心实现】`@starting-style` 弹窗淡入、折叠面板平滑展开、`@keyframes` 数值跃动/骨架闪烁、回到顶部按钮与阶段成果公告弹窗。
+ * 【核心实现】弹窗从按钮处展开并收回、跨页过渡、折叠面板平滑展开、`@keyframes` 数值跃动/骨架呼吸、回到顶部按钮与阶段成果公告弹窗。
  */
 
 /* Motion & material layer: paper answers the hand; chalkboards carry the live signal. */
@@ -24,7 +24,17 @@
 .navigation a[aria-current="location"] { color: var(--ink); }
 .navigation a[aria-current="location"]::after { opacity: 1; background: var(--desk-dark); transform: scaleX(1); }
 @media (max-width: 1240px) {
-  .masthead .navigation.expanded { animation: rise-in var(--t-3) var(--ease-out); }
+  .masthead .navigation {
+    opacity: 0;
+    translate: 0 -.6rem;
+    transition: opacity .16s linear, translate .2s var(--refold), display .2s allow-discrete;
+  }
+  .masthead .navigation.expanded {
+    opacity: 1;
+    translate: 0 0;
+    transition: opacity .16s linear, translate .36s var(--unfold), display .36s allow-discrete;
+  }
+  @starting-style { .masthead .navigation.expanded { opacity: 0; translate: 0 -.6rem; } }
 }
 @supports (animation-timeline: scroll()) {
   .masthead::after {
@@ -54,6 +64,12 @@
   100% { background-size: 100% 0; }
 }
 .is-landed { animation: tick 1.2s var(--ease-out); border-radius: var(--r-xs); }
+
+/* New content settles into place. */
+@keyframes settle-in {
+  from { opacity: 0; transform: translate(var(--slide, 0px), var(--rise, 1rem)); }
+  to { opacity: 1; transform: none; }
+}
 
 /* Hover lifts, press settles, arrows lead. */
 .button, .pager-btn, .page-controls button, .rankings-modes button, .rm-views button, .map-program-button,
@@ -97,31 +113,73 @@ button[data-state="copied"]::before {
 @keyframes ink-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 ::selection { background: rgba(227, 197, 128, .55); color: var(--ink); }
 
-/* Dialogs. */
+/* Dialogs grow out of the control that opened them (--at, from openDialog) and
+   fold back into it. Backdrops only fade, so nothing behind them repaints. */
 dialog {
+  --away: .9;
+  --below: 0px;
   opacity: 0;
-  translate: 0 .5rem;
+  scale: var(--away);
+  translate: 0 var(--below);
+  transform-origin: var(--at, 50% 60%);
   box-shadow: var(--shadow-3);
-  transition: opacity var(--t-3) var(--ease-out), translate var(--t-3) var(--ease-out),
-    overlay var(--t-3) allow-discrete, display var(--t-3) allow-discrete;
+  transition: scale .21s var(--refold), translate .21s var(--refold), opacity .12s linear .08s,
+    overlay .21s allow-discrete, display .21s allow-discrete;
 }
-dialog[open] { opacity: 1; translate: 0 0; }
-@starting-style { dialog[open] { opacity: 0; translate: 0 .5rem; } }
+dialog[open] {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+  transition: scale .44s var(--unfold), translate .44s var(--unfold), opacity .13s linear,
+    overlay .44s allow-discrete, display .44s allow-discrete;
+}
+@starting-style { dialog[open] { opacity: 0; scale: var(--away); translate: 0 var(--below); } }
 dialog::backdrop {
-  background: rgb(20 36 30 / 0);
-  transition: background-color var(--t-3) var(--ease-out), overlay var(--t-3) allow-discrete, display var(--t-3) allow-discrete;
+  opacity: 0;
+  background: var(--backdrop, rgb(20 36 30 / .6));
+  transition: opacity .21s linear, overlay .21s allow-discrete, display .21s allow-discrete;
 }
-dialog[open]::backdrop { background: rgb(20 36 30 / .6); }
-@starting-style { dialog[open]::backdrop { background: rgb(20 36 30 / 0); } }
+dialog[open]::backdrop { opacity: 1; }
+@starting-style { dialog[open]::backdrop { opacity: 0; } }
+/* What loads after the dialog has opened follows it in. */
+.lemma-detail-content > :not(.is-loading) { --rise: .6rem; animation: settle-in .4s var(--unfold) backwards; }
+/* Nothing waits for a closing dialog. */
+dialog:not([open]), dialog:not([open])::backdrop { pointer-events: none; }
+/* On a phone they rise from the bottom edge, under the thumb. */
+@media (max-width: 760px) {
+  dialog { --away: 1; --below: 4.5rem; }
+}
 html:has(dialog[open]) { overflow: hidden; }
+@supports selector(:popover-open) {
+  [popover] {
+    opacity: 0;
+    scale: .92;
+    transition: scale .2s var(--refold), opacity .12s linear .07s, overlay .2s allow-discrete, display .2s allow-discrete;
+  }
+  [popover]:popover-open {
+    opacity: 1;
+    scale: 1;
+    transition: scale .4s var(--unfold), opacity .13s linear, overlay .4s allow-discrete, display .4s allow-discrete;
+  }
+  @starting-style { [popover]:popover-open { opacity: 0; scale: .92; } }
+}
 
-/* Disclosures. */
-:is(.join-instructions, .participation-guide, .ranking-prompt-details, .desk-disclosure, .goldbach-tracks details)::details-content {
+/* Disclosures unroll. Once open they stop clipping, so focus rings and menus
+   inside them stay whole. */
+details:not(.community-item)::details-content {
   block-size: 0;
   overflow: clip;
-  transition: block-size var(--t-2) var(--ease-out), content-visibility var(--t-2) allow-discrete;
+  opacity: 0;
+  transition: block-size .22s var(--refold), opacity .12s linear, overflow .22s step-start allow-discrete,
+    content-visibility .22s allow-discrete;
 }
-:is(.join-instructions, .participation-guide, .ranking-prompt-details, .desk-disclosure, .goldbach-tracks details)[open]::details-content { block-size: auto; }
+details[open]:not(.community-item)::details-content {
+  block-size: auto;
+  overflow: visible;
+  opacity: 1;
+  transition: block-size .38s var(--unfold), opacity .2s linear .04s, overflow .38s step-end allow-discrete,
+    content-visibility .38s allow-discrete;
+}
 :is(.join-instructions, .participation-guide, .ranking-prompt-details, .desk-disclosure) > summary { list-style: none; }
 :is(.join-instructions, .participation-guide, .ranking-prompt-details, .desk-disclosure) > summary::-webkit-details-marker { display: none; }
 :is(.join-instructions, .participation-guide, .ranking-prompt-details, .desk-disclosure) > summary::before,
@@ -244,6 +302,30 @@ html:has(dialog[open]) { overflow: hidden; }
   transition: transform var(--t-2) var(--ease-in-out), width var(--t-2) var(--ease-in-out), height var(--t-2) var(--ease-in-out);
 }
 .rankings-modes.pill-ready button[aria-pressed="true"] { border-color: transparent; background: transparent; }
+/* Folded, the list takes no room at all, so nothing jumps when it goes. */
+.provider-models-list {
+  overflow: clip;
+  transition: .36s var(--unfold);
+  transition-property: block-size, margin, padding, border-width, opacity;
+}
+.provider-models-list[data-open="false"] {
+  margin-top: 0;
+  padding-top: 0;
+  border-width: 0;
+  block-size: 0;
+  opacity: 0;
+  transition: .22s var(--refold);
+  transition-property: block-size, margin, padding, border-width, opacity;
+}
+@starting-style {
+  .provider-models-list {
+    margin-top: 0;
+    padding-top: 0;
+    border-width: 0;
+    block-size: 0;
+    opacity: 0;
+  }
+}
 /* Research map. */
 .rm-entering :is(#map-overview, .track-header, .track-content) { animation: rise-in var(--t-3) var(--ease-out) both; }
 .rm-entering .track-content { animation-delay: 60ms; }
@@ -257,12 +339,13 @@ html:has(dialog[open]) { overflow: hidden; }
   left: 1rem;
   height: .62rem;
   border-radius: var(--r-xs);
-  background: linear-gradient(90deg, #ebe9e0 30%, #f7f5ee 50%, #ebe9e0 70%) 0 0 / 300% 100%;
-  animation: shimmer 1.4s linear infinite;
+  background: var(--skeleton);
+  animation: shimmer 1.5s var(--ease-in-out) infinite;
 }
 .is-loading::before { top: 1.25rem; right: 38%; }
-.is-loading::after { top: 2.55rem; right: 18%; }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.is-loading::after { top: 2.55rem; right: 18%; animation-delay: .18s; }
+/* Opacity alone: a wait never costs the page a repaint. */
+@keyframes shimmer { 50% { opacity: .42; } }
 
 /* Back to top. */
 .to-top {
@@ -308,19 +391,96 @@ html:has(dialog[open]) .to-top { opacity: 0; pointer-events: none; }
   to { background: var(--desk-dark); box-shadow: 0 0 0 3px var(--paper), inset 0 0 0 1.5px var(--desk-dark); transform: none; }
 }
 
-/* Same-origin page changes cross-fade. */
+/* Page changes follow one rule. Going deeper opens the page out of the link that
+   was pressed (--origin) and going back folds it into the same place. Sibling
+   tabs pass sideways in their own order. The header stays where it is.
+   data-desk-shift: a section of the main site. data-page-shift: another document.
+   data-swap: one region of a page. */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
-  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; animation-timing-function: var(--ease-out); }
+
+  :root:is([data-desk-shift], [data-page-shift], [data-swap]:not([data-swap=grow])) .masthead {
+    view-transition-name: desk-head;
+  }
+  :root:is([data-desk-shift], [data-page-shift])::view-transition { background: var(--paper); pointer-events: none; }
+  :root:is([data-desk-shift=open], [data-page-shift=open]) {
+    --arrive: page-open .46s var(--unfold), page-show .17s linear;
+    --leave: page-recede .34s var(--ease-out), page-hide .17s linear;
+  }
+  :root:is([data-desk-shift=return], [data-page-shift=return]) {
+    --arrive: page-resume .36s var(--unfold);
+    --leave: page-fold .27s var(--refold), page-hide .16s linear .11s;
+  }
+  :root:is([data-desk-shift=next], [data-desk-shift=previous], [data-swap=next], [data-swap=previous]) {
+    --side: 1;
+    --arrive: page-enter .44s var(--unfold), page-show .18s linear .03s;
+    --leave: page-exit .2s var(--refold), page-hide .16s linear;
+  }
+  :root:is([data-desk-shift=previous], [data-swap=previous]) { --side: -1; }
+  :root:is([data-desk-shift], [data-page-shift])::view-transition-new(root) {
+    animation: var(--arrive);
+    animation-fill-mode: both;
+    transform-origin: var(--origin, 50% 38%);
+    mix-blend-mode: normal;
+  }
+  :root:is([data-desk-shift], [data-page-shift])::view-transition-old(root) {
+    animation: var(--leave);
+    animation-fill-mode: both;
+    transform-origin: var(--origin, 50% 38%);
+    mix-blend-mode: normal;
+  }
+  :root:is([data-desk-shift=return], [data-page-shift=return])::view-transition-old(root) { z-index: 1; }
+  @keyframes page-open { from { transform: scale(.94); } to { transform: none; } }
+  @keyframes page-fold { from { transform: none; } to { transform: scale(.93); } }
+  @keyframes page-recede { from { transform: none; } to { transform: scale(1.045); } }
+  @keyframes page-resume { from { transform: scale(1.035); } to { transform: none; } }
+  @keyframes page-enter { from { transform: translateX(calc(var(--side) * min(7vw, 6.5rem))); } to { transform: none; } }
+  @keyframes page-exit { from { transform: none; } to { transform: translateX(calc(var(--side) * max(-3.5vw, -3.25rem))); } }
+  @keyframes page-show { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes page-hide { from { opacity: 1; } to { opacity: 0; } }
+
+  /* The map changes view, fills the screen or changes its sky. */
+  :root:is([data-swap=next], [data-swap=previous]) .rm-visual, :root[data-swap=grow] #map-overview,
+  :root[data-swap=fade] .atlas { view-transition-name: region; }
+  :root[data-swap]::view-transition { pointer-events: none; }
+  :root[data-swap]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  :root[data-swap]:not([data-swap=grow])::view-transition-old(root) { display: none; }
+  :root[data-swap]::view-transition-group(region) { animation-duration: .44s; animation-timing-function: var(--unfold); }
+  :root[data-swap=grow]::view-transition-image-pair(region) { overflow: clip; background: var(--paper); }
+  :root[data-swap]::view-transition-old(region) {
+    animation: var(--leave, none);
+    animation-fill-mode: both;
+    mix-blend-mode: normal;
+  }
+  :root[data-swap]::view-transition-new(region) {
+    animation: var(--arrive, page-show .22s linear);
+    animation-fill-mode: both;
+    mix-blend-mode: normal;
+  }
+
+  :root:is([data-desk-shift], [data-page-shift], [data-swap])::view-transition-group(desk-head) { animation: none; z-index: 2; }
+  :root:is([data-desk-shift], [data-page-shift], [data-swap])::view-transition-new(desk-head) { animation: none; mix-blend-mode: normal; }
+  :root:is([data-desk-shift], [data-swap])::view-transition-old(desk-head) { display: none; }
+  /* The next document has no header yet when the change begins. */
+  :root[data-page-shift]::view-transition-old(desk-head) {
+    animation: page-hide .16s linear .16s both;
+    mix-blend-mode: normal;
+  }
+  :root[data-page-shift][data-arriving]::view-transition-group(*),
+  :root[data-page-shift][data-arriving]::view-transition-old(*),
+  :root[data-page-shift][data-arriving]::view-transition-new(*) { animation-play-state: paused; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
+    /* However short, a transition takes a frame for every level of nesting. */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
+  ::backdrop { transition: none !important; }
+  ::details-content { transition: none !important; }
 }
 
 .stage-news { padding: .6rem clamp(1.15rem, 4vw, 2rem) 1.6rem; }
@@ -328,5 +488,4 @@ html:has(dialog[open]) .to-top { opacity: 0; pointer-events: none; }
 .stage-news time { color: #7c6228; font-family: var(--mono); }
 .stage-news p { color: var(--body); line-height: 1.65; }
 .stage-news-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; margin-top: 1.25rem; }
-.stage-news::backdrop { background: rgb(18 37 31 / 48%); }
 #stage-results-news { scroll-margin-top: 6rem; }

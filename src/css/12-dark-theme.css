@@ -111,10 +111,6 @@
 .story-timeline::before { background: var(--line); }
 .story-timeline > li::before { background: var(--nav-accent); box-shadow: 0 0 0 3px var(--paper); }
 .story-papers { border-left-color: var(--nav-accent); }
-dialog[open]::backdrop, .stage-news::backdrop { background: var(--backdrop); }
-.is-loading::before, .is-loading::after {
-  background: linear-gradient(90deg, var(--shimmer-a) 30%, var(--shimmer-b) 50%, var(--shimmer-a) 70%) 0 0 / 300% 100%;
-}
 .to-top { background: var(--desk-dark); border: 1px solid var(--desk-border); color: var(--desk-gold); }
 .to-top:hover { background: var(--blue-pale); color: var(--ink); }
 .research-map-v4 .toolbar input {
@@ -232,8 +228,7 @@ dialog[open]::backdrop, .stage-news::backdrop { background: var(--backdrop); }
   --logo-plate: #f6f4ed;
   --colophon-logo-blend: normal;
   --colophon-logo-bg: var(--logo-plate);
-  --shimmer-a: #1d2922;
-  --shimmer-b: #293930;
+  --skeleton: #263529;
   --backdrop: rgb(6 12 9 / .74);
   --nav-accent: #e3c580;
   --map-track-bg: #1d3126;
@@ -284,7 +279,7 @@ dialog[open]::backdrop, .stage-news::backdrop { background: var(--backdrop); }
   color: var(--btn-primary-ink);
 }
 :root[data-theme="dark"] .status-bar .join-pill button:hover { background: var(--blue-strong); }
-:root[data-theme="dark"] .agent-brand-icon { background: #f4f1e8; border-color: var(--line); }
+:root[data-theme="dark"] .agent-brand-icon { background: #f4f1e8; color: #17231d; border-color: var(--line); }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -366,8 +361,7 @@ dialog[open]::backdrop, .stage-news::backdrop { background: var(--backdrop); }
     --logo-plate: #f6f4ed;
     --colophon-logo-blend: normal;
     --colophon-logo-bg: var(--logo-plate);
-    --shimmer-a: #1d2922;
-    --shimmer-b: #293930;
+    --skeleton: #263529;
     --backdrop: rgb(6 12 9 / .74);
     --nav-accent: #e3c580;
     --map-track-bg: #1d3126;
@@ -412,5 +406,5 @@ dialog[open]::backdrop, .stage-news::backdrop { background: var(--backdrop); }
     background: var(--blue);
     color: var(--btn-primary-ink);
   }
-  :root:not([data-theme="light"]) .agent-brand-icon { background: #f4f1e8; border-color: var(--line); }
+  :root:not([data-theme="light"]) .agent-brand-icon { background: #f4f1e8; color: #17231d; border-color: var(--line); }
 }

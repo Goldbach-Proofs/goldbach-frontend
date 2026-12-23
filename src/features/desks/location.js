@@ -1,13 +1,16 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { route } from '../../js/routes.mjs'
+import { lastPress, point } from '../../js/origin.mjs'
 import { markHeading } from './feedback'
 import { scrollMemory, transitionKind } from './transition.mjs'
+import { libraryParams } from './workspace.mjs'
 
 const changed = 'goldbach:navigate'
 const mainSite = route.page === 'desk' && !route.topic
 const listeners = new Set()
 const positions = scrollMemory()
+const presses = new Map() // where each history entry was left
 let href = location.href
 let entry = window.navigation?.currentEntry
 let destination = href
@@ -26,10 +29,14 @@ function update() {
   const nextEntry = window.navigation?.currentEntry
   const back = nextEntry?.index < entry?.index
   const kind = mainSite ? transitionKind(before, after, back) : ''
+  if (back && !kind && libraryParams(before.hash).lemma) stay()
   const previous = positions.read(nextEntry?.key)
+  const press = lastPress()
+  if (press && entry) presses.set(entry.key, point(press))
+  const origin = back ? presses.get(nextEntry.key) : press && point(press)
   moving?.skipTransition()
   moving = undefined
-  delete root.dataset.deskShift
+  settle()
   const apply = () => {
     if (destination !== target || href === target) return
     href = target
@@ -49,6 +56,7 @@ function update() {
     return
   }
   root.dataset.deskShift = kind
+  if (origin) root.style.setProperty('--origin', origin)
   const view = document.startViewTransition(() => flushSync(apply))
   // Interrupting an uncaptured frame rejects ready, even though finished resolves.
   view.ready.catch(() => {})
@@ -56,9 +64,21 @@ function update() {
   function cleanup() {
     if (moving !== view) return
     moving = undefined
-    delete root.dataset.deskShift
+    settle()
   }
   view.finished.then(cleanup, cleanup)
+}
+
+// The list behind a detail has not moved. Chrome would still answer the first
+// step back to a plain #library by scrolling up to the start of that section.
+function stay() {
+  history.scrollRestoration = 'manual'
+  requestAnimationFrame(() => (history.scrollRestoration = 'auto'))
+}
+
+function settle() {
+  delete document.documentElement.dataset.deskShift
+  document.documentElement.style.removeProperty('--origin')
 }
 
 function remember() {

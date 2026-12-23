@@ -1,4 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { grow, staggerIn } from '../../js/motion.mjs'
+import { openDialog } from '../../js/origin.mjs'
 
 export function motionEnabled() {
   return !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -15,7 +18,7 @@ export function useExitValue(value) {
       return
     }
     if (!held) return
-    const timer = setTimeout(() => hold(value), 190)
+    const timer = setTimeout(() => hold(value), 230)
     return () => clearTimeout(timer)
   }, [value, held])
   return value || held
@@ -51,18 +54,46 @@ export function useChangeMark(value) {
   return element
 }
 
-export function setDialogOrigin(el, source) {
-  const rect = source?.getBoundingClientRect()
-  const valid = rect && source !== document.body && source.id !== 'main' && rect.height && rect.width
-  const x = valid ? rect.left + rect.width / 2 : innerWidth / 2
-  const y = valid ? rect.top + rect.height / 2 : innerHeight / 2
-  const offset = (v) => Math.round(Math.max(-1, Math.min(1, v)) * 12) + 'px'
-  el.style.setProperty('--from-x', offset((2 * x) / innerWidth - 1))
-  el.style.setProperty('--from-y', offset((2 * y) / innerHeight - 1))
-  el.style.setProperty(
-    '--from-at',
-    Math.round((x / innerWidth) * 100) + '% ' + Math.round((y / innerHeight) * 100) + '%',
+// A panel stretches to its content each time the content (a key) changes. It
+// opens at its own height, so null while it is closed.
+export function useGrowth(ref, content) {
+  const height = useRef(0)
+  const growing = useRef(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const before = growing.current?.playState === 'running' ? el.offsetHeight : height.current
+    growing.current?.cancel()
+    growing.current = null
+    height.current = content == null ? 0 : el.offsetHeight
+    if (height.current) growing.current = grow(el, before)
+  }, [content])
+}
+
+// One region of the page gives way to another and the rest stays where it is.
+// kind: next, previous, grow or fade (see data-swap), or nothing to switch at once.
+let swapping
+export function swap(kind, change, settled) {
+  const root = document.documentElement
+  const apply = () => {
+    flushSync(change)
+    settled?.()
+  }
+  if (
+    !kind ||
+    !document.startViewTransition ||
+    document.hidden ||
+    !motionEnabled() ||
+    root.matches('[data-desk-shift],[data-theme-reveal]') ||
+    document.querySelector('dialog[open]')
   )
+    return apply()
+  root.dataset.swap = kind
+  const view = (swapping = document.startViewTransition(apply))
+  const clear = () => {
+    if (swapping === view) delete root.dataset.swap
+  }
+  view.ready.catch(() => {})
+  view.finished.then(clear, clear)
 }
 
 // The last committed page is useful while paging (including failed requests).
@@ -75,19 +106,17 @@ export function useRetainedPage(data, scope) {
   return data ?? (previous && previous.scope === scope ? previous.data : undefined)
 }
 
-// Fade only the list body, and only when its actual displayed page changes.
-export function useListChange(page) {
+// Rows settle in when the first page is ready and again when the displayed
+// page changes. Polls, filters and retries replace rows in place.
+export function useListChange(page, rows = ':scope > *') {
   const body = useRef(null)
-  const last = useRef(page)
+  const last = useRef(null)
   useLayoutEffect(() => {
-    const changed = last.current != null && page != null && last.current !== page
+    const before = last.current
+    if (page == null || page === before) return
     last.current = page
-    if (!changed || !body.current || !motionEnabled()) return
-    const animation = body.current.animate?.([{ opacity: 0.58 }, { opacity: 1 }], {
-      duration: 180,
-      easing: 'ease-out',
-    })
-    return () => animation?.cancel()
+    if (body.current)
+      staggerIn(body.current.querySelectorAll(rows), before == null ? 0 : Math.sign(page - before))
   }, [page])
   return body
 }
@@ -150,8 +179,7 @@ export function backToTop() {
 export function openReading(event, ref) {
   const origin = event.currentTarget
   origin.focus({ preventScroll: true })
-  setDialogOrigin(ref.current, origin)
-  ref.current.showModal()
+  openDialog(ref.current, origin)
   ref.current.addEventListener(
     'close',
     () => {

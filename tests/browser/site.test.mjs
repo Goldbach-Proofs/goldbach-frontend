@@ -3513,6 +3513,290 @@ test('V5: native dialog exit, immediate re-opening and original row focus', asyn
   assert.equal(await page.locator('dialog[open]').count(), 0)
 })
 
+test('V5: the code of the sections follows the home page, then none of them opens with a wait', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1280, enableMotion)
+  const loaded = (names) => {
+    const files = performance.getEntriesByType('resource').map((r) => r.name)
+    return names.every((name) => files.some((file) => file.includes('/assets/' + name + '-')))
+  }
+  const sections = ['TaskStatus', 'Library', 'Research', 'Records', 'Rankings', 'Donations']
+  await page.waitForFunction(loaded, sections)
+  // The map is large and stays out until somebody points at it.
+  assert.equal(await page.evaluate(loaded, ['ResearchMap']), false)
+  await page.evaluate(() => {
+    window.waits = []
+    new MutationObserver(() => {
+      const wait = document.querySelector('.workspace-wait')
+      if (wait) window.waits.push(wait.dataset.view)
+    }).observe(document.getElementById('main'), { childList: true, subtree: true })
+  })
+  for (const id of ['status', 'library', 'records', 'rankings', 'donations', 'lemmas'])
+    await openSection(page, id)
+  assert.deepEqual(await page.evaluate(() => window.waits), [])
+})
+
+test('V5: a closing detail keeps its layout and leaves a plain library where it was', async (t) => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({ ...task, id: task.id + '-' + i }))
+  const { page } = await visit(
+    t,
+    '/?lang=zh#library',
+    390,
+    async (p) => {
+      await enableMotion(p)
+      await p.route('**/api/task-page?**', (r) =>
+        r.fulfill({ json: { gaps: rows, page: 1, total: rows.length } }),
+      )
+      await p.route('**/api/task?**', (r) => {
+        const id = new URL(r.request().url()).searchParams.get('lemma')
+        return r.fulfill({ json: rows.find((row) => row.id === id) })
+      })
+    },
+    undefined,
+    true,
+  )
+  const opener = page.locator('.statement-link').nth(9)
+  for (const how of ['close', 'Escape', 'back']) {
+    await opener.waitFor()
+    await settleMotion(page)
+    await opener.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await settleLayout(page)
+    const y = await page.evaluate(() => scrollY)
+    assert.ok(y > 300)
+    await opener.click()
+    const dialog = page.locator('#lemma-detail')
+    await dialog.locator('h3').waitFor()
+    await settleMotion(page)
+    await dialog.evaluate((el) => {
+      const layout = () =>
+        [...el.children].map((e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join())
+      window.layouts = [layout()]
+      new MutationObserver(() => window.layouts.push(layout())).observe(el, { attributeFilter: ['open'] })
+    })
+    if (how === 'close') await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    if (how === 'Escape') await page.keyboard.press('Escape')
+    if (how === 'back') await page.goBack()
+    await page.waitForURL((url) => url.hash === '#library')
+    await dialog.waitFor({ state: 'hidden' })
+    const [open, closing] = await page.evaluate(() => window.layouts)
+    assert.deepEqual(closing, open)
+    assert.ok(Math.abs((await page.evaluate(() => scrollY)) - y) < 3, `${how} moved the list`)
+    // Only the first return after loading the page used to scroll.
+    await page.reload()
+  }
+})
+
+test('V5: a dialog opens from the pressed point and stretches when its content arrives', async (t) => {
+  let answer
+  const gate = new Promise((resolve) => {
+    answer = resolve
+  })
+  const { page } = await visit(t, '/?lang=zh#library', 1280, async (p) => {
+    await enableMotion(p)
+    await p.route('**/api/task?**', async (r) => {
+      await gate
+      return r.fallback()
+    })
+  })
+  const opener = page.locator('.statement-link').first()
+  const dialog = page.locator('#lemma-detail[open]')
+  const origin = () =>
+    dialog.evaluate((el) => {
+      const [x, y] = el.style.getPropertyValue('--at').split(' ').map(parseFloat)
+      return { x: x + el.offsetLeft, y: y + el.offsetTop }
+    })
+  const near = (a, x, y) => assert.ok(Math.hypot(a.x - x, a.y - y) < 2, JSON.stringify([a, x, y]))
+  await opener.waitFor()
+  await settleMotion(page)
+  const box = await opener.boundingBox()
+  await opener.click({ position: { x: 24, y: 8 } })
+  await dialog.waitFor()
+  near(await origin(), box.x + 24, box.y + 8)
+  const before = await dialog.evaluate((el) => {
+    const { animate } = el
+    el.animate = function (frames, ...rest) {
+      window.grown = frames.map((frame) => parseFloat(frame.height))
+      return animate.call(this, frames, ...rest)
+    }
+    return el.offsetHeight
+  })
+  answer()
+  await dialog.locator('h3').waitFor()
+  await settleMotion(page)
+  const [from, to] = await page.evaluate(() => window.grown)
+  assert.equal(from, before)
+  assert.ok(to > before + 60)
+  assert.equal(await dialog.evaluate((el) => el.offsetHeight), to)
+  // The keyboard presses a control rather than a point.
+  await page.keyboard.press('Escape')
+  await page.locator('#lemma-detail').waitFor({ state: 'hidden' })
+  await page.keyboard.press('Enter')
+  await dialog.waitFor()
+  near(await origin(), box.x + box.width / 2, box.y + box.height / 2)
+})
+
+test('V5: a page of lemmas arrives from the side the reader turned to', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#library', 1280, async (p) => {
+    await enableMotion(p)
+    await p.addInitScript(() => {
+      window.moves = []
+      const { animate } = Element.prototype
+      Element.prototype.animate = function (frames, ...rest) {
+        if (this.matches('#lemma-rows > tr')) window.moves.push(frames[0].transform)
+        return animate.call(this, frames, ...rest)
+      }
+    })
+    await p.route('**/api/task-page?**', (r) => {
+      const page = Number(new URL(r.request().url()).searchParams.get('page')) || 1
+      const gaps = Array.from({ length: 20 }, (_, i) => ({ ...task, id: `L-${page}-row-${i}` }))
+      return r.fulfill({ json: { gaps, page, total: 60 } })
+    })
+  })
+  const moves = async (id) => {
+    await page.locator('#lemma-rows').getByText(id, { exact: true }).waitFor()
+    return page.evaluate(() => window.moves.splice(0))
+  }
+  const first = await moves('L-1-row-0')
+  assert.ok(first.length > 2 && first.length < 20, `${first.length} rows moved`)
+  assert.ok(first.every((from) => from.startsWith('translateY(')))
+  await page.locator('#lemma-next').click()
+  const next = await moves('L-2-row-0')
+  assert.ok(next.length && next.every((from) => from.startsWith('translateX(calc(1 *')))
+  await page.locator('#lemma-prev').click()
+  const previous = await moves('L-1-row-0')
+  assert.ok(previous.length && previous.every((from) => from.startsWith('translateX(calc(-1 *')))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('#lemma-next').click()
+  assert.deepEqual(await moves('L-2-row-0'), [])
+})
+
+test('V5: another page of the site opens from the pressed link, complete, and closes towards it', async (t) => {
+  const { page } = await visit(t, '/problems/?lang=zh', 1280, async (p) => {
+    await enableMotion(p)
+    await p.addInitScript(() => {
+      window.shifts = []
+      new MutationObserver(() => {
+        const root = document.documentElement
+        window.shifts.push({
+          kind: root.dataset.pageShift,
+          held: 'arriving' in root.dataset,
+          main: !!document.getElementById('main'),
+          origin: root.style.getPropertyValue('--origin'),
+        })
+      }).observe(document, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ['data-page-shift', 'data-arriving'],
+      })
+    })
+  })
+  if (!(await page.evaluate(() => 'onpagereveal' in window))) return
+  const card = page.locator('.problem-card').first()
+  await card.waitFor()
+  await settleMotion(page)
+  const box = await card.boundingBox()
+  const at = { x: Math.round(box.x + 40), y: Math.round(box.y + 30) }
+  // The old page stays on screen until the new one has its content.
+  const arrived = async (kind) => {
+    await page.waitForFunction(
+      (kind) =>
+        window.shifts.some((s) => s.kind === kind) && !('pageShift' in document.documentElement.dataset),
+      kind,
+    )
+    const shifts = await page.evaluate(() => window.shifts.splice(0))
+    const shown = shifts.find((s) => s.kind === kind && !s.held)
+    assert.equal(shown.main, true, JSON.stringify(shifts))
+    assert.equal(shown.origin, `${at.x}px ${at.y}px`)
+  }
+  await page.mouse.click(at.x, at.y)
+  await page.waitForURL('**/problems/legendre/**')
+  await arrived('open')
+  await page.goBack()
+  await arrived('return')
+  assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue('--origin')), '')
+})
+
+test('V5: with reduced motion a change of theme reaches every element in one step', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#library')
+  await page.locator('#lemma-rows .statement-link').first().waitFor()
+  await page.waitForLoadState('networkidle')
+  const late = await page.evaluate(async () => {
+    const all = [...document.querySelectorAll('body *')]
+    const look = () =>
+      all.map((el) => {
+        const { color, backgroundColor } = getComputedStyle(el)
+        return color + backgroundColor
+      })
+    const light = look()
+    document.documentElement.dataset.theme = 'dark'
+    const first = look()
+    await new Promise((done) => setTimeout(done, 300))
+    const last = look()
+    return [last.some((value, i) => value !== light[i]), last.filter((value, i) => value !== first[i]).length]
+  })
+  assert.deepEqual(late, [true, 0])
+})
+
+test('V5: a folded provider leaves no gap and every mark is visible in the dark', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#rankings', 1280, (p) =>
+    p.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' }),
+  )
+  await page.locator('[data-ranking-mode=agents]').click()
+  const card = page.locator('#rankings .agent-ranking-row').first()
+  const height = () => card.evaluate((el) => el.offsetHeight)
+  await card.waitFor()
+  const closed = await height()
+  await card.locator('.provider-toggle').click()
+  await settleMotion(page)
+  assert.ok((await height()) > closed + 30)
+  const folded = await card.evaluate(async (el) => {
+    el.querySelector('.provider-toggle').click()
+    await null
+    for (const run of el.querySelector('.provider-models-list').getAnimations()) run.finish()
+    return el.offsetHeight
+  })
+  assert.equal(folded, closed)
+  await card.locator('.provider-models-list').waitFor({ state: 'detached' })
+  assert.equal(await height(), closed)
+  // Marks in one colour are drawn in the text colour, on a light plate in both themes.
+  const contrast = await card.locator('.agent-brand-icon').evaluate((el) => {
+    const light = (value) => {
+      const [r, g, b] = value.match(/[\d.]+/g).map((n) => {
+        const c = n / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const { color, backgroundColor } = getComputedStyle(el)
+    const [dark, bright] = [light(color), light(backgroundColor)].sort((a, b) => a - b)
+    return (bright + 0.05) / (dark + 0.05)
+  })
+  assert.ok(contrast > 7, 'Contrast is ' + contrast)
+})
+
+test('V5: a visitor who is signed out sees that at once, with the close button in its corner', async (t) => {
+  const { page } = await visit(t, '/ratings/?lang=zh', 390, async (p) => {
+    const backend = mockBackend(base, [])
+    await enableMotion(p)
+    await p.route('**/api/v1/task-ratings/board?*', (route) =>
+      backend({
+        request: () => route.request(),
+        fulfill: ({ json }) => route.fulfill({ json: { ...json, viewer: { authenticated: false } } }),
+      }),
+    )
+    // The rating itself never answers.
+    await p.route('**/api/v1/tasks/*/rating?**', () => {})
+  })
+  await page.locator('.ratings-table tbody button').first().click()
+  const dialog = page.locator('#task-rating-dialog[open]')
+  await dialog.getByRole('link', { name: '登录账号' }).waitFor()
+  const place = await dialog.locator('.lemma-detail-header').evaluate((header) => {
+    const outer = header.getBoundingClientRect()
+    const button = header.querySelector('button').getBoundingClientRect()
+    return [button.top - outer.top, outer.right - button.right].map(Math.round)
+  })
+  assert.deepEqual(place, [0, 0])
+})
+
 test('V5: directory to search keeps one panel, focus and keyboard dismissal', async (t) => {
   const { page } = await visit(t, '/?lang=zh#records', 1280, enableMotion)
   const open = page.locator('.workspace-primary button')
@@ -3820,6 +4104,7 @@ test('V5: narrow touch visitors can enter, exit and reopen the menu in both lang
     const panel = page.locator('.workspace-panel[open]')
     const close = panel.locator('.workspace-close')
     await close.waitFor()
+    await settleMotion(page)
     assert.ok((await close.boundingBox()).height >= 42)
     assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     await close.tap()
@@ -3844,6 +4129,8 @@ test('V5: three different results return to the same filtered scroll position', 
     )
   })
   const opener = (i) => page.locator('.statement-link').nth(i)
+  await opener(0).waitFor()
+  await settleMotion(page)
   await opener(13).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await settleLayout(page)
   const y = await page.evaluate(() => scrollY)

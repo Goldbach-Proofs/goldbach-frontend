@@ -280,7 +280,8 @@
 
 /* Keep the close control accessible while reading a long proof. */
 @media (max-width: 720px), (pointer: coarse) {
-  .lemma-dialog[open] { display:flex; flex-direction:column; overflow:hidden; padding:.8rem 1rem; }
+  .lemma-dialog { flex-direction:column; overflow:hidden; padding:.8rem 1rem; }
+  .lemma-dialog[open] { display:flex; }
   .lemma-detail-header { flex:none; padding-bottom:.55rem; }
   .lemma-detail-header button { min-height:2.6rem; }
   .lemma-detail-content { min-height:0; overflow:auto; overscroll-behavior:contain; }

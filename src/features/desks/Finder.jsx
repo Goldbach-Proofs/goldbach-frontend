@@ -4,6 +4,7 @@ import { lang, tr } from '../../js/config.mjs'
 import { gapStatus } from '../../js/tasks.mjs'
 import { localize } from '../../js/overview.mjs'
 import { useDebounced, useTaskPage } from '../../hooks'
+import { useGrowth } from './feedback'
 import { libraryHash } from './workspace.mjs'
 
 export function Finder({ pages, root, activePanel = true }) {
@@ -40,6 +41,7 @@ export function Finder({ pages, root, activePanel = true }) {
       sub: tr('全部结果', 'All results'),
     })
   }
+  useGrowth(list, entries.map((row) => (row.task ? 'task' : 'page')).join())
   const active = Math.min(cursor, entries.length - 1)
   useLayoutEffect(() => {
     const body = list.current

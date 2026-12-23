@@ -109,20 +109,10 @@
   .workspace-main :is(.manifest,.watch-aside details,.ranking-impact-method,.rankings-rules) > summary::before {
     transition: transform .17s var(--ease-out);
   }
-  .workspace-main :is(.manifest,.watch-aside details,.ranking-impact-method,.rankings-rules)::details-content {
-    interpolate-size:allow-keywords;
-    overflow: clip;
-    block-size: 0;
-    opacity: 0;
-    transition: block-size .175s var(--ease-out),opacity .145s,content-visibility .175s allow-discrete;
-  }
-  .workspace-main details:is(.manifest,.watch-aside details,.ranking-impact-method,.rankings-rules)[open]::details-content {
-    block-size:auto;
-    opacity:1;
-  }
   .workspace-main .is-loading::before, .workspace-main .is-loading::after {
-    animation: shimmer 1.4s linear .15s infinite, indicate-loading .1s .15s backwards;
+    animation: shimmer 1.5s var(--ease-in-out) .15s infinite, indicate-loading .1s .15s backwards;
   }
+  .workspace-main .is-loading::after { animation-delay: .33s, .15s }
   @keyframes indicate-loading {from {opacity:0}}
   .workspace-main :is(.log article,.activity-item,.status-row,.statement-link,.statement-id,
     .status-statement,.status-top code,.evidence-link,summary,.digest-counts a,.digest-now a),

@@ -411,6 +411,10 @@
 }
 
 /* Rating distribution & interactive form */
+/* The title carries a task ID of any length. Close keeps its corner. */
+.rating-dialog .lemma-detail-header { flex-wrap: nowrap; align-items: flex-start; }
+.rating-dialog .lemma-detail-header h2 { min-width: 0; overflow-wrap: anywhere; }
+.rating-dialog .lemma-detail-header form { flex: none; }
 .rating-dialog-body,
 .rating-form-wrap {
   display: flex;

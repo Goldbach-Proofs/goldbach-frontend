@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { tr, strings, topic } from '../js/config.mjs'
 import { loadRunDiagnostic } from '../js/api.mjs'
 import { renderMathIn } from '../js/latex.mjs'
-import { useExitValue, setDialogOrigin, markReturn } from '../features/desks/feedback'
+import { useExitValue, useGrowth, markReturn } from '../features/desks/feedback'
+import { openDialog } from '../js/origin.mjs'
 import { runHref } from '../js/dom.mjs'
 
 export function Failure({ query, text = strings.failure }) {
@@ -53,9 +54,9 @@ function RunDiagnostic({ run, active, onClose }) {
   })
   useLayoutEffect(() => {
     if (!active || ref.current.open) return
-    setDialogOrigin(ref.current, document.activeElement)
-    ref.current.showModal()
+    openDialog(ref.current)
   }, [active])
+  useGrowth(ref, active ? query.status : null)
 
   return createPortal(
     <dialog

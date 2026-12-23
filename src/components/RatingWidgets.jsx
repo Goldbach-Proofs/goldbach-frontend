@@ -212,7 +212,7 @@ export function TaskRatingForm({ taskId, initialSummary, initialMyRating, viewer
 
       {detailQuery.isError && <Failure query={detailQuery} />}
 
-      {!detailQuery.isLoading && !authenticated && (
+      {(viewer || !detailQuery.isLoading) && !authenticated && (
         <div className="rating-auth-banner">
           <div>
             <strong>{tr('登录后即可给题目打分', 'Sign in to rate this task')}</strong>

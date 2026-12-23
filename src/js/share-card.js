@@ -3,6 +3,9 @@
  * The server only returns data from GET api/share-card (identity-gated); nothing is
  * rendered server-side. The QR matrices come from deploy/qr.py matrix_payload().
  */
+import { grow } from './motion.mjs'
+import { openDialog } from './origin.mjs'
+
 export function initShareCard(host = window) {
   const { document, location } = host
 
@@ -590,7 +593,7 @@ export function initShareCard(host = window) {
   }
 
   async function open() {
-    if (!dialog.open) dialog.showModal()
+    if (!dialog.open) openDialog(dialog, button)
     preview.replaceChildren()
     actions.hidden = true
     status.textContent = T.loading
@@ -627,6 +630,7 @@ export function initShareCard(host = window) {
       image.alt = T.alt
       // A data: URL keeps long-press save working inside the WeChat browser.
       image.src = await dataUrl(blob)
+      await image.decode?.()
     } catch (error) {
       showGate('unavailable', payload)
       return
@@ -635,7 +639,9 @@ export function initShareCard(host = window) {
     if (downloadUrl) URL.revokeObjectURL(downloadUrl)
     downloadUrl = URL.createObjectURL(blob)
     downloadLink.href = downloadUrl
+    const height = dialog.offsetHeight
     preview.replaceChildren(image)
+    grow(dialog, height)
     const file = new File([blob], 'goldbach-share.png', { type: 'image/png' })
     shareButton.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }))
     actions.hidden = false

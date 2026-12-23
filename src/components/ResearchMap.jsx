@@ -25,6 +25,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { lang, locale, strings, topic, tr } from '../js/config.mjs'
+import { effectsLevel, subscribeEffects } from '../js/effects.mjs'
 import { filterRoutes, localize, researchMap } from '../js/overview.mjs'
 import { useQueryClient } from '@tanstack/react-query'
 import { mapQueries } from '../api/tasks.mjs'
@@ -35,12 +36,14 @@ import { MapDirections } from './MapDirections'
 import { MapVisual } from './MapFlow'
 import { Connectors, VerificationRing, NetworkGraph } from './RouteGraph'
 import { useDebounced, useTaskPage } from '../hooks'
+import { swap } from '../features/desks/feedback'
 import { Failure, Formula, Loading } from './Common'
 
 const ClassicMap = lazy(() => import('./ClassicMap'))
 const pageSize = 6
 const branchSize = 3
 const routeName = (track) => track.title[lang] || track.id
+const views = ['atlas', 'intro', 'guide', 'network', 'classic'] // in the order of the tabs
 const ordinal = (index) => String(index + 1).padStart(2, '0')
 
 function Stepper({ index, count, change, label }) {
@@ -192,11 +195,9 @@ function Neighbors({ ids, byId, follow, incoming = false }) {
 
 // Direction shortcuts and graph captions sit below the fold on phones.
 function focusGuide(container) {
-  requestAnimationFrame(() => {
-    const guide = container.current?.querySelector('.rm-current')
-    guide?.focus({ preventScroll: true })
-    guide?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-  })
+  const guide = container.current?.querySelector('.rm-current')
+  guide?.focus({ preventScroll: true })
+  guide?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
 }
 
 function Guide({ model, current, follow, back, area, motion, home, container }) {
@@ -292,14 +293,10 @@ function LemmaMatches({ text, showMatches }) {
 }
 
 const touchPointer = window.matchMedia('(pointer: coarse)')
-const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
-function subscribeMotion(callback) {
-  motionPreference.addEventListener('change', callback)
-  return () => motionPreference.removeEventListener('change', callback)
-}
 
 function useMotion(element) {
-  const reduced = useSyncExternalStore(subscribeMotion, () => motionPreference.matches)
+  const level = useSyncExternalStore(subscribeEffects, effectsLevel)
+  const reduced = level === 'low'
   const [paused, setPaused] = useState(false)
   const [onScreen, setOnScreen] = useState(() => !window.IntersectionObserver)
   useEffect(() => {
@@ -308,7 +305,7 @@ function useMotion(element) {
     observer.observe(element.current.querySelector('#map-overview'))
     return () => observer.disconnect()
   }, [element])
-  return { motion: !reduced && !paused && onScreen, paused, setPaused, reduced, onScreen }
+  return { motion: !reduced && !paused && onScreen, paused, setPaused, reduced, onScreen, level }
 }
 
 export default function MapBoard({
@@ -327,7 +324,7 @@ export default function MapBoard({
   const element = useRef(null)
   const [state, setState] = useState('all')
   const [query, setQuery] = useState('')
-  const { motion, paused, setPaused, reduced, onScreen } = useMotion(element)
+  const { motion, paused, setPaused, reduced, onScreen, level } = useMotion(element)
   const [chain, setChain] = useState(false)
   const [full, setFull] = useState(false)
   const [atlasQuery, setAtlasQuery] = useState('')
@@ -338,7 +335,7 @@ export default function MapBoard({
   const returnPosition = useRef(null)
   function toggleFull(next) {
     if (next) returnPosition.current = element.current.getBoundingClientRect().top / window.innerHeight
-    setFull(next)
+    swap(motion && 'grow', () => setFull(next))
   }
   useLayoutEffect(() => {
     if (full || returnPosition.current === null) return
@@ -416,29 +413,32 @@ export default function MapBoard({
     setQuery('')
     setPath([])
   }
-  const show = (next) => {
-    setFull(false)
-    setAtlasQuery('')
-    if (next === 'intro') reset()
-    if (next === 'classic' && !classic) setPath([])
-    setChain(false)
-    setMode(next)
+  // The next view arrives from the side its tab is on.
+  const show = (next, change, settled) => {
+    const side = motion && Math.sign(views.indexOf(next) - views.indexOf(view))
+    swap(
+      side && (side > 0 ? 'next' : 'previous'),
+      () => {
+        setFull(false)
+        setAtlasQuery('')
+        if (next === 'intro') reset()
+        if (next === 'classic' && !classic) setPath([])
+        setChain(false)
+        setMode(next)
+        change?.()
+      },
+      settled,
+    )
   }
-  const openGuide = () => {
-    show('guide')
-    focusGuide(element)
-  }
-  const browse = (filter, field = '') => {
-    setQuery('')
-    setState(filter)
-    select(field)
-    setPath([])
-    openGuide()
-  }
-  const inspect = (id) => {
-    setPath([{ id }])
-    openGuide()
-  }
+  const openGuide = (change) => show('guide', change, () => focusGuide(element))
+  const browse = (filter, field = '') =>
+    openGuide(() => {
+      setQuery('')
+      setState(filter)
+      select(field)
+      setPath([])
+    })
+  const inspect = (id) => openGuide(() => setPath([{ id }]))
   const focusRoute = (id) => {
     if (id && !visible.some((track) => track.id === id)) reset()
     if (!id) setChain(false)
@@ -621,11 +621,12 @@ export default function MapBoard({
         {atlas ? (
           <MapVisual motion={motion}>
             <LemmaAtlas
-              openGuide={openGuide}
+              openGuide={() => openGuide()}
               overviewQuery={overviewQuery}
               programs={programs}
               openGap={openGap}
               motion={motion}
+              level={level}
               visible={onScreen}
               query={atlasQuery}
               setQuery={setAtlasQuery}

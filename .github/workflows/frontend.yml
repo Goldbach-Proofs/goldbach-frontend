@@ -33,6 +33,7 @@ jobs:
           npm test
           npm run build -- --base=./ --manifest
           python3 deploy/staging/cdn.py dist
+          python3 deploy/staging/upload.py dist >/dev/null
           npm run test:e2e
       - run: python3 -m unittest discover -s deploy/staging -p 'test_*.py'
       - run: python3 -m unittest discover -s deploy/production -p 'test_*.py'

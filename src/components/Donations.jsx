@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { lang, tr } from '../js/config.mjs'
 import { frontendData, safeLink } from '../js/frontend.mjs'
+import { staggerIn } from '../js/motion.mjs'
 import { useDebounced } from '../hooks'
 import { Failure, Loading } from './Common'
 
@@ -40,7 +41,7 @@ function Support({ labels, children, className }) {
   )
 }
 
-function Panel({ tab, labels, active }) {
+function Panel({ tab, labels, active, turn }) {
   const [input, setInput] = useState('')
   const q = useDebounced(input.trim())
   const query = useInfiniteQuery({
@@ -53,8 +54,13 @@ function Panel({ tab, labels, active }) {
   })
   const pages = query.data?.pages
   const last = pages?.at(-1)
+  const panel = useRef(null)
+  const ready = active && Boolean(pages)
+  useLayoutEffect(() => {
+    if (ready) staggerIn(panel.current.querySelectorAll('.entry'), turn)
+  }, [ready])
   return (
-    <div className="donations-panel" data-donations-panel={tab} hidden={!active}>
+    <div className="donations-panel" data-donations-panel={tab} hidden={!active} ref={panel}>
       {tab === 'all' && (
         <div className="donations-search">
           <input
@@ -108,7 +114,8 @@ function Panel({ tab, labels, active }) {
 }
 
 export function Donations({ labels }) {
-  const [tab, setTab] = useState('today')
+  const [{ tab, turn }, setTab] = useState({ tab: 'today', turn: 0 })
+  const tabs = Object.keys(labels.tabs)
   return (
     <section className="donations" id="donations" aria-labelledby="donations-title">
       <div className="donations-head">
@@ -143,7 +150,7 @@ export function Donations({ labels }) {
               key={key}
               data-donations-tab={key}
               aria-pressed={key === tab}
-              onClick={() => setTab(key)}
+              onClick={() => setTab({ tab: key, turn: Math.sign(tabs.indexOf(key) - tabs.indexOf(tab)) })}
             >
               {label}
             </button>
@@ -151,8 +158,8 @@ export function Donations({ labels }) {
         </div>
         <p className="donations-sync">{labels.sync}</p>
       </div>
-      {Object.keys(labels.tabs).map((key) => (
-        <Panel key={key} labels={labels} tab={key} active={tab === key} />
+      {tabs.map((key) => (
+        <Panel key={key} labels={labels} tab={key} active={tab === key} turn={turn} />
       ))}
       <p className="donations-note">{labels.note}</p>
     </section>

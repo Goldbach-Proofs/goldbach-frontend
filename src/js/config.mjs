@@ -48,7 +48,9 @@ const formatHeartbeatPrompt = (gapId) =>
 export const RANKINGS_BATCH = 12
 export const PAGE_SIZE = 24
 export const ACTIVITY_PAGE_SIZE = 9
-export const RECORD_PAGE_SIZE = 5
+// Topic desks show the log beside their activity feed. The main site gives it a
+// full page. The endpoint rejects more than 24 rows.
+export const RECORD_PAGE_SIZE = topic ? 5 : 20
 export const OVERVIEW_MIN_INTERVAL = 30000
 
 export const eventTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })

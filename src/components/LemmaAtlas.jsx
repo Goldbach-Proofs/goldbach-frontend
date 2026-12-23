@@ -12,6 +12,8 @@ import {
   Crosshair,
   Expand,
   Minus,
+  MoonStar,
+  Sun,
   Plus,
   Scan,
   Shrink,
@@ -22,10 +24,19 @@ import {
 import { lang, locale, topic, tr } from '../js/config.mjs'
 import { AtlasVersionError, loadAtlas } from '../js/atlas-data.mjs'
 import { AtlasDeltaError, atlasDescriptor } from '../js/atlas-cdn.mjs'
-import { atlasGraph, atlasLayout, searchAtlas, traceAtlas } from '../js/atlas-layout.mjs'
+import {
+  atlasGraph,
+  atlasLayout,
+  searchAtlas,
+  sectorRim,
+  sectorTally,
+  traceAtlas,
+} from '../js/atlas-layout.mjs'
 import { fitFocus, maxZoom } from '../js/atlas-camera.mjs'
 import { mountAtlas } from '../js/atlas-canvas.mjs'
 import { localize } from '../js/overview.mjs'
+import { swap } from '../features/desks/feedback'
+import { arrive, place, retire, useFarewell, useLinger } from '../features/desks/presence'
 import { usePlotSize } from './RouteGraph'
 import { MapFlow } from './MapFlow'
 import { Formula } from './Common'
@@ -47,111 +58,204 @@ function groupCaption(names, route, count = route.items.length) {
   return [names[route.field], route.title, tr(fmt(count) + ' 条引理', fmt(count) + ' lemmas')].join(' · ')
 }
 
-function Detail({ focus, field, deep, toggle, openGap, close, pick, compact, short }) {
+const retreat = 320
+
+// The pinned panel takes over the preview it was opened from, or grows out of
+// the point on the map. Closing it leads back to that point.
+function useDetailMotion(node, { origin, where, motion, compact }) {
+  const panel = useRef(null)
+  const sheet = useRef(null)
+  const last = useRef(null)
+  const parts = (el) => {
+    const [summary, info, actions] = el.children
+    return [summary, ...info.children, actions]
+  }
+  const aim = (el) => {
+    const [x, y] = where(node)
+    el.style.setProperty('--from-x', Math.round(x - el.offsetLeft - el.offsetWidth / 2) + 'px')
+    el.style.setProperty('--from-y', Math.round(y - el.offsetTop - el.offsetHeight / 2) + 'px')
+  }
+  useLayoutEffect(() => {
+    const el = panel.current
+    const from = origin.current
+    origin.current = null
+    if (motion && from && !compact) {
+      el.dataset.open = ''
+      const height = el.parentNode.clientHeight
+      const easing = 'cubic-bezier(.3,.7,.1,1)'
+      el.animate(
+        {
+          top: [from.top + 'px', '0px'],
+          bottom: [height - from.top - from.height + 'px', '0px'],
+          width: [from.width + 'px', el.offsetWidth + 'px'],
+        },
+        { duration: 460, easing },
+      )
+      retire(from.card, el, { y: 0 })
+      arrive(parts(sheet.current), { y: 12, delay: 90 })
+    } else {
+      if (motion) {
+        place(el, () => aim(el))
+        arrive(parts(sheet.current), { y: 12, delay: compact ? 40 : 80 })
+      }
+      el.dataset.open = ''
+    }
+  }, [])
+  // Another lemma slides in from the side its dependency points to.
+  useLayoutEffect(() => {
+    const old = last.current
+    last.current = { node, sheet: sheet.current }
+    if (!old || old.node === node || !motion) return
+    const x = node.output.includes(old.node) ? -26 : node.input.includes(old.node) ? 26 : 0
+    retire(old.sheet, panel.current, { x: -x, y: 0, duration: 170 })
+    arrive(parts(sheet.current), { x, y: x ? 0 : 10, delay: 50 })
+  }, [node])
+  useFarewell(panel, (el) => {
+    if (!motion) return
+    aim(el)
+    void el.offsetWidth
+    delete el.dataset.open
+    // The transition in the stylesheet does the work. This only keeps time.
+    return el.animate(null, { duration: retreat })
+  })
+  return [panel, sheet]
+}
+
+function Detail({ focus, field, deep, toggle, openGap, close, pick, compact, short, origin, where, motion }) {
   const { node } = focus
-  const [expanded, setExpanded] = useState(false)
+  const [open, setOpen] = useState(null)
+  const expanded = open === node.id
   const info = useRef(null)
+  const [panel, sheet] = useDetailMotion(node, { origin, where, motion, compact })
   function collapse() {
-    setExpanded(false)
+    setOpen(null)
     if (compact) info.current.scrollTop = 0
   }
   return (
     <aside
+      ref={panel}
       className="atlas-detail"
       data-expanded={compact && expanded}
       aria-label={tr('选中的引理', 'Pinned lemma')}
     >
-      <div className="atlas-summary">
-        <span data-status={node.state}>{labels[node.state]}</span>
-        <strong title={caption(node, field)}>{caption(node, field)}</strong>
-        {compact && (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-label={
-              expanded ? tr('收起引理面板', 'Collapse lemma panel') : tr('展开引理面板', 'Expand lemma panel')
-            }
-            onClick={() => (expanded ? collapse() : setExpanded(true))}
-          >
-            {expanded ? <ChevronDown size={19} /> : <ChevronUp size={19} />}
+      <div className="atlas-sheet" key={node.id} ref={sheet}>
+        <div className="atlas-summary">
+          <span data-status={node.state}>{labels[node.state]}</span>
+          <strong title={caption(node, field)}>{caption(node, field)}</strong>
+          {compact && (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-label={
+                expanded
+                  ? tr('收起引理面板', 'Collapse lemma panel')
+                  : tr('展开引理面板', 'Expand lemma panel')
+              }
+              onClick={() => (expanded ? collapse() : setOpen(node.id))}
+            >
+              {expanded ? <ChevronDown size={19} /> : <ChevronUp size={19} />}
+            </button>
+          )}
+          <button type="button" aria-label={tr('关闭引理', 'Close lemma')} onClick={close}>
+            <X size={17} />
           </button>
-        )}
-        <button type="button" aria-label={tr('关闭引理', 'Close lemma')} onClick={close}>
-          <X size={17} />
-        </button>
-      </div>
-      <div className="atlas-info" ref={info}>
-        {!compact && !short && <code>{node.id}</code>}
-        {node.state === 'external' ? (
-          <p>
-            {tr(
-              '其他题库中的前提，未计入本页引理总数。',
-              'Referenced outside this catalogue. Excluded from the lemma total.',
-            )}
-          </p>
-        ) : (
-          <Formula as="p">{node.text}</Formula>
-        )}
-        {node.linked ? (
-          <PathDiagram trace={focus} />
-        ) : (
-          <div className="atlas-no-path">{tr('暂无依赖记录', 'No recorded dependencies')}</div>
-        )}
-        {(compact || short) && <code>{node.id}</code>}
-        <Origin node={node} pick={pick} />
-        {[
-          ['input', tr('依赖的前提', 'Prerequisites')],
-          ['output', tr('使用它的引理', 'Used by')],
-        ].map(
-          ([key, title]) =>
-            !!node[key].length && (
-              <div className={'atlas-relations ' + key} key={key}>
-                <h4>
-                  {title} <b>{node[key].length}</b>
-                </h4>
-                {node[key].map((n) => (
-                  <button type="button" key={n.id} title={n.id} onClick={() => pick(n)}>
-                    <span>{clean(n.text || n.id)}</span>
-                    <ChevronsRight size={14} />
-                  </button>
-                ))}
-              </div>
-            ),
-        )}
-      </div>
-      <div className="atlas-actions">
-        {!!(node.input.length + node.output.length) && (
-          <button
-            type="button"
-            aria-pressed={deep}
-            onClick={() => {
-              collapse()
-              toggle()
-            }}
-          >
-            <Waypoints size={15} />
-            {deep ? tr('直接关联', 'Direct links') : tr('追踪整条链', 'Trace chain')}
-          </button>
-        )}
-        {node.state !== 'external' && (
-          <button type="button" onClick={() => openGap(node.id)}>
-            {tr('查看详情', 'View details')} <ArrowUpRight size={16} />
-          </button>
-        )}
+        </div>
+        <div className="atlas-info" ref={info}>
+          {!compact && !short && <code>{node.id}</code>}
+          {node.state === 'external' ? (
+            <p>
+              {tr(
+                '其他题库中的前提，未计入本页引理总数。',
+                'Referenced outside this catalogue. Excluded from the lemma total.',
+              )}
+            </p>
+          ) : (
+            <Formula as="p">{node.text}</Formula>
+          )}
+          {node.linked ? (
+            <PathDiagram trace={focus} />
+          ) : (
+            <div className="atlas-no-path">{tr('暂无依赖记录', 'No recorded dependencies')}</div>
+          )}
+          {(compact || short) && <code>{node.id}</code>}
+          <Origin node={node} pick={pick} />
+          {[
+            ['input', tr('依赖的前提', 'Prerequisites')],
+            ['output', tr('使用它的引理', 'Used by')],
+          ].map(
+            ([key, title]) =>
+              !!node[key].length && (
+                <div className={'atlas-relations ' + key} key={key}>
+                  <h4>
+                    {title} <b>{node[key].length}</b>
+                  </h4>
+                  {node[key].map((n) => (
+                    <button type="button" key={n.id} title={n.id} onClick={() => pick(n)}>
+                      <span>{clean(n.text || n.id)}</span>
+                      <ChevronsRight size={14} />
+                    </button>
+                  ))}
+                </div>
+              ),
+          )}
+        </div>
+        <div className="atlas-actions">
+          {!!(node.input.length + node.output.length) && (
+            <button
+              type="button"
+              aria-pressed={deep}
+              onClick={() => {
+                collapse()
+                toggle()
+              }}
+            >
+              <Waypoints size={15} />
+              {deep ? tr('直接关联', 'Direct links') : tr('追踪整条链', 'Trace chain')}
+            </button>
+          )}
+          {node.state !== 'external' && (
+            <button
+              type="button"
+              data-pin-id={node.id}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true })
+                openGap(node.id)
+              }}
+            >
+              {tr('查看详情', 'View details')} <ArrowUpRight size={16} />
+            </button>
+          )}
+        </div>
       </div>
     </aside>
   )
 }
 
-function Matches({ matches, pick, clear }) {
+function Matches({ matches, pick, clear, fresh, motion }) {
   const [limit, setLimit] = useState(10)
+  const list = useRef(null)
+  // Only the first list opens. The next ones replace it while typing goes on.
+  useLayoutEffect(() => {
+    if (fresh && motion)
+      list.current.animate(
+        { opacity: [0, 1], translate: ['0 -10px', '0 0'], scale: [0.97, 1] },
+        { duration: 260, easing: 'cubic-bezier(.2,.75,.25,1)' },
+      )
+  }, [])
+  useFarewell(list, (el) => {
+    if (!motion || el.parentNode.querySelectorAll('.atlas-matches').length > 1) return
+    return el.animate(
+      { opacity: [1, 0], translate: ['0 0', '0 -8px'], scale: [1, 0.98] },
+      { duration: 160, easing: 'ease-in', fill: 'forwards' },
+    )
+  })
   const items = []
   for (const node of matches) {
     if (items.length >= limit) break
     items.push(node)
   }
   return (
-    <div className="atlas-matches" role="region" aria-label={tr('引理搜索结果', 'Lemma results')}>
+    <div ref={list} className="atlas-matches" role="region" aria-label={tr('引理搜索结果', 'Lemma results')}>
       <div className="atlas-results-head">
         <span role="status">
           {tr('匹配引理与引用', 'Matching lemmas and references')} · {fmt(matches.size)}
@@ -275,67 +379,218 @@ function Origin({ node, pick }) {
   )
 }
 
-function Hover({ hover, field, width, height }) {
-  const {
-    node,
-    point: [x, y],
-    before,
-    after,
-  } = hover
-  const up = before.size - 1,
-    down = after.size - 1
+const HoverCard = memo(function HoverCard({ hover, field, short, ref }) {
+  const { node } = hover
   return (
-    <>
-      <i className="atlas-ring" style={{ left: x, top: y }} />
+    <div className="atlas-card" data-short={short} ref={ref}>
+      <div className="atlas-tooltip-tag">
+        <span data-status={node.state}>{labels[node.state]}</span>
+        <strong>{caption(node, field)}</strong>
+      </div>
+      <p>{clean(node.text || node.id)}</p>
+      {node.linked ? <PathDiagram trace={hover} showFlow /> : null}
+      {node.linked ? (
+        <div className="atlas-direct">
+          <span className="atlas-up">
+            {tr('直接前提', 'Direct inputs')} {node.input.length}
+          </span>
+          <span className="atlas-down">
+            {tr('直接引用', 'Direct uses')} {node.output.length}
+          </span>
+        </div>
+      ) : (
+        <div className="atlas-no-path">{tr('暂无依赖记录', 'No recorded dependencies')}</div>
+      )}
+      <Origin node={node} />
+      <div className="atlas-hover-hint">
+        <MousePointerClick size={14} />
+        {tr('单击固定，查看引理详情', 'Click to pin and inspect')}
+      </div>
+    </div>
+  )
+})
+
+// One panel per side of the map. It opens out of a point, stays open while the
+// pointer moves on to other points, and returns to the last one.
+function HoverPanel({ side, docked, hover, names, short, motion, taken }) {
+  const shown = useLinger(hover, motion && !taken ? retreat : 0)
+  const callout = useRef(null)
+  const card = useRef(null)
+  const last = useRef({})
+  const id = shown?.node.id
+  const open = !!hover
+  useLayoutEffect(() => {
+    const el = callout.current
+    if (!el) {
+      last.current = {}
+      return
+    }
+    const [x, y] = shown.point
+    const panel = el.lastElementChild
+    let height
+    const aim = () => {
+      const { offsetLeft: left, offsetTop: top, offsetWidth: width } = panel
+      height = panel.offsetHeight
+      const set = (name, value) => el.style.setProperty(name, value)
+      set('--from-x', Math.round(x - left - width / 2) + 'px')
+      set('--from-y', Math.round(y - top - height / 2) + 'px')
+      // The line to the point ends at the edge of the panel and at the ring.
+      const sign = side === 'right' ? 1 : -1
+      const edge = side === 'right' ? left : left + width
+      const level = Math.max(top + 26, Math.min(top + height - 26, y))
+      set('--dot-x', x + 'px')
+      set('--dot-y', y + 'px')
+      set('--edge-x', edge + 'px')
+      set('--edge-y', level + 'px')
+      set('--angle', Math.atan2(sign * (level - y), sign * (edge - x)) + 'rad')
+      set('--reach', Math.max(0, Math.hypot(edge - x, level - y) - 20) / 100)
+    }
+    if (last.current.card) aim()
+    else place(el, aim)
+    if (!open) {
+      delete el.dataset.open
+      return
+    }
+    const before = last.current
+    const first = !before.card
+    el.dataset.open = ''
+    if (motion && before.card !== card.current) {
+      const parts = [...card.current.children]
+      if (first) arrive(parts, { y: 8, delay: 60 })
+      else {
+        const down = y >= before.y ? 1 : -1
+        retire(before.card, card.current.parentNode, { y: -9 * down, duration: 120 })
+        arrive(parts, { y: 12 * down, delay: 70 })
+      }
+      // Stretch the plate only. The text keeps its size.
+      const progress = before.stretch?.effect.getComputedTiming().progress
+      const from = progress == null ? before.height : before.from + (before.height - before.from) * progress
+      if (!first && from !== height) {
+        const stretch = panel.firstElementChild.animate(
+          { transform: [`scaleY(${from / height})`, 'none'] },
+          { duration: 320, easing: 'cubic-bezier(.2,.75,.25,1)' },
+        )
+        last.current = { stretch, from }
+      }
+    }
+    last.current = { ...last.current, card: card.current, height, y }
+  }, [id, open, side, docked, short, shown?.point[0], shown?.point[1]])
+  if (!shown) return null
+  return (
+    <div className="atlas-callout" ref={callout} data-side={side} data-dock={docked ? side : undefined}>
+      {!docked && <i className="atlas-tether" aria-hidden />}
       <div
         className="atlas-tooltip"
         role="tooltip"
-        data-hover-id={node.id}
-        data-upstream={up}
-        data-downstream={down}
-        data-side={hover.panel}
-        data-dock={width < 720 ? (y < height / 2 ? 'bottom' : 'top') : undefined}
-        data-short={height < 385}
+        data-hover-id={id}
+        data-upstream={shown.before.size - 1}
+        data-downstream={shown.after.size - 1}
+        data-side={side}
+        data-dock={docked ? side : undefined}
+        data-short={short}
       >
-        <div className="atlas-tooltip-tag">
-          <span data-status={node.state}>{labels[node.state]}</span>
-          <strong>{caption(node, field)}</strong>
-        </div>
-        <p>{clean(node.text || node.id)}</p>
-        {node.linked ? (
-          <>
-            <PathDiagram trace={hover} showFlow />
-            <div className="atlas-direct">
-              <span className="atlas-up">
-                {tr('直接前提', 'Direct inputs')} {node.input.length}
-              </span>
-              <span className="atlas-down">
-                {tr('直接引用', 'Direct uses')} {node.output.length}
-              </span>
-            </div>
-          </>
-        ) : (
-          <div className="atlas-no-path">{tr('暂无依赖记录', 'No recorded dependencies')}</div>
-        )}
-        <Origin node={node} />
-        <div className="atlas-hover-hint">
-          <MousePointerClick size={14} />
-          {tr('单击固定，查看引理详情', 'Click to pin and inspect')}
+        <i className="atlas-plate" aria-hidden />
+        <div className="atlas-cards">
+          <HoverCard key={id} ref={card} hover={shown} field={names[shown.node.field]} short={short} />
         </div>
       </div>
+    </div>
+  )
+}
+
+function Hover({ hover, names, width, height, motion, taken }) {
+  const ring = useLinger(hover, motion ? retreat : 0)
+  const docked = width < 720
+  const at = hover && (docked ? (hover.point[1] < height / 2 ? 'bottom' : 'top') : hover.panel)
+  return (
+    <>
+      {ring && (
+        <i
+          className="atlas-ring"
+          data-open={!!hover || undefined}
+          style={{ '--x': ring.point[0] + 'px', '--y': ring.point[1] + 'px' }}
+        />
+      )}
+      {(docked ? ['top', 'bottom'] : ['left', 'right']).map((side) => (
+        <HoverPanel
+          key={side}
+          side={side}
+          docked={docked}
+          hover={at === side ? hover : null}
+          names={names}
+          short={height < 385}
+          motion={motion}
+          taken={taken && side === 'right'}
+        />
+      ))}
     </>
   )
 }
 
-function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, openGap, updating }) {
+// The names of the areas belong to the overview. They fade with it, unless a
+// preview has already hidden them.
+function Fields({ motion, hidden, children }) {
+  const names = useRef(null)
+  useFarewell(
+    names,
+    (el) =>
+      motion &&
+      !hidden &&
+      el.animate({ opacity: [1, 0] }, { duration: 170, easing: 'ease-in', fill: 'forwards' }),
+  )
+  return (
+    <div className="atlas-fields" ref={names}>
+      {children}
+    </div>
+  )
+}
+
+// Stroke only the verified portion. Movement never alters hit testing or
+// forces an extra paint of the catalogue.
+function FieldSweep({ sector, restricted }) {
+  const { fraction } = sectorTally(sector, restricted)
+  if (!fraction) return null
+  const { x, y, radius } = sector
+  return (
+    <svg className="atlas-sweep" aria-hidden="true">
+      <circle
+        cx={x}
+        cy={y}
+        r={sectorRim(radius)}
+        transform={'rotate(-90 ' + x + ' ' + y + ')'}
+        pathLength="1"
+        strokeDasharray="1 1"
+        strokeDashoffset={1 - fraction}
+      />
+    </svg>
+  )
+}
+
+function fieldSummary(s, restricted) {
+  const { total, proved, fraction } = sectorTally(s, restricted)
+  if (fraction === null)
+    return s.field === 'external' ? labels.external + ' · ' + fmt(total) : tr('暂无引理', 'No lemmas')
+  return labels.proved + ' ' + fmt(proved) + ' / ' + fmt(total) + ' · ' + (fraction * 100).toFixed(1) + '%'
+}
+
+function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, level, openGap, updating }) {
   const [plot, width, height] = usePlotSize([0, 0])
+  const picture = useRef(null)
   const canvas = useRef(null)
   const trails = useRef(null)
   const sparks = useRef(null)
   const preview = useRef(null)
+  const lens = useRef(null)
+  const veil = useRef(null)
+  const cursor = useRef(null)
+  const origin = useRef(null)
   const engine = useRef(null)
   const savedCamera = useRef(null)
   const [edges, setEdges] = useState(true)
+  const [night, setNight] = useState(true)
+  const changeSky = night
+    ? tr('切换到浅色图底', 'Switch to light map')
+    : tr('切换到星空图底', 'Switch to night map')
   const [scale, setScale] = useState(1)
   const [linkedOnly, setLinkedOnly] = useState(false)
   const [filter, setFilter] = useState('all')
@@ -347,6 +602,10 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
   const [field, setField] = useState(null)
   const layout = useMemo(() => (width ? atlasLayout(graph, width, height) : null), [graph, width, height])
   const searching = !!query.trim()
+  const searched = useRef(false)
+  useEffect(() => {
+    searched.current = searching
+  }, [searching])
   const restricted = linkedOnly && !searching
   const counts = restricted ? graph.connected : graph
   const matches = useMemo(
@@ -363,11 +622,35 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
   const fit = useMemo(() => fitFocus(layout, focus), [layout, focus])
   const minScale = fit ? +fit.min.toFixed(3) : 1
   const highlight = scale === 1 && !current && !searching ? field : null
+  const activeSector = highlight && layout?.sectors.find((s) => s.field === highlight)
   const view = useMemo(
-    () => ({ matches, focus, fit, edges, deep, motion, full, searching, highlight, linkedOnly: restricted }),
-    [matches, focus, fit, edges, deep, motion, full, searching, highlight, restricted],
+    () => ({
+      matches,
+      focus,
+      fit,
+      edges,
+      deep,
+      motion,
+      level,
+      full,
+      searching,
+      highlight,
+      linkedOnly: restricted,
+    }),
+    [matches, focus, fit, edges, deep, motion, level, full, searching, highlight, restricted],
   )
   const pick = (n, expand = false) => {
+    // An open preview on the same side turns into the pinned panel.
+    const panel = plot.current.querySelector('.atlas-callout[data-open][data-side=right] > .atlas-tooltip')
+    origin.current =
+      panel?.dataset.hoverId === n.id
+        ? {
+            card: panel.querySelector('.atlas-card:not(.is-leaving)'),
+            top: panel.offsetTop,
+            height: panel.offsetHeight,
+            width: panel.offsetWidth,
+          }
+        : null
     setQuery('')
     setHover(null)
     setEdges(true)
@@ -395,10 +678,14 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
     setRoute(null)
     const scene = mountAtlas(
       {
+        picture: picture.current,
         canvas: canvas.current,
         trails: trails.current,
         particles: sparks.current,
         preview: preview.current,
+        lens: lens.current,
+        veil: veil.current,
+        cursor: cursor.current,
       },
       layout,
       view,
@@ -419,6 +706,12 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
       engine.current = null
     }
   }, [layout])
+  useLayoutEffect(() => {
+    const container = plot.current
+    const pulse = (event) => engine.current?.pulse(event.target.dataset.pinId)
+    container.addEventListener('goldbach:detail-return', pulse)
+    return () => container.removeEventListener('goldbach:detail-return', pulse)
+  }, [plot])
   useLayoutEffect(() => {
     engine.current?.update(view)
   }, [view, layout])
@@ -442,6 +735,8 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
     ? { correlation: tr('全部引理', 'All lemmas'), external: labels.external }
     : { ...Object.fromEntries(programs), other: tr('其他方向', 'Other areas'), external: labels.external }
   const shortNames = { ...names }
+  if (width < 305) shortNames.external = tr('外部', 'Ext.')
+  else if (width < 390 && lang === 'en') shortNames.external = 'Ext.'
   if (!topic) {
     if (width < 920) shortNames.grh = tr(width < 355 ? '黎曼' : '黎曼与素数', 'GRH')
     if (width < 500) shortNames.correlation = tr('二元加法', 'Additive')
@@ -452,7 +747,12 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
   }
   const fullLabel = full ? tr('退出全屏', 'Exit full screen') : tr('全屏查看', 'Full screen')
   return (
-    <section className="atlas" data-updating={updating} aria-label={tr('全站引理与依赖', 'Lemma atlas')}>
+    <section
+      className="atlas"
+      data-sky={night ? 'night' : 'paper'}
+      data-updating={updating}
+      aria-label={tr('全站引理与依赖', 'Lemma atlas')}
+    >
       <div className="atlas-header">
         <span className="atlas-count">
           <b>{fmt(counts.total)}</b> {tr('条引理', 'lemmas')}
@@ -512,30 +812,38 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
         data-portrait={layout?.portrait}
         ref={plot}
       >
-        <canvas
-          ref={canvas}
-          className="atlas-canvas"
-          data-lemmas={graph.total}
-          data-edges={graph.links.length}
-          tabIndex={0}
-          aria-label={tr(
-            '全部引理，按斜杠搜索或用加减键缩放',
-            'All lemmas. Press slash to search or plus and minus to zoom.',
-          )}
-          style={{ touchAction: full || scale > minScale ? 'none' : 'pan-y' }}
-          onKeyDown={(e) => {
-            if (e.key === '+' || e.key === '=') engine.current.zoom(1.8)
-            if (e.key === '-') engine.current.zoom(1 / 1.8)
-            if (e.key === '0') clear()
-          }}
-        />
+        <div className="atlas-picture" ref={picture}>
+          <canvas
+            ref={canvas}
+            className="atlas-canvas"
+            data-lemmas={graph.total}
+            data-edges={graph.links.length}
+            tabIndex={0}
+            aria-label={tr(
+              '全部引理，按斜杠搜索或用加减键缩放',
+              'All lemmas. Press slash to search or plus and minus to zoom.',
+            )}
+            style={{ touchAction: full || scale > minScale ? 'none' : 'pan-y' }}
+            onKeyDown={(e) => {
+              if (e.key === '+' || e.key === '=') engine.current.zoom(1.8)
+              if (e.key === '-') engine.current.zoom(1 / 1.8)
+              if (e.key === '0') clear()
+            }}
+          />
+          <canvas ref={preview} className="atlas-preview" aria-hidden="true" hidden />
+        </div>
         <div className="atlas-layers" aria-hidden="true">
-          <canvas ref={preview} className="atlas-preview" hidden />
+          <canvas ref={lens} />
+          <canvas ref={veil} className="atlas-veil" hidden />
           <canvas ref={trails} className="atlas-motion" />
           <canvas ref={sparks} className="atlas-sparks" />
+          <span className="atlas-point-ring" ref={cursor} hidden />
+          {activeSector && motion && (
+            <FieldSweep key={activeSector.field} sector={activeSector} restricted={restricted} />
+          )}
         </div>
         {scale === 1 && !current && layout && (
-          <div className="atlas-fields">
+          <Fields motion={motion} hidden={!!hover}>
             {layout.sectors.map((s) => (
               <button
                 className="atlas-field"
@@ -543,7 +851,9 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
                 key={s.field}
                 data-sector={s.field}
                 style={s.label}
-                title={names[s.field]}
+                data-lit={highlight === s.field || undefined}
+                title={names[s.field] + ' · ' + fieldSummary(s, restricted)}
+                aria-description={fieldSummary(s, restricted)}
                 onPointerEnter={(e) => {
                   if (e.pointerType !== 'touch') setField(s.field)
                 }}
@@ -561,7 +871,7 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
                 <ArrowUpRight size={13} />
               </button>
             ))}
-          </div>
+          </Fields>
         )}
         {scale > 1 &&
           !current &&
@@ -595,12 +905,21 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
               </button>
             )
           })}
-        {hover && !searching && (
-          <Hover hover={hover} field={names[hover.node.field]} width={width} height={height} />
+        {layout && (
+          <Hover
+            hover={searching ? null : hover}
+            names={names}
+            width={width}
+            height={height}
+            motion={motion}
+            taken={!!focus && !!origin.current}
+          />
         )}
         {focus && (
           <Detail
-            key={current.id}
+            motion={motion}
+            origin={origin}
+            where={(node) => engine.current?.where(node) ?? [width / 2, height / 2]}
             field={names[current.field]}
             compact={layout?.compact}
             short={height < 330}
@@ -640,26 +959,40 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
               ),
           )}
         </div>
-        <div className="atlas-tip" data-active={focus || matches || updating ? true : undefined}>
+        <div
+          className="atlas-tip"
+          data-active={focus || matches || updating || activeSector ? true : undefined}
+        >
           {updating
             ? tr('地图更新中，当前显示上一版', 'Updating the map. Showing the previous version.')
-            : focus
-              ? tr('已聚焦', 'In focus') + ' · ' + fmt(focus.nodes.size)
-              : matches
-                ? tr('已高亮', 'Highlighted') + ' · ' + fmt(matches.size)
-                : route
-                  ? groupCaption(names, route)
-                  : !topic && scale === 1
-                    ? tr(
-                        '大圈是研究方向，小圈是路线 · 双击放大',
-                        'Outer circles group areas, inner circles group routes · Double-click to zoom',
-                      )
-                    : tr(
-                        '点击路线名查看整组 · 悬停引理追踪依赖',
-                        'Click a route name to frame the group · Hover a point to trace links',
-                      )}
+            : activeSector
+              ? fieldSummary(activeSector, restricted)
+              : focus
+                ? tr('已聚焦', 'In focus') + ' · ' + fmt(focus.nodes.size)
+                : matches
+                  ? tr('已高亮', 'Highlighted') + ' · ' + fmt(matches.size)
+                  : route
+                    ? groupCaption(names, route)
+                    : !topic && scale === 1
+                      ? tr(
+                          '外环显示通过比例 · 选择方向或双击放大',
+                          'Rings show proved shares · Select an area or double-click to zoom',
+                        )
+                      : tr(
+                          '点击路线名查看整组 · 悬停引理追踪依赖',
+                          'Click a route name to frame the group · Hover a point to trace links',
+                        )}
         </div>
         <div className="atlas-zoom">
+          <button
+            type="button"
+            className="atlas-theme"
+            title={changeSky}
+            aria-label={changeSky}
+            onClick={() => swap(motion && 'fade', () => setNight(!night))}
+          >
+            {night ? <Sun size={17} /> : <MoonStar size={17} />}
+          </button>
           <button
             type="button"
             aria-label={tr('缩小', 'Zoom out')}
@@ -687,7 +1020,16 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
           </button>
         </div>
       </div>
-      {searching && <Matches key={query} matches={matches} clear={clear} pick={pick} />}
+      {searching && (
+        <Matches
+          key={query}
+          matches={matches}
+          clear={clear}
+          pick={pick}
+          fresh={!searched.current}
+          motion={motion}
+        />
+      )}
     </section>
   )
 }
@@ -809,9 +1151,18 @@ export function LemmaAtlas({ overviewQuery, programs, visible, openGuide, ...pro
       <div className="atlas atlas-loading" role="alert">
         <Scan size={32} aria-hidden="true" />
         <span>{message}</span>
-        <button type="button" onClick={waiting ? openGuide : () => refetch()}>
-          {waiting ? tr('查看路线导览', 'Browse routes') : tr('重试', 'Retry')}
-        </button>
+        <div className="atlas-recovery">
+          {!waiting && (
+            <button type="button" onClick={() => refetch()}>
+              {tr('重试', 'Retry')}
+            </button>
+          )}
+          {(!topic || waiting) && (
+            <button type="button" onClick={openGuide}>
+              {tr('查看路线导览', 'Browse routes')}
+            </button>
+          )}
+        </div>
       </div>
     )
   }

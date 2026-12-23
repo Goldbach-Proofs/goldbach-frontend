@@ -1,0 +1,83 @@
+/* A single underline travels between destinations. The active link is
+   still identified by aria-current when effects or scripts are disabled. */
+[data-line] { position:relative }
+[data-line]::before {
+  content:"";
+  position:absolute;
+  top:0; left:0;
+  width:1px; height:2px;
+  pointer-events:none;
+  background:var(--gold-text);
+  transform-origin:0 0;
+  transform:var(--runner);
+}
+.workspace-tabs [data-line]::before { background:var(--blue) }
+.prelude-nav[data-line]::before { background:var(--accent-brass) }
+.workspace-primary[data-line] > :is(a,button)::after,
+.workspace-tabs [data-line] > a::after { content:none }
+
+@media (prefers-reduced-motion:no-preference) {
+  [data-line]::before { transition:transform .34s cubic-bezier(.19,.84,.26,1) }
+  .prelude[data-still="true"] [data-line]::before { transition:none }
+  @keyframes workspace-rise {
+    from { opacity:0; translate:0 .58rem }
+    to { opacity:1; translate:none }
+  }
+  @keyframes workspace-refresh { to { rotate:360deg } }
+  .workspace-panel[open] .workspace-directory-groups section,
+  .workspace-panel[open] .finder-choices,
+  .join-guide > section > ol > li,
+  .community-hub > section {
+    animation:workspace-rise .34s var(--ease-out) backwards;
+  }
+  .join-guide > section > ol > li:nth-child(2) { animation-delay:45ms }
+  .join-guide > section > ol > li:nth-child(3) { animation-delay:90ms }
+
+  .workspace-directory-groups a svg, .finder-choices a svg,
+  .watch-aside > a svg:last-child, .digest-counts svg,
+  .workspace-actions .find-trigger svg {
+    transition:translate .26s var(--ease-out), scale .24s var(--ease-out), color .18s;
+  }
+  .workspace-directory-groups a:is(:hover,:focus-visible) svg,
+  .watch-aside > a:is(:hover,:focus-visible) svg:last-child,
+  .digest-counts a:is(:hover,:focus-visible) svg { translate:2px -2px; color:var(--blue) }
+  .finder-choices a[aria-selected=true] svg,
+  .workspace-actions .find-trigger:is(:hover,:focus-visible) svg { scale:1.15; color:var(--blue) }
+  .status-caption [aria-busy="true"] svg { animation:workspace-refresh .84s linear infinite }
+  .status-form label { transition:box-shadow .22s, border-color .22s }
+  .status-form button, .status-caption button, .task-save button,
+  .workspace-actions .workspace-join, .group-actions button {
+    transition:background-color .18s, border-color .18s, color .18s, scale .18s;
+  }
+  :is(.status-form,.status-caption,.task-save,.group-actions) button:enabled:active,
+  .workspace-actions .workspace-join:active { scale:.96 }
+
+  /* Only animate presentation on entry. Keep the actual server counts
+     and the progress element's accessible value intact throughout. */
+  @supports (animation-timeline:view()) {
+    .home-digest > :is(.digest-heading,.digest-counts,.digest-now,.digest-progress,.digest-more) {
+      animation:workspace-rise linear backwards;
+      animation-timeline:view();
+      animation-range:entry 0% entry 100%;
+    }
+    .home-digest > :focus-within { animation:none }
+  }
+}
+
+/* Reveal the destination palette without mixing two sets of text. */
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes change-sky {
+    from { clip-path:circle(0 at var(--theme-origin)) }
+    to { clip-path:circle(var(--theme-radius) at var(--theme-origin)) }
+  }
+  :root[data-theme-reveal]::view-transition-old(root),
+  :root[data-theme-reveal]::view-transition-new(root) {
+    animation:none;
+    mix-blend-mode:normal;
+  }
+  :root[data-theme-reveal]::view-transition-new(root) {
+    animation:change-sky .56s cubic-bezier(.35,.04,.14,1) both;
+  }
+  .workspace-actions .theme-toggle svg { transition: rotate .34s var(--ease-out) }
+  .workspace-actions .theme-toggle:is(:hover,:focus-visible) svg { rotate:-18deg }
+}

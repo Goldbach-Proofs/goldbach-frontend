@@ -1,4 +1,5 @@
-import { Children, useEffect, useId, useRef } from 'react'
+import { openReading, useListChange } from '../features/desks/feedback'
+import { Children, useId, useRef, useState } from 'react'
 import { lang, tr } from '../js/config.mjs'
 
 const report = {
@@ -33,53 +34,66 @@ function ReportLink({ id = report.id, placement, ...props }) {
 
 export function Announcement() {
   const dialog = useRef(null)
-  useEffect(() => {
-    if (location.hash || new URLSearchParams(location.search).has('lemma')) return
+  const [unread, setUnread] = useState(() => {
     try {
-      if (localStorage.getItem(seenKey) === '1') return
-    } catch {}
-    dialog.current.showModal?.()
-  }, [])
+      return localStorage.getItem(seenKey) !== '1'
+    } catch {
+      return true
+    }
+  })
 
   function remember() {
+    setUnread(false)
     try {
       localStorage.setItem(seenKey, '1')
     } catch {}
   }
 
   function showUpdates() {
+    remember()
     dialog.current.close()
-    document.getElementById('stage-results-news')?.focus({ preventScroll: true })
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="rankings-dialog stage-news"
-      id="stage-news-dialog"
-      aria-labelledby="stage-news-title"
-      onClose={remember}
-    >
-      <div className="rankings-dialog-heading">
-        <time dateTime={report.date}>{report.date.replaceAll('-', '.')}</time>
-        <form method="dialog">
-          <button>{tr('关闭', 'Close')}</button>
-        </form>
-      </div>
-      <h2 id="stage-news-title">{report.title}</h2>
-      <p>{report.summary}</p>
-      <div className="stage-news-actions">
-        <ReportLink
-          placement="news_dialog"
-          className="button"
-          data-news-link=""
-          onClick={() => dialog.current.close()}
-        />
-        <a href="#stage-results-news" onClick={showUpdates}>
-          {tr('查看近期进展', 'See recent updates')}
-        </a>
-      </div>
-    </dialog>
+    <>
+      <button
+        type="button"
+        className="prelude-news"
+        aria-haspopup="dialog"
+        aria-controls="stage-news-dialog"
+        onClick={(e) => openReading(e, dialog)}
+      >
+        {unread && <i aria-label={tr('未读', 'Unread')} role="img" />}
+        {tr('进展公告', 'Updates')}
+      </button>
+      <dialog
+        ref={dialog}
+        className="rankings-dialog stage-news"
+        id="stage-news-dialog"
+        aria-labelledby="stage-news-title"
+        onClose={remember}
+      >
+        <div className="rankings-dialog-heading">
+          <time dateTime={report.date}>{report.date.replaceAll('-', '.')}</time>
+          <form method="dialog">
+            <button>{tr('关闭', 'Close')}</button>
+          </form>
+        </div>
+        <h2 id="stage-news-title">{report.title}</h2>
+        <p>{report.summary}</p>
+        <div className="stage-news-actions">
+          <ReportLink
+            placement="news_dialog"
+            className="button"
+            data-news-link=""
+            onClick={() => dialog.current.close()}
+          />
+          <a href="#stage-results-news" onClick={showUpdates}>
+            {tr('查看近期进展', 'See recent updates')}
+          </a>
+        </div>
+      </dialog>
+    </>
   )
 }
 
@@ -123,17 +137,18 @@ function ExternalSource({ children, ...props }) {
 }
 
 export function RecentUpdates() {
+  const list = useListChange(1)
   return (
     <aside className="story-papers" aria-labelledby="story-news-title">
       <div className="story-news-heading">
         <h3 className="story-news-title" id="story-news-title">
-          {tr('近期进展与原文', 'Recent results and original sources')}
+          {tr('近期进展', 'Latest results')}
         </h3>
         <a className="button button-primary" href={'/?view=papers&lang=' + lang}>
           {tr('科研成果', 'Research Results')} <span aria-hidden="true">→</span>
         </a>
       </div>
-      <ol className="story-news">
+      <ol className="story-news" ref={list}>
         <Update
           latest
           date={report.date}

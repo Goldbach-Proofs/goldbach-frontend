@@ -1,0 +1,111 @@
+/* One budget for public pages, including content mounted in the top layer. */
+:root[data-effects="low"],
+:root[data-effects="low"] *,
+:root[data-effects="low"] *::before,
+:root[data-effects="low"] *::after,
+:root[data-effects="low"] dialog::backdrop {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+  backdrop-filter: none !important;
+}
+:root[data-effects="low"] ::details-content { transition: none !important; }
+:root[data-effects="low"]::view-transition-group(*) { animation: none !important; }
+:root[data-effects="low"]::view-transition-old(*) { display: none !important; }
+:root[data-effects="low"]::view-transition-new(*) { animation: none !important; }
+:root[data-effects="low"] .workspace-head,
+:root[data-effects="balanced"] .workspace-head {
+  background: var(--sheet);
+  backdrop-filter: none;
+}
+:root[data-effects="low"] .workspace-main li[data-reading]::after,
+:root[data-effects="low"] .workspace-main li[data-reading]::before { transform: none; opacity: 1; }
+
+/* Keep the quality switch next to the theme control without widening the tools. */
+.masthead-actions .effects-toggle.util-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--body);
+  background: var(--sheet);
+}
+.masthead-actions .effects-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) {
+  background: var(--util-hover);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.effects-dialog {
+  --backdrop: rgb(7 20 17 / .24);
+  width: min(23rem, calc(100% - 1.5rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: 0 1rem 4rem #091a1433;
+  overscroll-behavior: contain;
+}
+@media (min-width: 761px) and (min-height: 640px) {
+  .effects-dialog {
+    margin: min(18dvh, calc(var(--trigger-bottom) + .75rem)) max(.8rem, min(var(--trigger-right), 100% - 24rem)) auto auto;
+    max-height: 79dvh;
+  }
+}
+.effects-sheet { padding: 1.1rem; }
+.effects-heading { display: flex; align-items: center; gap: .8rem; margin: 0 0 .9rem .2rem; }
+.effects-heading h2 { margin: 0; font: 600 1.35rem/1.35 var(--serif); }
+.effects-heading span { font-size: var(--text-sm); color: var(--gold-text); font-weight: 600; }
+.effects-heading button {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  cursor: pointer;
+  padding: .45rem;
+  border: 0;
+  border-radius: 50%;
+  color: var(--body);
+  background: transparent;
+}
+.effects-heading button:hover { color: var(--ink); background: var(--surface-tint); }
+.effects-sheet fieldset { display: grid; gap: .42rem; border: 0; padding: 0; min-width: 0; margin: 0; }
+.effects-option {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap: .85rem;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  padding: .72rem .8rem;
+  color: var(--body);
+  cursor: pointer;
+  line-height: 1.45;
+  transition: background-color .16s, border-color .16s;
+}
+.effects-option:hover { background: var(--surface-inset); }
+.effects-option:has(:checked) { background: var(--blue-pale); border-color: var(--blue); color: var(--blue); }
+.effects-option:has(:focus-visible) { outline: 2px solid var(--gold-text); outline-offset: 2px; }
+.effects-option input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--blue); cursor: pointer; }
+.effects-option strong { display: block; color: var(--ink); font-size: var(--text-md); }
+.effects-option small { display: block; margin-top: .12rem; font-size: var(--text-sm); color: var(--muted); }
+.effects-sheet p { font-size: var(--text-sm); color: var(--muted); margin: .82rem .22rem 0; line-height: 1.55; }
+@media (max-width: 520px) {
+  .workspace-bar .workspace-actions .effects-toggle.util-icon { width: 2.5rem; min-height: 2.65rem; border-color: transparent; background: transparent; }
+  .masthead-inner .masthead-actions .effects-toggle.util-icon { width: 1.85rem; height: 1.85rem; }
+}
+@media (max-width: 375px) {
+  .effects-sheet { padding: .8rem; }
+  .effects-heading { gap: .5rem; }
+  .effects-heading h2 { font-size: 1.14rem; }
+  .effects-option { padding: .65rem; gap: .55rem; }
+}

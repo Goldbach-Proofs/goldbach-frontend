@@ -102,7 +102,7 @@
   background: var(--blue);
   color: var(--btn-primary-ink);
   border-color: var(--blue);
-  font-weight: 650;
+  font-weight: 600;
 }
 .rm-classic .focus-actions button.primary:hover { background: var(--blue-strong); }
 
@@ -174,7 +174,7 @@
 .rm-classic .rm-goal > strong {
   padding: .75rem 1.875rem;
   text-align: center;
-  font: 600 1.1875rem/1.5 var(--serif);
+  font: 600 1.1875rem/1.5 var(--sans);
   overflow-wrap: anywhere;
 }
 .rm-classic .goal-main small {
@@ -204,7 +204,7 @@
   justify-content: center;
   margin: 0 0 .875rem;
   text-align: center;
-  font: 500 .9rem/1.5 var(--serif);
+  font: 500 .9rem/1.5 var(--sans);
   color: var(--blue);
 }
 .rm-classic .level h3::before,
@@ -260,7 +260,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: .375rem;
-  font: 700 .95rem/1.4 var(--serif);
+  font: 600 .95rem/1.4 var(--sans);
 }
 .rm-classic .track-title strong { min-width: 0; font-weight: inherit; color: inherit; }
 .rm-classic .target-badge {

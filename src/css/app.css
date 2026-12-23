@@ -44,10 +44,12 @@ body[data-problem] .hero:lang(zh) h1 {
   font: 500 clamp(1rem, 1.6vw, 1.4rem)/1.45 var(--sans);
   letter-spacing: normal;
 }
-.problem-card .desk-title-note { margin-top: .35rem; font-size: .9rem; }
+.problem-card .desk-title-note { margin-top: .35rem; font-size: var(--text-base); }
 .masthead-inner .brand { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .masthead-inner .masthead-actions { margin-inline-start: auto; flex-shrink: 0; }
 .masthead-inner .navigation { min-width: 0; }
+.masthead-actions .account-link > span { overflow: hidden; text-overflow: ellipsis; }
+.masthead-actions .account-link :is(img,b) { flex: none; }
 body[data-problem] .masthead .brand .wordmark { display: none; }
 body[data-problem] .masthead .brand .header-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (width > 1550px) {
@@ -78,16 +80,17 @@ body[data-problem] .masthead .brand .header-title { overflow: hidden; white-spac
 }
 @media (520px < width <= 720px) {
   .masthead .masthead-inner { column-gap: .5rem; }
-  .masthead-inner .brand { gap: .45rem; font-size: .9rem; }
+  .masthead-inner .brand { gap: .45rem; font-size: var(--text-base); }
 }
 @media (max-width: 520px) {
-  .masthead-inner .masthead-actions { column-gap: .3rem; }
+  /* Keep the desk name, menu and effects on the first row. */
+  .masthead-inner:has(.menu-toggle) { justify-content: space-between; }
+  .masthead-inner:has(.menu-toggle) .brand { flex: 1 1 calc(100% - 6rem); }
+  .masthead-inner:has(.menu-toggle) :is(.brand,.menu-toggle,.effects-toggle) { order: -1; }
+  .masthead-inner .masthead-actions:has(.menu-toggle) { display: contents; }
+  .masthead-inner .masthead-actions .account-link { max-width: calc(100% - 12rem); }
 }
 @media (max-width: 390px) {
-  /* Share the first row with the menu so the other controls fit on the second. */
-  .masthead-inner:has(.menu-toggle) { justify-content: space-between; }
-  .masthead-inner:has(.menu-toggle) .brand { flex: 1 1 calc(100% - 4rem); }
-  .masthead-inner .masthead-actions:has(.menu-toggle) { display: contents; }
   .masthead-actions .account-link:not(:has(img, b)) { padding-inline: .32rem; }
 }
 @media (max-width: 365px) {

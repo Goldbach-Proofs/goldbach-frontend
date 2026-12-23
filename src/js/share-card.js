@@ -3,8 +3,11 @@
  * The server only returns data from GET api/share-card (identity-gated); nothing is
  * rendered server-side. The QR matrices come from deploy/qr.py matrix_payload().
  */
-;(function () {
-  'use strict'
+import { grow } from './motion.mjs'
+import { openDialog } from './origin.mjs'
+
+export function initShareCard(host = window) {
+  const { document, location } = host
 
   const BASE = '/'
   const W = 900,
@@ -371,7 +374,31 @@
         ? data.card_summary.highest_rarity
         : cardTiers[0] || null
     const cardStripY = 620
-    const lemmasY = hasCards ? 720 : 638
+    const deckHeading = tr('开卡战绩', 'Card deck')
+    const maxRight = 828
+    function layoutDeck(badgeW, countSize, gap) {
+      const startX = Math.max(198, Math.round(98 + width(ctx, deckHeading, sans(20, 700)) + 22))
+      const countFont = font(countSize, MONO, 700)
+      let cursor = startX
+      let offset = 0
+      const pills = cardTiers.map((tier) => {
+        const value = '×' + Number(cardCounts[tier]).toLocaleString('en-US')
+        const countStr = fit(ctx, value, countFont, maxRight - startX - badgeW - 20)
+        const pw = badgeW + Math.ceil(width(ctx, countStr, countFont)) + 20
+        if (cursor + pw > maxRight) {
+          cursor = startX
+          offset += 36 + gap
+        }
+        const pill = { tier, countStr, pw, x: cursor, y: cardStripY + 18 + offset }
+        cursor += pw + gap
+        return pill
+      })
+      return { pills, badgeW, countSize, countFont, cursor, height: 72 + offset }
+    }
+    // Reserve space for every row before sizing the canvas and positioning the sections below.
+    let deck = hasCards ? layoutDeck(54, 19, 12) : null
+    if (deck && deck.height > 72) deck = layoutDeck(46, 16, 8)
+    const lemmasY = deck ? cardStripY + deck.height + 28 : 638
     const newsY = lemmasY + (lemmas.length ? 92 + lemmas.length * 63 : 0)
     const overviewY =
       newsY + 62 + news.reduce((sum, item) => sum + item.title.length * 35 + item.detail.length * 34 + 35, 0)
@@ -463,46 +490,17 @@
       ctx.stroke()
       text(ctx, value, 101, y, sans(30, 700), ink)
     }
-    if (hasCards) {
-      panel(ctx, 54, cardStripY, 792, 72, '#f3eee0', '#dec996', 12)
-      text(ctx, '✦', 74, cardStripY + 24, sans(20, 700), '#c08620')
-      const deckHeading = tr('开卡战绩', 'Card deck')
-      const headW = text(ctx, deckHeading, 98, cardStripY + 24, sans(20, 700), '#8f5610')
-      const startX = Math.max(198, Math.round(98 + headW + 22))
-      const maxRight = 828
-      let badgeW = 54
-      let countSize = 19
-      let gap = 12
-      const measurePills = () =>
-        cardTiers.map((tier) => {
-          const countStr = '×' + Number(cardCounts[tier] || 0).toLocaleString('en-US')
-          const cw = Math.ceil(width(ctx, countStr, font(countSize, MONO, 700)))
-          const pw = badgeW + cw + 20
-          return { tier, countStr, pw }
-        })
-      let pills = measurePills()
-      const totalWidth = () => pills.reduce((sum, p) => sum + p.pw, 0) + gap * Math.max(0, pills.length - 1)
-      if (startX + totalWidth() > maxRight) {
-        badgeW = 46
-        countSize = 16
-        gap = 8
-        pills = measurePills()
-      }
-      let cursor = startX
-      for (const pill of pills) {
-        const style = RARITY_STYLES[pill.tier]
-        if (cursor + pill.pw > maxRight) break
-        panel(ctx, cursor, cardStripY + 18, pill.pw, 36, style.softBg, style.stroke, 8)
-        drawRarityBadge(ctx, pill.tier, cursor + 2, cardStripY + 20, badgeW, 32, 6)
-        text(
-          ctx,
-          pill.countStr,
-          cursor + badgeW + 10,
-          cardStripY + 26 + (19 - countSize) * 0.4,
-          font(countSize, MONO, 700),
-          style.softInk,
-        )
-        cursor += pill.pw + gap
+    if (deck) {
+      const { pills, badgeW, countSize, countFont, cursor, height } = deck
+      panel(ctx, 54, cardStripY, 792, height, '#f3eee0', '#dec996', 12)
+      const headY = cardStripY + height / 2 - 12
+      text(ctx, '✦', 74, headY, sans(20, 700), '#c08620')
+      text(ctx, deckHeading, 98, headY, sans(20, 700), '#8f5610')
+      for (const { tier, countStr, pw, x, y } of pills) {
+        const style = RARITY_STYLES[tier]
+        panel(ctx, x, y, pw, 36, style.softBg, style.stroke, 8)
+        drawRarityBadge(ctx, tier, x + 2, y + 2, badgeW, 32, 6)
+        text(ctx, countStr, x + badgeW + 10, y + 8 + (19 - countSize) * 0.4, countFont, style.softInk)
       }
       if (highestCard === 'UR' || highestCard === 'SSR') {
         const crownText = tr('最高 ' + highestCard, 'Best ' + highestCard)
@@ -510,8 +508,9 @@
         if (cursor + crownW + 8 <= maxRight) {
           const style = RARITY_STYLES[highestCard]
           const cx = maxRight - crownW
-          panel(ctx, cx, cardStripY + 20, crownW, 32, '#fffaf0', style.stroke, 16)
-          text(ctx, crownText, cx + crownW / 2, cardStripY + 27, sans(17, 700), style.softInk, 'center')
+          const cy = pills[pills.length - 1].y + 2
+          panel(ctx, cx, cy, crownW, 32, '#fffaf0', style.stroke, 16)
+          text(ctx, crownText, cx + crownW / 2, cy + 7, sans(17, 700), style.softInk, 'center')
         }
       }
     }
@@ -531,16 +530,17 @@
           drawRarityBadge(ctx, rarity, 54, y, 64, 38, 7)
           panel(ctx, 126, y, 136, 38, '#e2eee6', null, 6)
           label(item.desk, 194, y + 8, sans(18), ink, 128, 'center')
-          label(item.brief || item.id, 276, y + 5, sans(23), ink, 410)
         } else {
           panel(ctx, 54, y, 150, 38, '#e2eee6', null, 6)
           label(item.desk, 129, y + 8, sans(18), ink, 142, 'center')
-          label(item.brief || item.id, 222, y + 5, sans(23), ink, 460)
         }
         const score = formatPoints(item.points)
         let scoreSize = 25
         while (scoreSize > 16 && width(ctx, score, serif(scoreSize)) > 148) scoreSize -= 1
-        label(score, 846, y + 4 + (25 - scoreSize) * 0.6, serif(scoreSize), '#007368', 148, 'right')
+        const scoreWidth = Math.min(300, Math.max(148, width(ctx, score, serif(scoreSize))))
+        const titleX = rarity ? 276 : 222
+        label(item.brief || item.id, titleX, y + 5, sans(23), ink, 846 - scoreWidth - 12 - titleX)
+        label(score, 846, y + 4 + (25 - scoreSize) * 0.6, serif(scoreSize), '#007368', scoreWidth, 'right')
         ctx.fillStyle = '#deded2'
         ctx.fillRect(54, y + 50, 792, 1)
       })
@@ -595,7 +595,7 @@
   }
 
   // Exposed for the page glue below and for rendering checks.
-  window.ShareCard = { render, toBlob }
+  host.ShareCard = { render, toBlob }
 
   // ---- page glue -------------------------------------------------------------
   const STRINGS = {
@@ -691,7 +691,7 @@
   }
 
   async function open() {
-    if (!dialog.open) dialog.showModal()
+    if (!dialog.open) openDialog(dialog, button)
     preview.replaceChildren()
     actions.hidden = true
     status.textContent = T.loading
@@ -728,14 +728,18 @@
       image.alt = T.alt
       // A data: URL keeps long-press save working inside the WeChat browser.
       image.src = await dataUrl(blob)
+      await image.decode?.()
     } catch (error) {
       showGate('unavailable', payload)
       return
     }
+    if (!dialog.isConnected) return
     if (downloadUrl) URL.revokeObjectURL(downloadUrl)
     downloadUrl = URL.createObjectURL(blob)
     downloadLink.href = downloadUrl
+    const height = dialog.offsetHeight
     preview.replaceChildren(image)
+    grow(dialog, height)
     const file = new File([blob], 'goldbach-share.png', { type: 'image/png' })
     shareButton.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }))
     actions.hidden = false
@@ -746,7 +750,7 @@
   copyButton.addEventListener('click', async () => {
     if (!blob) return
     try {
-      if (!navigator.clipboard || !window.ClipboardItem) throw new Error('unsupported')
+      if (!navigator.clipboard || !host.ClipboardItem) throw new Error('unsupported')
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
       status.textContent = T.copied
     } catch (error) {
@@ -765,4 +769,8 @@
     }
   })
   if (location.hash === '#share-card') open()
-})()
+  return () => {
+    button.removeEventListener('click', open)
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl)
+  }
+}

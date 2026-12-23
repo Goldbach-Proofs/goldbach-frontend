@@ -16,6 +16,7 @@ import {
   routeAt,
   routeLabels,
   searchAtlas,
+  sectorTally,
   traceAtlas,
 } from '../src/js/atlas-layout.mjs'
 
@@ -394,4 +395,24 @@ test('focused zoom keeps the selected lemma visible and returns to the actual fi
     Math.abs(restored.applyY(nextFit.y) / rotated.room.height - camera.applyY(fit.y) / layout.room.height) <
       1e-6,
   )
+})
+
+test('field rings use the linked population when filtered and omit external verdicts', () => {
+  const model = atlasGraph(
+    [...sample, { id: 'extra', program: 'foundation', parents: [], route: 'r1', proved: false }],
+    fields,
+    routes,
+  )
+  const layout = atlasLayout(model, 1440, 750)
+  const foundation = layout.sectors.find((s) => s.field === 'foundation')
+  assert.deepEqual(sectorTally(foundation, false), { total: 2, proved: 1, fraction: 0.5 })
+  assert.deepEqual(sectorTally(foundation, true), { total: 1, proved: 1, fraction: 1 })
+  assert.equal(
+    sectorTally(
+      layout.sectors.find((s) => s.field === 'external'),
+      false,
+    ).fraction,
+    null,
+  )
+  assert.equal(sectorTally({ linked: 0, linkedProved: 0, field: 'grh' }, true).fraction, null)
 })

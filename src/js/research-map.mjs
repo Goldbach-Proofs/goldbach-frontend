@@ -205,8 +205,12 @@ export function createRouteView(root, { queries, openGap, onFocus }) {
       )
     }
     if (rt.hasRatings) {
+      const score =
+        rt.avgStars === null
+          ? ''
+          : '<span class="rating-chip-score">' + esc(rt.avgStars.toFixed(1)) + '★</span>'
       parts.push(
-        `<span class="rating-chip rating-chip-${esc(rt.key)}" title="${esc(rt.title)}"><span class="rating-chip-score">${esc(rt.avgStars.toFixed(1))}★</span><span>${esc(rt.label)}</span></span>`,
+        `<span class="rating-chip rating-chip-${esc(rt.key)}" title="${esc(rt.title)}">${score}<span>${esc(rt.label)}</span></span>`,
       )
     }
     if (ch) parts.push(`<span class="challenge-only-chip" title="${esc(ch.title)}">${esc(ch.badge)}</span>`)

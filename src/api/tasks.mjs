@@ -1,6 +1,7 @@
 // @ts-check
 import { QueryObserver, queryOptions } from '@tanstack/react-query'
 import { lang, topic } from '../js/config.mjs'
+import { route } from '../js/routes.mjs'
 import { allowAutoRead, fetchPublicJson, publicReadPolicy } from './http.mjs'
 
 /** @typedef {import('@tanstack/react-query').QueryClient} QueryClient */
@@ -30,7 +31,7 @@ export async function loadTaskPage(params, signal) {
   const search = new URLSearchParams({ lang })
   for (const [name, value] of Object.entries(params)) search.set(name, String(value))
   /** @type {TaskPage} */
-  const result = await fetchPublicJson('api/task-page?' + search, signal)
+  const result = await fetchPublicJson((route.page === 'desk' ? '' : '/') + 'api/task-page?' + search, signal)
   if (
     !Array.isArray(result?.gaps) ||
     !result.gaps.every((gap) => typeof gap?.id === 'string') ||
@@ -57,7 +58,10 @@ export function taskPageQuery(params) {
 /** @param {QueryClient} client @param {string} [id] */
 export function invalidateTasks(client, id) {
   return Promise.all([
-    client.invalidateQueries({ queryKey: id ? taskQuery(id).queryKey : ['task', topic], predicate: allowAutoRead }),
+    client.invalidateQueries({
+      queryKey: id ? taskQuery(id).queryKey : ['task', topic],
+      predicate: allowAutoRead,
+    }),
     client.invalidateQueries({ queryKey: ['tasks', topic], predicate: allowAutoRead }),
   ])
 }

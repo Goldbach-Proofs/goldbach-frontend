@@ -6,7 +6,7 @@
 .research-map-v4 .segments{display:inline-flex;border:1px solid #bac7bb;border-radius:var(--r-sm);overflow:hidden}
 .research-map-v4 .segments button{background:var(--sheet);color:#315340;border:0;padding:6px 10px;font-size:12px}
 .research-map-v4 .segments button.active{background:#1b3a2c;color:white}
-.research-map-v4 h1,.research-map-v4 h2,.research-map-v4 h3{font-family:Georgia,"Noto Serif CJK SC","Songti SC",serif}
+.research-map-v4 h1,.research-map-v4 h2,.research-map-v4 h3{font-family:var(--serif)}
 .research-map-v4 .toolbar input{border:1px solid #c6c8bb;border-radius:var(--r-sm);background:var(--sheet);padding:8px 10px;color:var(--ink)}
 .research-map-v4 .related button{background:none;border:0;padding:0;color:var(--green);text-decoration:underline;text-align:left}
 .research-map-v4 .bar{display:block;height:4px;background:#43594a;border-radius:var(--r-md);overflow:hidden}

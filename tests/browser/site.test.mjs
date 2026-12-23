@@ -286,7 +286,7 @@ test('rejected activity never shows the diagnostic of a neighbouring run', async
 
 test('a new report is shown once and links to the latest update in both languages', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 1440, (page) =>
-    page.addInitScript(() => localStorage.setItem('goldbach.stage-news.corradi-katai-2026-12-08', '1')),
+    page.addInitScript(() => localStorage.setItem('goldbach.stage-news.zhihu-2115910517739082842', '1')),
   )
   const dialog = page.locator('#stage-news-dialog')
   const latest = page.locator('#stage-results-news')
@@ -299,9 +299,14 @@ test('a new report is shown once and links to the latest update in both language
       .evaluateAll((nodes) => nodes.map((n) => n.id)),
     ['story-title', 'story-news-title', 'rankings', 'community-title'],
   )
-  const report = 'https://zhuanlan.zhihu.com/p/2115910517739082842'
+  const report = 'https://zhuanlan.zhihu.com/p/2118501979664274789'
   await dialog.waitFor()
-  assert.equal(await dialog.locator('time').getAttribute('datetime'), '2026-12-14')
+  assert.equal(await dialog.locator('time').getAttribute('datetime'), '2026-12-22')
+  assert.equal(await latest.locator('time').getAttribute('datetime'), '2026-12-22')
+  assert.equal(await dialog.locator('h2').textContent(), '一起来证明哥德巴赫猜想活动 2026.12.22 进展汇报')
+  assert.match(await dialog.locator('p').innerText(), /11 天内公布了 17 项数学研究成果/)
+  assert.equal(await dialog.locator('p').textContent(), await latest.locator('p').textContent())
+  assert.equal(await page.locator('.story-news > li').first().getAttribute('id'), 'stage-results-news')
   assert.equal(await dialog.locator('h2').textContent(), await latest.locator('h4').textContent())
   for (const [section, placement] of [
     [dialog, 'news_dialog'],
@@ -310,19 +315,27 @@ test('a new report is shown once and links to the latest update in both language
     const link = section.locator('[data-partner-id="zhihu"]')
     assert.equal(await link.getAttribute('href'), report)
     assert.equal(await link.getAttribute('data-placement-id'), placement)
-    assert.equal(await link.getAttribute('data-destination-id'), 'p2115910517739082842')
+    assert.equal(await link.getAttribute('data-destination-id'), 'p2118501979664274789')
   }
   await dialog.getByText('查看近期进展').click()
   await page.waitForURL((url) => url.hash === '#stage-results-news')
   assert.equal(await page.evaluate(() => document.activeElement.id), 'stage-results-news')
   await page.waitForFunction(
-    () => localStorage.getItem('goldbach.stage-news.zhihu-2115910517739082842') === '1',
+    () => localStorage.getItem('goldbach.stage-news.zhihu-2118501979664274789') === '1',
   )
   await page.goto(base + '/?lang=en')
   await page.locator('[data-track=prime]').waitFor()
   assert.equal(await dialog.isVisible(), false)
-  assert.equal(await latest.locator('h4').getAttribute('lang'), 'zh-CN')
-  assert.match(await latest.locator('p').innerText(), /integer Skolem problem/)
+  assert.match(await latest.locator('h4').innerText(), /Goldbach/)
+  assert.match(await latest.locator('p').innerText(), /17 research results in 11 days/)
+  assert.equal(await latest.getByRole('link').getAttribute('href'), report)
+  const previous = page.locator('.story-news > li').nth(1)
+  assert.equal(await previous.locator('time').getAttribute('datetime'), '2026-12-14')
+  assert.equal(
+    await previous.getByRole('link').getAttribute('href'),
+    'https://zhuanlan.zhihu.com/p/2115910517739082842',
+  )
+  assert.match(await previous.locator('p').innerText(), /integer Skolem problem/)
 })
 
 test('recent results keep a compact, content-sized layout in both languages', async (t) => {
@@ -379,11 +392,11 @@ test('recent results keep supplemental sources accessible on a narrow screen', a
   assert.equal(await page.locator('#stage-news-dialog').isVisible(), false)
   assert.deepEqual(
     await items.evaluateAll((rows) => rows.map((row) => row.querySelectorAll('[popover] a').length)),
-    [2, 9, 0, 2, 2, 1, 1],
+    [0, 2, 9, 0, 2, 2, 1, 1],
   )
-  const sources = items.first().locator('[popover]')
+  const sources = items.nth(1).locator('[popover]')
   assert.equal(await sources.isVisible(), false)
-  await items.first().getByRole('button', { name: 'More sources (2)' }).click()
+  await items.nth(1).getByRole('button', { name: 'More sources (2)' }).click()
   await sources.waitFor()
   assert.equal(
     await sources.getByText('Independent reproduction report').getAttribute('href'),
@@ -391,10 +404,10 @@ test('recent results keep supplemental sources accessible on a narrow screen', a
   )
   await sources.getByRole('button', { name: 'Close' }).click()
   await sources.waitFor({ state: 'hidden' })
-  await items.nth(1).getByRole('button', { name: 'More sources (9)' }).click()
-  await items.nth(1).locator('[popover]').waitFor()
+  await items.nth(2).getByRole('button', { name: 'More sources (9)' }).click()
+  await items.nth(2).locator('[popover]').waitFor()
   await page.keyboard.press('Escape')
-  await items.nth(1).locator('[popover]').waitFor({ state: 'hidden' })
+  await items.nth(2).locator('[popover]').waitFor({ state: 'hidden' })
 })
 
 test('map drill-down, lemma filters, pagination, detail and flag refresh', async (t) => {
@@ -2645,6 +2658,36 @@ test('admins grant exact Zhihu UIDs and resolve unmatched profile invitations', 
       ['invite', '42', url, 'test'],
     ],
   )
+})
+
+test('tasks display battle-rating card tiers, 5D breakdown panel, and filter by rarity', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#lemmas')
+  await page.locator('.desk-disclosure summary').click()
+  const chip = page.locator('#lemma-rows .battle-tier-SSR').first()
+  await chip.waitFor()
+  assert.match(await chip.innerText(), /SSR/)
+  assert.match(await chip.innerText(), /64/)
+
+  await page.locator('#lemma-rarity').selectOption('UR')
+  await page.locator('#lemma-rows').getByText('没有匹配的引理。').waitFor()
+  await page.locator('#lemma-rarity').selectOption('SSR')
+  await page.locator('#lemma-rows .battle-tier-SSR').first().waitFor()
+
+  await page.locator('.statement-link').first().click()
+  const panel = page.locator('#lemma-detail-content .battle-panel-SSR')
+  await panel.waitFor()
+  const panelText = await panel.innerText()
+  assert.match(panelText, /综合战力 64/)
+  assert.match(panelText, /攻克即解锁此卡/)
+  assert.equal(await panel.locator('.battle-dim-cell').count(), 5)
+  await page.keyboard.press('Escape')
+
+  await page.goto(new URL('/ratings/?lang=zh', page.url()).href)
+  await page.locator('.ratings-table .battle-tier-SSR').first().waitFor()
+  await page.locator('.ratings-table .battle-tier-R').first().waitFor()
+  await page.getByLabel('筛选卡牌等级').selectOption('SSR')
+  await page.locator('.ratings-table tbody tr').first().waitFor()
+  assert.equal(await page.locator('.ratings-table tbody tr').count(), 1)
 })
 
 test('community counterexample verifier runs a ~3-minute pure-frontend 1,000-tool pipeline and issues a definitive verdict', async (t) => {

@@ -392,14 +392,14 @@ export default function Counterexample() {
       <Navigation showcase />
       <main className="shell ce-page" id="main">
         <nav className="ce-breadcrumb" aria-label={tr('返回导航', 'Breadcrumb')}>
-          <a href={'/community/?lang=' + lang}>← {tr('返回二创社区', 'Back to Creative Workshop')}</a>
+          <a href={'/community/?lang=' + lang}>← {tr('返回创意工坊', 'Back to Creative Workshop')}</a>
         </nav>
 
         <header className="ce-hero">
           <div className="ce-hero-copy">
             <p className="ce-kicker">
               {tr(
-                '二创工坊 · 纯前端数学验证接口',
+                '创意工坊 · 纯前端数学验证接口',
                 'Creative Workshop · Pure-Frontend Verification Interface',
               )}
             </p>

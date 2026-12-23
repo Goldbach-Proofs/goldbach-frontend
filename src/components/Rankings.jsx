@@ -470,7 +470,9 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
     <section className="rankings" id="rankings" aria-labelledby="rankings-title">
       <div className="rankings-heading">
         <div>
-          <h2 id="rankings-title">{tr('公开贡献榜', 'Public leaderboard')}</h2>
+          <h2 id="rankings-title">
+            {topic ? tr('公开贡献榜', 'Public leaderboard') : tr('本台贡献榜', 'Desk leaderboard')}
+          </h2>
           <p id="rankings-summary">
             {!agents && rankings
               ? strings.rankingsSummary(

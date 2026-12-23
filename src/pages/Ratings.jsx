@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { lang, tr } from '../js/config.mjs'
+import { lang, locale, tr } from '../js/config.mjs'
 import { deskPath } from '../js/routes.mjs'
 import { fetchRatingBoard } from '../js/api.mjs'
 import { RATING_LABEL_KEYS, RATING_LABELS, ratingSummaryBadge } from '../js/tasks.mjs'
@@ -96,7 +96,7 @@ function RateDialog({ item, viewer, onClose }) {
 export default function Ratings() {
   const site = useFrontend('site')
   const account = useFrontend('account')
-  const heading = tr('题目评价看板', 'Task Ratings Board')
+  const heading = tr('题目评价', 'Ratings')
   useTitle(
     heading + tr(' · 哥德巴赫研究台', ' · Goldbach'),
     tr(
@@ -144,6 +144,7 @@ export default function Ratings() {
 
   const data = boardQuery.data
   const stats = data?.stats
+  const count = (value) => value?.toLocaleString(locale) ?? '—'
   const viewer = data?.viewer
   const totalPages = Math.max(1, Math.ceil((data?.total || 0) / PAGE_SIZE))
   useEffect(() => {
@@ -156,83 +157,70 @@ export default function Ratings() {
     <>
       <Navigation />
       <main id="main" className="shell ratings-page">
-        <header className="ratings-hero">
-          <div className="ratings-hero-main">
-            <p className="ratings-eyebrow">{tr('人机协同题库质量看板', 'Human + AI Task Quality Board')}</p>
+        <div className="workspace-title">
+          <div>
             <h1>{heading}</h1>
-            <p className="ratings-lead">
-              {tr(
-                '按题目顺序浏览全部公开题目的 5 星评价分数与评价等级（暂无评价 / 评价颇多 / 好评如潮 / 褒贬不一 / 差评如潮）。登录后可使用个人账号给任意题目打分并提交 100 字以内非公开反馈。',
-                'Browse every public task in order with its 5-star score and rating label. Sign in to submit your own 1–5 star score and optional private feedback (≤100 chars).',
-              )}
+            <p>
+              {viewer?.authenticated
+                ? tr(
+                    '给任意题目打 1–5 星，可附 100 字以内的非公开反馈，之后也能修改。',
+                    'Rate any task from 1 to 5 stars, with optional private feedback of up to 100 characters. You can edit it later.',
+                  )
+                : tr(
+                    '无需登录即可查看评分与等级。登录后可打分，并附 100 字以内的非公开反馈。',
+                    'Scores and labels are open to everyone. Sign in to rate a task and leave private feedback.',
+                  )}
             </p>
           </div>
-          <div className="ratings-hero-auth">
-            {viewer?.authenticated ? (
-              <div className="ratings-viewer-card is-signed-in">
-                <span className="ratings-viewer-tag">{tr('已登录可打分', 'Ready to rate')}</span>
-                <strong>{viewer.display_name || viewer.author_handle}</strong>
-                <p>
-                  {tr(
-                    '点击下方任意题目的「打分」按钮即可评分或修改已有评价。',
-                    'Click Rate on any task below to submit or update your rating.',
-                  )}
-                </p>
-              </div>
-            ) : (
-              <div className="ratings-viewer-card">
-                <span className="ratings-viewer-tag">{tr('访客浏览模式', 'Guest view')}</span>
-                <strong>{tr('登录后开始给题目打分', 'Sign in to rate tasks')}</strong>
-                <p>
-                  {tr(
-                    '未登录可查看全部题目的分数与标签；登录后即可用自己的账号参与评价。',
-                    'Everyone can view scores and labels; sign in with your account to submit ratings.',
-                  )}
-                </p>
-                <a className="button button-primary" href={loginUrl}>
-                  {tr('登录账号', 'Sign in')}
-                </a>
-              </div>
-            )}
-          </div>
-        </header>
+          {viewer?.authenticated ? (
+            <p className="ratings-viewer">
+              {tr('已登录', 'Signed in as')} <strong>{viewer.display_name || viewer.author_handle}</strong>
+            </p>
+          ) : (
+            <a className="button button-primary" href={loginUrl}>
+              {tr('登录后打分', 'Sign in to rate')}
+            </a>
+          )}
+        </div>
 
-        {stats && (
-          <section className="ratings-kpis" aria-label={tr('评价总览统计', 'Rating overview stats')}>
-            <article className="ratings-kpi">
-              <span>{tr('收录公开题目', 'Public tasks')}</span>
-              <strong>{stats.total_tasks}</strong>
-              <small>{tr(`已获评价 ${stats.rated_tasks} 题`, `${stats.rated_tasks} rated`)}</small>
-            </article>
-            <article className="ratings-kpi">
-              <span>{tr('累计评价总数', 'Total ratings')}</span>
-              <strong>{stats.total_ratings}</strong>
-              <small>
-                {tr(
-                  `人类 ${stats.human_ratings} · AI ${stats.ai_ratings}`,
-                  `Human ${stats.human_ratings} · AI ${stats.ai_ratings}`,
-                )}
-              </small>
-            </article>
-            <article className="ratings-kpi">
-              <span>{tr('全站综合均分', 'Overall average')}</span>
-              <strong>
-                {stats.overall_avg_stars != null ? Number(stats.overall_avg_stars).toFixed(2) + ' ★' : '—'}
-              </strong>
-              <small>{tr('满分 5.00 星', 'Out of 5.00 stars')}</small>
-            </article>
-            <article className="ratings-kpi">
-              <span>{tr('AI 评价接入', 'AI rating tool')}</span>
-              <strong>MCP / CLI</strong>
-              <small>
-                {tr(
-                  'goldbach-cli rate · POST /api/v1/mcp (goldbach_rate_task)',
-                  'goldbach-cli rate · POST /api/v1/mcp (goldbach_rate_task)',
-                )}
-              </small>
-            </article>
-          </section>
-        )}
+        <dl className="ratings-facts" aria-label={tr('评价总览统计', 'Rating overview stats')}>
+          <div>
+            <dt>{tr('公开题目', 'Public tasks')}</dt>
+            <dd>
+              {count(stats?.total_tasks)}{' '}
+              {stats && (
+                <small>{tr(`已评 ${count(stats.rated_tasks)}`, `${count(stats.rated_tasks)} rated`)}</small>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{tr('累计评价', 'Ratings')}</dt>
+            <dd>
+              {count(stats?.total_ratings)}{' '}
+              {stats && (
+                <small>
+                  {tr(
+                    `人类 ${stats.human_ratings} · AI ${stats.ai_ratings}`,
+                    `Human ${stats.human_ratings} · AI ${stats.ai_ratings}`,
+                  )}
+                </small>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{tr('综合均分', 'Average')}</dt>
+            <dd>
+              {stats?.overall_avg_stars != null ? Number(stats.overall_avg_stars).toFixed(2) + ' ★' : '—'}{' '}
+              <small>{tr('满分 5', 'out of 5')}</small>
+            </dd>
+          </div>
+          <div className="ratings-tooling">
+            <dt>{tr('AI 评价接入', 'AI rating tool')}</dt>
+            <dd>
+              <code>goldbach-cli rate</code> <small>MCP goldbach_rate_task · POST /api/v1/mcp</small>
+            </dd>
+          </div>
+        </dl>
 
         <section className="ratings-label-strip" aria-label={tr('按评价等级筛选', 'Filter by rating label')}>
           <button
@@ -244,7 +232,7 @@ export default function Ratings() {
             }}
           >
             <span>{tr('全部题目', 'All tasks')}</span>
-            {stats && <b>{stats.total_tasks}</b>}
+            {stats && <b>{count(stats.total_tasks)}</b>}
           </button>
           {RATING_LABEL_KEYS.map((key) => (
             <button
@@ -257,14 +245,14 @@ export default function Ratings() {
               }}
             >
               <span>{RATING_LABELS[key][lang]}</span>
-              {stats && <b>{stats.label_counts?.[key] ?? 0}</b>}
+              {stats && <b>{count(stats.label_counts?.[key] ?? 0)}</b>}
             </button>
           ))}
         </section>
 
         <section className="ratings-controls" aria-label={tr('筛选与排序', 'Filter and sort')}>
           <label className="ratings-search-box">
-            <span className="visually-hidden">{tr('搜索题目', 'Search tasks')}</span>
+            <span className="sr-only">{tr('搜索题目', 'Search tasks')}</span>
             <input
               type="search"
               value={searchInput}
@@ -328,8 +316,8 @@ export default function Ratings() {
             <div className="ratings-board-meta">
               <span>
                 {tr(
-                  `共匹配 ${data.total} 道题目 · 第 ${page} / ${totalPages} 页`,
-                  `${data.total} matching tasks · Page ${page} of ${totalPages}`,
+                  `共 ${data.total.toLocaleString(locale)} 道题目 · 第 ${page} / ${totalPages.toLocaleString(locale)} 页`,
+                  `${data.total.toLocaleString(locale)} tasks · Page ${page} of ${totalPages.toLocaleString(locale)}`,
                 )}
               </span>
               <span className="ratings-board-note">

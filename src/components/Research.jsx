@@ -61,14 +61,42 @@ const states = {
   available: tr('可领取', 'Available'),
 }
 
-export function LemmaTable({ programs, filters, update, openGap, disclosure, standalone = false }) {
+// The endpoint calls this parameter "program". Its values are route IDs.
+function RouteFilter({ routes, programs, value, change }) {
+  const known = routes.some(([, items]) => items.some((item) => item.id === value))
+  return (
+    <label className="route-field" htmlFor="lemma-route">
+      <span>{tr('研究路线', 'Research route')}</span>
+      <select id="lemma-route" value={value} onChange={(e) => change(e.target.value)}>
+        <option value="">{tr('全部路线', 'All routes')}</option>
+        {value && !known && <option value={value}>{value}</option>}
+        {routes.map(([field, items]) => (
+          <optgroup key={field} label={programs.get(field) ?? tr('其他方向', 'Other fields')}>
+            {items.map(({ id, title, total }) => (
+              <option key={id} value={id}>
+                {title + ' · ' + total.toLocaleString(locale)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+export function LemmaTable({ programs, routes, filters, update, openGap, disclosure, standalone = false }) {
   const [expanded, setExpanded] = useState(standalone)
   const q = useDebounced(filters.q.trim().slice(0, 500))
   const waiting = q !== filters.q.trim()
-  const query = useTaskPage({ ...filters, q }, expanded && !waiting)
+  // Topic desks send an empty value to clear the filter. The library leaves it out.
+  const program = routes ? filters.route || undefined : filters.program
+  const query = useTaskPage(
+    { q, state: filters.state, page: filters.page, ...(program !== undefined && { program }) },
+    expanded && !waiting,
+  )
   const data = useRetainedPage(
     waiting ? null : query.data,
-    JSON.stringify([filters.state, filters.program, filters.q]),
+    JSON.stringify([filters.state, program, filters.q]),
   )
   const list = useListChange(data?.page)
   const pendingPage = data && data.page !== filters.page
@@ -91,6 +119,14 @@ export function LemmaTable({ programs, filters, update, openGap, disclosure, sta
             placeholder={tr('引理编号、关键字或 Lean 命题', 'Lemma ID, keyword or Lean statement')}
           />
         </label>
+        {routes && (
+          <RouteFilter
+            routes={routes}
+            programs={programs}
+            value={filters.route}
+            change={(route) => update({ route })}
+          />
+        )}
         <label className="state-field" htmlFor="lemma-state">
           <span>{tr('证明状态', 'Proof status')}</span>
           <select id="lemma-state" value={filters.state} onChange={(e) => update({ state: e.target.value })}>
@@ -329,7 +365,7 @@ export function Research({ profile, query, map, children }) {
             <h2 id="lemma-title">
               {topic
                 ? profile.title + ' · ' + tr('研究地图', 'Research map')
-                : tr('哥德巴赫研究地图', 'Goldbach research map')}
+                : tr('研究地图', 'Research map')}
             </h2>
             <p>
               {mapMode === 'classic'

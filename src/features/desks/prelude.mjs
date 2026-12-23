@@ -60,16 +60,36 @@ const representatives = [
   ['other', null],
 ]
 const fields = new Map(representatives.slice(0, 4).map(([key], i) => [key, i]))
+// The most common field among a route's lemmas. Anything else is 'other'.
+export function fieldOf(groups = {}) {
+  const [name] = Object.keys(groups).sort((a, b) => groups[b].total - groups[a].total)
+  return fields.has(name) ? name : 'other'
+}
+
+// The list endpoint filters by route, not by field. Offer each route under its
+// main field, with the exact number of lemmas that choosing it will list.
+export function routeOptions(overview, titleOf) {
+  const tracks = new Map((overview?.tracks ?? []).filter(Boolean).map((track) => [track.id, track]))
+  const groups = new Map(representatives.map(([key]) => [key, []]))
+  for (const [id, count] of Object.entries(overview?.program_counts ?? {})) {
+    const total = count?.total
+    if (!(total > 0)) continue
+    const field = fields.has(id) && !tracks.has(id) ? id : fieldOf(overview.route_counts?.[id])
+    groups.get(field).push({ id, total, title: titleOf(id, tracks.get(id)) })
+  }
+  for (const routes of groups.values()) routes.sort((a, b) => b.total - a.total)
+  return [...groups].filter(([, routes]) => routes.length)
+}
+
 export function routePreview(tracks) {
   const buckets = representatives.map(() => [])
-  const fieldOf = new Map()
+  const homes = new Map()
   for (const track of tracks) {
     let index = representatives.findIndex(([key, id]) => id === track.id && track.groups[key]?.total > 0)
     if (index < 0) {
-      const [name] = Object.keys(track.groups).sort((a, b) => track.groups[b].total - track.groups[a].total)
-      index = fields.get(name) ?? 4
+      index = fields.get(fieldOf(track.groups)) ?? 4
     }
-    fieldOf.set(track.id, index)
+    homes.set(track.id, index)
     buckets[index].push(track)
   }
   const choices = representatives.map(([key, id], i) => ({
@@ -81,8 +101,8 @@ export function routePreview(tracks) {
   const links = []
   for (const track of tracks) {
     for (const id of track.feeds) {
-      const start = fieldOf.get(track.id),
-        end = fieldOf.get(id)
+      const start = homes.get(track.id),
+        end = homes.get(id)
       if (end !== undefined && start !== end) links.push([start, end])
     }
   }

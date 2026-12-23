@@ -1899,7 +1899,7 @@ test('public page titles keep the localized production entry names after renderi
   for (const [path, zh, en] of [
     ['/problems/', '研究问题 · 开放猜想平台', 'Research problems · Open Conjecture Platform'],
     ['/community/', '创意工坊 · 哥德巴赫研究台', 'Creative Workshop · Goldbach'],
-    ['/ratings/', '题目评价看板 · 哥德巴赫研究台', 'Task Ratings Board · Goldbach'],
+    ['/ratings/', '题目评价 · 哥德巴赫研究台', 'Ratings · Goldbach'],
   ]) {
     for (const [lang, title] of Object.entries({ zh, en })) {
       const url = base + path + '?lang=' + lang
@@ -2209,7 +2209,7 @@ test('ratings navigation goes directly to the board and preserves language', asy
   await link.click()
   await page.locator('.ratings-table').getByText('L-prime-weight').waitFor()
   await page.locator('.locale').click()
-  await page.getByRole('heading', { name: 'Task Ratings Board', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Ratings', exact: true }).waitFor()
   await page.goto(base + '/?lang=en#top')
   await page.locator('#site-nav button').click()
   await page.locator('#site-panel[open]').getByRole('link', { name: 'Ratings', exact: true }).waitFor()
@@ -2226,7 +2226,7 @@ test('ratings navigation goes directly to the board and preserves language', asy
 
 test('task ratings board shows 5-tier labels, ordered tasks, and lets signed-in users submit 5-star ratings', async (t) => {
   const { page } = await visit(t, '/ratings/?lang=zh', 1280)
-  await page.getByRole('heading', { name: '题目评价看板' }).waitFor()
+  await page.getByRole('heading', { name: '题目评价', exact: true }).waitFor()
   for (const label of ['暂无评价', '评价颇多', '好评如潮', '褒贬不一', '差评如潮']) {
     await page.locator('.ratings-label-strip').getByText(label).waitFor()
   }
@@ -3425,6 +3425,67 @@ test('V5: directory to search keeps one panel, focus and keyboard dismissal', as
   await page.keyboard.press('Enter')
   await page.locator('#site-panel').waitFor({ state: 'hidden' })
   await page.locator('#records-title').waitFor()
+})
+
+test('V5: the library filters by route in the address and the log asks for twenty runs', async (t) => {
+  const { page, requests } = await visit(t, '/?lang=en#library')
+  const last = () => requests.filter((r) => r.pathname === '/api/task-page').at(-1).searchParams
+  await page.locator('.statement-link').waitFor()
+  assert.equal(last().has('program'), false)
+  const route = page.locator('#lemma-route')
+  await route.locator('option[value=foundation]').waitFor({ state: 'attached' })
+  assert.match(await route.locator('option[value=foundation]').textContent(), / · 25$/)
+  await page.locator('#lemma-next').click()
+  await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
+  await route.selectOption('foundation')
+  await page.waitForURL((url) => url.hash === '#library?route=foundation')
+  await page.locator('#lemma-rows').getByText(task.id).waitFor()
+  assert.equal(last().get('program'), 'foundation')
+  assert.equal(last().get('page'), '1')
+  await page.reload()
+  await page.locator('.statement-link').waitFor()
+  assert.equal(await route.inputValue(), 'foundation')
+  await page.locator('.library-presets').getByRole('button', { name: 'Reset' }).click()
+  await page.waitForURL((url) => url.hash === '#library')
+  assert.equal(await route.inputValue(), '')
+  // A saved link to a route that has since gone still shows what is being filtered.
+  await page.goto(base + '/?lang=en#library?route=retired')
+  await page.reload()
+  await page.locator('.statement-link').waitFor()
+  assert.equal(await route.inputValue(), 'retired')
+  await openSection(page, 'records')
+  await page.locator('.log-entry').first().waitFor()
+  assert.equal(
+    requests
+      .filter((r) => r.pathname === '/api/records')
+      .at(-1)
+      .searchParams.get('limit'),
+    '20',
+  )
+})
+
+test('V5: the evidence disclosure never covers the run text and ratings lead with search', async (t) => {
+  const { page } = await visit(t, '/?lang=en#records', 1440)
+  for (const width of [1440, 1010, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await settleLayout(page)
+    const clear = await page.locator('.log article').evaluateAll((rows) =>
+      rows.every((row) => {
+        const summary = row.querySelector('.manifest summary')?.getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(row.querySelector('.log-meta'))
+        const text = range.getBoundingClientRect()
+        return !summary || summary.left >= text.right || summary.top >= text.bottom
+      }),
+    )
+    assert.ok(clear, 'disclosure overlaps the run at ' + width)
+  }
+  await page.goto(base + '/?view=ratings&lang=en')
+  await page.locator('.ratings-table').getByText('L-prime-weight').waitFor()
+  const top = (selector) => page.locator(selector).evaluate((e) => e.getBoundingClientRect().top + scrollY)
+  assert.ok((await top('.ratings-table tbody tr:first-child')) < 844)
+  assert.ok((await top('.ratings-facts')) > (await top('.ratings-table')))
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
 })
 
 test('V5: the manifest stays readable during a new run and loads on demand only', async (t) => {

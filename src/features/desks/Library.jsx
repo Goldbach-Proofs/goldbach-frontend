@@ -1,15 +1,27 @@
+import { useMemo } from 'react'
 import { X } from 'lucide-react'
 import { LemmaTable } from '../../components/Research'
 import { TaskDialog } from '../../components/TaskDialog'
 import { ModuleBoundary } from '../../components/ModuleBoundary'
-import { locale, tr } from '../../js/config.mjs'
+import { lang, locale, tr } from '../../js/config.mjs'
+import { localize } from '../../js/overview.mjs'
+import { routeOptions } from './prelude.mjs'
 import { mainPrograms } from './profile'
 import { libraryHash, libraryParams } from './workspace.mjs'
 import { navigate } from './location'
 
+function routeTitle(id, track) {
+  if (track) return localize(track.title, lang)
+  // A few lemmas belong to a field without being assigned to one of its routes.
+  if (mainPrograms.has(id)) return tr('未归入具体路线', 'Not assigned to a route')
+  if (id === 'default') return tr('默认路线', 'Default route')
+  return id
+}
+
 export function Library({ hash, overview }) {
-  const { q, state, page, lemma } = libraryParams(hash)
-  const filters = { q, state, page }
+  const { q, state, page, route, lemma } = libraryParams(hash)
+  const filters = { q, state, page, route }
+  const routes = useMemo(() => routeOptions(overview, routeTitle), [overview])
   const selected = lemma || new URLSearchParams(location.search).get('lemma')
   function open(id) {
     navigate(libraryHash({ ...filters, lemma: id }), true)
@@ -36,8 +48,8 @@ export function Library({ hash, overview }) {
           </p>
         </div>
         <div className="library-presets">
-          {(q || state !== 'all' || page > 1) && (
-            <button type="button" onClick={() => update({ q: '', state: 'all' })}>
+          {(q || route || state !== 'all' || page > 1) && (
+            <button type="button" onClick={() => update({ q: '', state: 'all', route: '' })}>
               <X size={14} />
               {tr('清除筛选', 'Reset')}
             </button>
@@ -48,12 +60,22 @@ export function Library({ hash, overview }) {
             onClick={() => update({ state: state === 'available' ? 'all' : 'available' })}
           >
             <i className="live-light" aria-hidden />
-            {q.trim() ? tr('仅看可领取', 'Available only') : tr('可领取', 'Available')}
-            {!q.trim() && overview?.available != null && ' · ' + overview.available.toLocaleString(locale)}
+            {q.trim() || route ? tr('仅看可领取', 'Available only') : tr('可领取', 'Available')}
+            {!q.trim() &&
+              !route &&
+              overview?.available != null &&
+              ' · ' + overview.available.toLocaleString(locale)}
           </button>
         </div>
       </div>
-      <LemmaTable standalone programs={mainPrograms} filters={filters} update={update} openGap={open} />
+      <LemmaTable
+        standalone
+        programs={mainPrograms}
+        routes={routes}
+        filters={filters}
+        update={update}
+        openGap={open}
+      />
       <ModuleBoundary version={selected}>
         <TaskDialog id={selected} onClose={close} programs={mainPrograms} />
       </ModuleBoundary>

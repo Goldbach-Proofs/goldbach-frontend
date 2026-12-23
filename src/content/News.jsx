@@ -141,7 +141,7 @@ export function RecentUpdates() {
     <aside className="story-papers" aria-labelledby="story-news-title">
       <div className="story-news-heading">
         <h3 className="story-news-title" id="story-news-title">
-          {tr('近期进展与原文', 'Recent results and original sources')}
+          {tr('近期进展', 'Latest results')}
         </h3>
         <a className="button button-primary" href={'/?view=papers&lang=' + lang}>
           {tr('科研成果', 'Research Results')} <span aria-hidden="true">→</span>

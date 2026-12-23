@@ -41,7 +41,7 @@ const number = (value) => value?.toLocaleString(locale) ?? '—'
 const stats = [
   ['published', tr('已发布命题', 'Published statements'), '#library'],
   ['accepted', tr('当前路线已通过', 'Verified on this roadmap'), libraryHash({ state: 'proved' })],
-  ['open', tr('未解决引理', 'Unresolved lemmas'), libraryHash({ state: 'open' })],
+  ['unverified', tr('尚未通过', 'Not verified yet'), libraryHash({ state: 'open' })],
   ['attempts', tr('历次权威核验', 'Verification attempts'), '#records'],
 ]
 
@@ -101,6 +101,10 @@ function Landing({ data, hash }) {
   )
   const available = useChangeMark(data?.available)
   const verdict = data?.results[0]
+  // Show what each tile opens. "Not verified" is the rest of the catalogue, the
+  // same set as the library filter and the map legend. The API's narrower
+  // "open" count leaves some of those rows out and has no matching list.
+  const counts = data && { ...data.counts, unverified: data.counts.published - data.counts.accepted }
   return (
     <>
       <Suspense
@@ -118,10 +122,11 @@ function Landing({ data, hash }) {
           <h2 id="digest-title">{tr('研究概览', 'Research overview')}</h2>
           <a href="#community">
             <i className="live-light" aria-hidden />
+            {tr('本台', '')}
             <span ref={active} id="live-hero">
               {number(data?.desk?.active)}
             </span>
-            {tr('个会话在线', 'active sessions')}
+            {tr('个会话在线', 'active sessions on this desk')}
           </a>
           <Announcement />
         </div>
@@ -136,7 +141,7 @@ function Landing({ data, hash }) {
         </div>
         <div className="digest-counts">
           {stats.map(([id, label, to]) => (
-            <DigestCount key={id} id={id} label={label} to={to} value={data?.counts[id]} />
+            <DigestCount key={id} id={id} label={label} to={to} value={counts?.[id]} />
           ))}
         </div>
         <div className="digest-now">
@@ -234,12 +239,34 @@ function Start({ data, site, profile }) {
   )
 }
 
+function Submit() {
+  return (
+    <>
+      <div className="workspace-title">
+        <div>
+          <h1>{pages.contribute.label}</h1>
+          <p>
+            {tr(
+              '人工和 AI 都可以参与。先在本地预检，再保密上传。',
+              'Open to people and AI agents. Check locally first, then upload privately.',
+            )}
+          </p>
+        </div>
+        <a href="#status" className="text-link">
+          {tr('先查题目状态', 'Check the task status first')} →
+        </a>
+      </div>
+      <Contribute />
+    </>
+  )
+}
+
 function PublicGroups({ site }) {
   return (
     <section className="group-page">
       <div className="workspace-title">
         <div>
-          <h1>{tr('加入社区', 'Join the community')}</h1>
+          <h1>{pages.groups.label}</h1>
           <p>
             {tr(
               '扫码加入讨论，或到公开讨论区看看大家在研究什么。',
@@ -380,13 +407,15 @@ function DeskView({ section, hash, query, site, profile, graph }) {
     case 'join':
       return <Start data={data} site={site.data} profile={profile} />
     case 'contribute':
-      return <Contribute />
+      return <Submit />
   }
   if (!site.data) return site.isError ? <Failure query={site} /> : <Loading />
   if (section === 'partners')
     return (
       <div className="partner-page">
-        <h1>{pages.partners.label}</h1>
+        <div className="workspace-title">
+          <h1>{pages.partners.label}</h1>
+        </div>
         {site.data.walls.length ? (
           site.data.walls.map((wall) => <Wall key={wall.id} wall={wall} expanded />)
         ) : (
@@ -486,9 +515,9 @@ export default function Workspace() {
       >
         <div className="workspace-view" key={section}>
           {section !== 'top' &&
-            !['library', 'status', 'research-story', 'join', 'groups', 'partners'].includes(section) && (
-              <h1 className="sr-only">{pages[section].label}</h1>
-            )}
+            !['library', 'status', 'research-story', 'join', 'contribute', 'groups', 'partners'].includes(
+              section,
+            ) && <h1 className="sr-only">{pages[section].label}</h1>}
           <ModuleBoundary version={data} retry={query.refetch}>
             <Suspense fallback={<LoadingSection section={section} />}>
               <DeskView

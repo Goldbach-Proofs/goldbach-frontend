@@ -341,8 +341,8 @@ export function GoldbachPrelude({ data, hash }) {
                   <i className="live-light" aria-hidden />
                   {data?.desk?.active != null
                     ? tr(
-                        number(data.desk.active) + ' 个研究会话在线',
-                        number(data.desk.active) + ' active research sessions',
+                        '本台 ' + number(data.desk.active) + ' 个会话在线',
+                        number(data.desk.active) + ' active sessions on this desk',
                       )
                     : tr('开放数学协作', 'Open mathematics')}
                 </a>
@@ -365,7 +365,7 @@ export function GoldbachPrelude({ data, hash }) {
                   onPointerEnter={enterAction}
                   onPointerLeave={leaveAction}
                 >
-                  {tr('加入项目', 'Join the project')}
+                  {tr('参与研究', 'Participate in research')}
                   <ArrowRight size={18} aria-hidden />
                 </a>
                 <a href="#groups" className="prelude-social">

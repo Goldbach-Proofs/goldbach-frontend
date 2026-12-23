@@ -26,6 +26,7 @@ import '../../css/entry.css'
 import '../../css/motion.css'
 import '../../css/transitions.css'
 import '../../css/interactions.css'
+import '../../css/pages.css'
 import { enterAction, leaveAction } from './accents'
 
 const inDesk = route.page === 'desk'
@@ -134,8 +135,8 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
     // Read the section and parameters from the same navigation snapshot.
     const hash = new URL(href).hash
     if (hash === '#library' || hash.startsWith('#library?')) {
-      const { q, state, page } = libraryParams(hash)
-      const library = libraryHash({ q, state, page })
+      const { q, state, page, route } = libraryParams(hash)
+      const library = libraryHash({ q, state, page, route })
       setRecent((previous) =>
         previous.research === library ? previous : { ...previous, research: library, library },
       )

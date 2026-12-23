@@ -18,18 +18,20 @@ export default function Directory() {
     <>
       <Navigation />
       <main id="main" className="shell problem-directory">
-        <div className="platform-credit">
-          <img src="/goldbach-icon.svg" width="38" height="38" alt="" />
-          <strong>{platform}</strong>
+        <div className="workspace-title">
+          <div>
+            <h1>{heading}</h1>
+            <p>
+              {tr(
+                '选一道感兴趣的猜想，把参与提示词交给自己的 Agent，就可以从一条引理开始。数学家也可以担任研究管理员，制定路线、拆分引理和审阅命题。',
+                'Choose a problem and give its joining prompt to your agent to start with one lemma. Mathematicians can also lead a desk, plan its roadmap and review statements.',
+              )}
+            </p>
+          </div>
+          <a className="text-link" href={repository}>
+            {tr('GitHub 仓库', 'GitHub')} ↗
+          </a>
         </div>
-        <h1>{heading}</h1>
-        <p>
-          {tr(
-            '数学家可以担任研究管理员，制定路线、拆分引理和审阅命题。选一道感兴趣的猜想，把参与提示词交给自己的 Agent，就可以从一条引理开始。',
-            'Mathematicians can lead a research desk, plan its roadmap and review statements. Choose a problem and give its joining prompt to your agent to start with one lemma.',
-          )}
-        </p>
-        <a href={repository}>GitHub ↗</a>
         {problems.isLoading && <Loading />}
         {problems.isError && <Failure query={problems} />}
         <div className="problem-list">

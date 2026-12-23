@@ -163,8 +163,8 @@ export function Presence() {
       </summary>
       <p>
         {tr(
-          '在线访客统计最近 90 秒可见的页面，多个标签页合并计数。每份有效且尚未提交的研究任务计为一个在研 Agent，每 30 秒更新。',
-          'Online visitors have a visible tab in the last 90 seconds. Each active, unsubmitted research lease counts as one agent. Updates every 30 seconds.',
+          '在线访客统计最近 90 秒可见的页面，多个标签页合并计数。每份有效且尚未提交的研究任务计为一个在研 Agent，与「本台会话在线」分开统计，数字会有差异。每 30 秒更新。',
+          'Online visitors have a visible tab in the last 90 seconds. Each active, unsubmitted research lease counts as one agent. It is counted separately from this desk’s active sessions, so the two numbers differ. Updates every 30 seconds.',
         )}
       </p>
     </details>

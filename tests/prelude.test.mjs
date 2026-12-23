@@ -11,6 +11,7 @@ import {
   captionAt,
   followScroll,
   routePreview,
+  routeOptions,
 } from '../src/features/desks/prelude.mjs'
 
 test('the arcs enumerate every unordered prime pair for 100 exactly once', () => {
@@ -133,6 +134,37 @@ test('field paths combine repeated feeds without inventing reverse directions', 
       { a: 0, b: 1, forward: 0, backward: 1 },
     ],
   )
+})
+
+test('route options keep exact counts, group by main field and survive incomplete data', () => {
+  const title = (id, track) => track?.title ?? id
+  const overview = {
+    tracks: [null, { id: 'sieve', title: 'Sieve' }, { id: 'P3-abstract', title: 'P3' }],
+    program_counts: {
+      'P3-abstract': { total: 4 },
+      sieve: { total: 9 },
+      foundation: { total: 2 },
+      untitled: { total: 1 },
+      empty: { total: 0 },
+      broken: null,
+    },
+    route_counts: {
+      sieve: { foundation: { total: 1 }, correlation: { total: 8 } },
+      'P3-abstract': { correlation: { total: 4 } },
+    },
+  }
+  assert.deepEqual(routeOptions(overview, title), [
+    ['foundation', [{ id: 'foundation', total: 2, title: 'foundation' }]],
+    [
+      'correlation',
+      [
+        { id: 'sieve', total: 9, title: 'Sieve' },
+        { id: 'P3-abstract', total: 4, title: 'P3' },
+      ],
+    ],
+    ['other', [{ id: 'untitled', total: 1, title: 'untitled' }]],
+  ])
+  assert.deepEqual(routeOptions(undefined, title), [])
 })
 
 test('the sky leaves space for the caption and full-map shortcut at each breakpoint', () => {

@@ -37,17 +37,24 @@ test('public fragments and older links resolve to one workspace section', () => 
 })
 
 test('library links round-trip Unicode, Lean notation and pagination without leaking other parameters', () => {
-  const value = { q: '素数 p + q = 2 * n ∧ x < y & #', state: 'available', page: 3, lemma: 'L-a?b#c=d' }
+  const value = {
+    q: '素数 p + q = 2 * n ∧ x < y & #',
+    state: 'available',
+    page: 3,
+    route: 'P3-abstract',
+    lemma: 'L-a?b#c=d',
+  }
   const hash = libraryHash({ ...value, draft: 'example' })
   assert.equal(deskSection(hash), 'library')
   assert.deepEqual(libraryParams(hash), value)
   assert.ok(!hash.includes('draft'))
   assert.equal(libraryHash({ state: 'all', page: 1 }), '#library')
-  const empty = { q: '', state: 'all', page: 1, lemma: null }
+  const empty = { q: '', state: 'all', page: 1, route: '', lemma: null }
   for (const part of ['page=0', 'page=-1', 'page=1.3', 'page=Infinity', 'page=1e18', 'state=invalid']) {
     assert.deepEqual(libraryParams('#library?' + part), empty)
   }
   assert.equal(libraryParams('#library?q=' + 'x'.repeat(999)).q.length, 500)
+  assert.equal(libraryParams('#library?route=' + 'x'.repeat(999)).route.length, 120)
   assert.deepEqual(libraryParams('#route=prime?q=old'), empty)
 })
 

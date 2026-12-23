@@ -163,19 +163,24 @@ function Record({ run }) {
               {strings.attempt} {run.run_attempt} · #{run.run_id}
             </span>
             {run.kind && run.kind !== 'prove' && <span className="log-note">{run.kind}</span>}
+            {agent && (
+              <span className="log-note agent-attribution">
+                {tr('模型：', 'Model: ')}
+                {agentName(agent.model)} · Harness: {agentName(agent.harness)}
+                {agent.harness_version &&
+                  agent.harness_version !== 'unknown' &&
+                  ' ' + agent.harness_version}{' '}
+                ·{' '}
+                {agent.source === 'self_reported'
+                  ? tr('提交者自报', 'Self-reported')
+                  : tr('未记录', 'Unrecorded')}
+              </span>
+            )}
           </div>
         </div>
         <span className={'verdict verdict-' + status}>{strings[status]}</span>
         <RunLink run={run} />
       </div>
-      {agent && (
-        <p className="log-note agent-attribution">
-          {tr('模型：', 'Model: ')}
-          {agentName(agent.model)} · Harness: {agentName(agent.harness)}
-          {agent.harness_version && agent.harness_version !== 'unknown' && ' ' + agent.harness_version} ·{' '}
-          {agent.source === 'self_reported' ? tr('提交者自报', 'Self-reported') : tr('未记录', 'Unrecorded')}
-        </p>
-      )}
       {(run.has_manifest || run.manifest) && <Manifest run={run} />}
     </article>
   )

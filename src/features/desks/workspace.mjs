@@ -56,14 +56,16 @@ export function libraryParams(hash) {
     q: (params.get('q') || '').slice(0, 500),
     state: states.has(state) ? state : 'all',
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+    route: (params.get('route') || '').slice(0, 120),
     lemma: params.get('lemma') || null,
   }
 }
 
-export function libraryHash({ q, state, page, lemma } = {}) {
+export function libraryHash({ q, state, page, route, lemma } = {}) {
   const params = new URLSearchParams()
   if (q) params.set('q', q.slice(0, 500))
   if (state && state !== 'all') params.set('state', state)
+  if (route) params.set('route', route)
   if (page > 1) params.set('page', String(page))
   if (lemma) params.set('lemma', lemma)
   return '#library' + (params.size ? '?' + params : '')
@@ -150,7 +152,7 @@ export function navigation(lang, isDesk) {
   register('try', '素数体验', 'Try a number', undefined, '游戏 试试 偶数 演示 100 分解 example')
   register('join', '参与研究', 'Participate', undefined, '入门 提示词 proofmesh 加入 agent prompts')
   register('contribute', '提交证明', 'Submit a proof', undefined, 'Lean CLI')
-  register('groups', '社区交流', 'Contact', undefined, '加群 加入社区 群聊 QQ 微信 中心组 community groups')
+  register('groups', '加入社区', 'Community', undefined, '加群 社区交流 群聊 QQ 微信 中心组 contact groups')
   register('directory', '更多猜想', 'More problems', '/problems/?lang=' + lang)
   register('workshop', '创意工坊', 'Creative workshop', '/community/?lang=' + lang)
   register(

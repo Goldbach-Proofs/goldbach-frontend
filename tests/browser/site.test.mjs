@@ -1423,7 +1423,11 @@ test('one preview follows the pointer between lemmas, opens into the pinned pane
   await canvas.dispatchEvent('dblclick', await page.evaluate(() => ({ clientX: 700, clientY: 500 })))
   await page.waitForFunction(() => document.querySelector('.atlas-scale').textContent !== '100%')
   await page.keyboard.press('Escape')
+  // Escape interrupts the zoom immediately, but the return starts on the next frame.
+  // Move during the return so the atlas rechecks the stationary pointer when it lands.
+  await page.locator('.atlas-preview').waitFor()
   await hover(right.id)
+  assert.equal(await page.locator('.atlas-scale').textContent(), '100%')
 
   // Without motion nothing lingers.
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -4363,12 +4367,20 @@ test('V5: map return preserves pin, fullscreen and zoom, with a single foregroun
   await page.locator('button[data-lemma-id="' + task.id + '"]').click()
   const pin = page.locator('.atlas-actions [data-pin-id]')
   await pin.waitFor()
+  // Selecting a result fits its neighbourhood first. Interrupting that flight
+  // can briefly hide the preview at an intermediate scale before zoom starts.
+  const full = await layoutForCanvas(canvas, rows)
+  const { target } = fitFocus(full, traceAtlas(full.graph.byId.get(task.id), false))
+  const waitForScale = (k) =>
+    page.waitForFunction(
+      (expected) =>
+        document.querySelector('.atlas-preview').hidden &&
+        document.querySelector('.atlas-scale').textContent === expected,
+      Math.round(Number(k.toFixed(3)) * 100) + '%',
+    )
+  await waitForScale(target.k)
   await page.locator('.atlas-zoom button[aria-label="放大"]').click()
-  await page.waitForFunction(
-    () =>
-      !document.querySelector('.atlas-preview:not([hidden])') &&
-      parseFloat(document.querySelector('.atlas-scale').innerText) > 100,
-  )
+  await waitForScale(target.k * 1.8)
   const zoom = await page.locator('.atlas-scale').innerText()
   await pin.click()
   await page.locator('#lemma-detail[open] h3').waitFor()

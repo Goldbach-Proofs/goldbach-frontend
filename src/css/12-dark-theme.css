@@ -17,7 +17,7 @@
   background: var(--sheet);
   color: var(--body);
   font: inherit;
-  font-size: .75rem;
+  font-size: var(--text-xs);
   white-space: nowrap;
   transition: background-color var(--t-1) ease, border-color var(--t-1) ease, color var(--t-1) ease;
 }

@@ -18,7 +18,7 @@ main > .sponsor-wall { width: 100%; }
 .problem-directory > .problem-formula { width: min(100%, 30rem); }
 .problem-directory > .problem-formula + h1 { margin-top: 1.1rem; }
 .problem-directory > section { max-width: 74ch; margin-top: 1.8rem; }
-.problem-directory > section h2 { margin-bottom: .45rem; color: var(--ink); font: 600 1.35rem/1.3 var(--serif); }
+.problem-directory > section h2 { margin-bottom: .45rem; color: var(--ink); font: 600 var(--text-xl)/1.3 var(--serif); }
 .problem-directory > section p { color: var(--body); }
 .problem-directory > section p + p { margin-top: .5rem; }
 

@@ -5,9 +5,9 @@
  */
 
 .method-note { padding:1rem 1.2rem; border:1px solid var(--line); border-radius:var(--r-sm); background:#efede6; }
-.method-note h2 { font:500 .85rem var(--sans); }
-.method-note p { font:400 clamp(1.2rem,1.7vw,1.55rem)/1.35 var(--serif); margin:.65rem 0; overflow-wrap: anywhere; }
-.method-note a { font-size:.84rem; color:var(--ink); }
+.method-note h2 { font:500 var(--text-base) var(--sans); }
+.method-note p { font:400 var(--text-md)/1.65 var(--sans); margin:.65rem 0; overflow-wrap: anywhere; }
+.method-note a { font-size:var(--text-sm); color:var(--ink); }
 
 .rankings {
   --rankings-stage-height: 29.9rem;
@@ -53,7 +53,7 @@
 .rankings-heading p {
   margin-block-start: .34rem;
   color: var(--muted);
-  font-size: .88rem;
+  font-size: var(--text-base);
 }
 .rankings-heading .more-problems { margin-top: .8rem; }
 .rankings-heading .site-ranking-seats {
@@ -71,7 +71,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
   padding: .16rem .58rem;
-  font-size: .8rem;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .rankings-dialog-heading button {
@@ -80,8 +80,8 @@
   padding: .45rem .72rem;
   color: var(--ink);
   background: var(--sheet);
-  font-size: .82rem;
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .rankings-dialog-heading button:hover { border-color: var(--ink); }
 .rankings-all {
@@ -90,8 +90,8 @@
   border: 0;
   color: var(--ink);
   background: transparent;
-  font-size: .88rem;
-  font-weight: 650;
+  font-size: var(--text-base);
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: .2em;
 }
@@ -113,8 +113,8 @@
   border-radius: var(--r-xs);
   color: var(--muted);
   background: transparent;
-  font-size: .84rem;
-  font-weight: 620;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .rankings-modes button[aria-pressed="true"] {
   border-color: var(--ink);
@@ -135,8 +135,8 @@
   min-height: 4.25rem;
   padding: .72rem 1rem;
 }
-.ranking-empty { padding: 1.05rem; color: var(--muted); font-size: .88rem; }
-.ranking-position { color: var(--muted); font: .76rem/1 var(--mono); text-align: center; }
+.ranking-empty { padding: 1.05rem; color: var(--muted); font-size: var(--text-base); }
+.ranking-position { color: var(--muted); font: var(--text-xs)/1 var(--mono); text-align: center; }
 .ranking-avatar {
   display: grid;
   position: relative;
@@ -148,28 +148,28 @@
   border-radius: 50%;
   color: var(--ink);
   background: var(--blue-pale);
-  font: 650 1rem/1 var(--serif);
+  font: 600 var(--text-md)/1 var(--sans);
 }
 .ranking-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ranking-identity { display: grid; gap: .08rem; min-width: 0; }
-.ranking-name { width: fit-content; color: var(--ink); font-size: .93rem; font-weight: 670; overflow-wrap: anywhere; }
-.ranking-github { width: fit-content; color: var(--muted); font-size: .77rem; overflow-wrap: anywhere; }
+.ranking-name { width: fit-content; color: var(--ink); font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
+.ranking-github { width: fit-content; color: var(--muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .ranking-attribution a { color: var(--ink); text-decoration: underline; text-underline-offset: .17em; }
-.ranking-time { color: var(--muted); font-size: .75rem; }
+.ranking-time { color: var(--muted); font-size: var(--text-xs); }
 .ranking-result { display: grid; justify-items: end; gap: .18rem; justify-self: end; text-align: end; }
-.ranking-impact { color: var(--desk-dark); font: 600 .8rem/1.3 var(--sans); font-variant-numeric: tabular-nums; }
-.ranking-impact-method { margin-block: .65rem; color: var(--muted); font-size: .85rem; line-height: 1.6; }
+.ranking-impact { color: var(--desk-dark); font: 600 var(--text-sm)/1.3 var(--sans); font-variant-numeric: tabular-nums; }
+.ranking-impact-method { margin-block: .65rem; color: var(--muted); font-size: var(--text-base); line-height: 1.6; }
 .ranking-impact-method summary { width: fit-content; color: var(--ink); cursor: pointer; font-weight: 600; }
 .ranking-impact-method p { margin: .4rem 0; max-width: 72ch; }
 .detail-impact { margin: 1rem 0; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--blue-pale); overflow-wrap: anywhere; }
-.detail-impact h3 { margin: 0 0 .35rem; font: 600 .9rem/1.4 var(--sans); }
-.detail-impact p { margin: .3rem 0; font-size: .86rem; }
-.detail-impact ul { margin: .4rem 0; padding-inline-start: 1.2rem; font-size: .8rem; }
+.detail-impact h3 { margin: 0 0 .35rem; font: 600 var(--text-base)/1.4 var(--sans); }
+.detail-impact p { margin: .3rem 0; font-size: var(--text-base); }
+.detail-impact ul { margin: .4rem 0; padding-inline-start: 1.2rem; font-size: var(--text-sm); }
 .detail-impact li { margin: .2rem 0; }
 .detail-impact-note { color: var(--muted); }
-.ranking-score { color: var(--ink); font: 530 1.48rem/1 var(--serif); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ranking-unit { margin-inline-start: .18rem; color: var(--muted); font: 500 .78rem/1 var(--sans); }
-.ranking-period { color: var(--muted); font-size: .74rem; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ranking-score { color: var(--ink); font: 500 var(--text-xl)/1 var(--serif); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ranking-unit { margin-inline-start: .18rem; color: var(--muted); font: 500 var(--text-sm)/1 var(--sans); }
+.ranking-period { color: var(--muted); font-size: var(--text-xs); line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ranking-candidate {
   position: relative;
   overflow: hidden;
@@ -203,14 +203,14 @@
   border-radius: var(--r-pill);
   background: rgba(20, 36, 30, .055);
   color: var(--desk-dark);
-  font: 640 .74rem/1.15 var(--mono);
+  font: 600 var(--text-xs)/1.15 var(--mono);
   letter-spacing: .02em;
   text-align: left;
 }
 .ranking-candidate .ranking-position::before {
   content: "席位 #";
   font-family: var(--sans);
-  font-weight: 560;
+  font-weight: 600;
   opacity: .74;
 }
 :lang(en) .ranking-candidate .ranking-position::before { content: "NEXT #"; font-family: var(--mono); }
@@ -218,13 +218,13 @@
 .candidate-copy strong {
   display: block;
   color: var(--ink);
-  font: 640 1.08rem/1.3 var(--serif);
+  font: 600 var(--text-lg)/1.3 var(--sans);
   letter-spacing: -.015em;
 }
 .candidate-copy p {
   color: var(--muted);
   margin-block-start: .24rem;
-  font-size: .82rem;
+  font-size: var(--text-sm);
   line-height: 1.55;
 }
 .ranking-candidate .ranking-copy {
@@ -236,7 +236,7 @@
   border-radius: var(--r-sm);
   color: #f6f4ec;
   background: var(--desk-dark);
-  font-size: .8rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: .01em;
   transition: background-color .15s ease, border-color .15s ease;
@@ -246,12 +246,12 @@
   grid-column: 2;
   justify-self: start;
   min-width: 0;
-  font-size: .78rem;
+  font-size: var(--text-sm);
 }
 .ranking-prompt-details[open] { grid-column: 1 / -1; width: 100%; }
 .ranking-prompt-details summary {
   color: var(--muted);
-  font-weight: 540;
+  font-weight: 500;
   cursor: pointer;
   user-select: none;
 }
@@ -263,11 +263,11 @@
   border-radius: var(--r-sm);
   background: var(--paper);
   color: var(--muted);
-  font: .74rem/1.55 var(--mono);
+  font: var(--text-xs)/1.55 var(--mono);
   overflow-wrap: anywhere;
   user-select: text;
 }
-.ranking-candidate .join-feedback { grid-column: 1 / -1; margin: 0; font-size: .78rem; }
+.ranking-candidate .join-feedback { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); }
 .rankings-dialog {
   max-width: min(40rem, calc(100% - 1.6rem));
   width: 100%;
@@ -283,7 +283,7 @@
 .lpf-news p { color: var(--ink); line-height: 1.65; margin: .75rem 0; }
 .lpf-news a { color: var(--ink); text-decoration: underline; }
 .rankings-dialog-heading { position: sticky; top: 0; z-index: 1; padding-block: .82rem .55rem; background: var(--paper); }
-.rankings-dialog-heading h2 { font: 520 clamp(1.2rem, 4vw, 1.8rem)/1.15 var(--serif); }
+.rankings-dialog-heading h2 { font: 500 clamp(1.2rem, 4vw, 1.8rem)/1.15 var(--serif); }
 .community-grid > :only-child { grid-column: 1 / -1; }
 
 @media (max-width: 540px) {

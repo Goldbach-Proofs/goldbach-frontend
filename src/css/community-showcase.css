@@ -20,7 +20,7 @@
 
 .showcase-intro p {
   max-width: 60ch;
-  font-size: 1.08rem;
+  font-size: var(--text-lg);
 }
 
 .showcase-pairs { margin: 1.5rem 0; }
@@ -79,10 +79,10 @@
 
 .showcase-card h3 { margin: 0 0 .65rem; }
 .showcase-card p { margin: 0 0 .65rem; }
-.showcase-card .showcase-byline { color: var(--gold-text); font-size: .85rem; }
+.showcase-card .showcase-byline { color: var(--gold-text); font-size: var(--text-base); }
 .showcase-card-featured h3 { font-size: clamp(1.35rem, 3vw, 2.2rem); }
 .showcase-card-featured h3, .showcase-card-featured p { color: inherit; }
-.showcase-link { font-weight: 650; }
+.showcase-link { font-weight: 600; }
 .showcase-grid-submissions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .showcase-more { margin-top: 1.25rem; }
 
@@ -103,8 +103,8 @@
 .showcase-daily-kicker {
   margin: 0 0 .25rem;
   color: var(--gold-text);
-  font-size: .8rem;
-  font-weight: 700;
+  font-size: var(--text-sm);
+  font-weight: 600;
   letter-spacing: .08em;
 }
 .showcase-daily h2 { margin: 0 0 .5rem; color: var(--ink); }
@@ -117,11 +117,11 @@
   border-radius: var(--r-sm);
   color: var(--btn-inverse-ink);
   background: var(--btn-inverse-bg);
-  font-weight: 650;
+  font-weight: 600;
   text-decoration: none;
 }
 .showcase-daily-primary:hover { background: var(--btn-inverse-hover); }
-.showcase-daily-secondary { color: var(--ink); font-weight: 650; }
+.showcase-daily-secondary { color: var(--ink); font-weight: 600; }
 
 .showcase-callout {
   display: flex;
@@ -143,7 +143,7 @@
   border-radius: var(--r-sm);
   color: var(--acct-ink);
   background: var(--acct-bg);
-  font-weight: 650;
+  font-weight: 600;
   text-decoration: none;
 }
 

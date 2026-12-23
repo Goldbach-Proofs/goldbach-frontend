@@ -44,7 +44,7 @@ body[data-problem] .hero:lang(zh) h1 {
   font: 500 clamp(1rem, 1.6vw, 1.4rem)/1.45 var(--sans);
   letter-spacing: normal;
 }
-.problem-card .desk-title-note { margin-top: .35rem; font-size: .9rem; }
+.problem-card .desk-title-note { margin-top: .35rem; font-size: var(--text-base); }
 .masthead-inner .brand { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .masthead-inner .masthead-actions { margin-inline-start: auto; flex-shrink: 0; }
 .masthead-inner .navigation { min-width: 0; }
@@ -78,7 +78,7 @@ body[data-problem] .masthead .brand .header-title { overflow: hidden; white-spac
 }
 @media (520px < width <= 720px) {
   .masthead .masthead-inner { column-gap: .5rem; }
-  .masthead-inner .brand { gap: .45rem; font-size: .9rem; }
+  .masthead-inner .brand { gap: .45rem; font-size: var(--text-base); }
 }
 @media (max-width: 520px) {
   .masthead-inner .masthead-actions { column-gap: .3rem; }

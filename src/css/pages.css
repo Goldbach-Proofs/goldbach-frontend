@@ -1,8 +1,8 @@
 /* One title, one left edge and one card style for every page of the main site.
    Topic desks keep their own chrome: nothing here applies without .workspace-head. */
 :root {
-  --page-title: 630 clamp(1.6rem, 2.3vw, 2.25rem)/1.3 var(--serif);
-  --page-heading: 630 1.22rem/1.45 var(--serif);
+  --page-title: 600 clamp(1.6rem, 2.3vw, 2.25rem)/1.3 var(--serif);
+  --page-heading: 600 var(--text-lg)/1.45 var(--sans);
   --page-block: clamp(1.55rem, 2.7vw, 3.2rem);
 }
 .workspace-head ~ main :is(#lemmas, #community, #records) > .section-heading h2,
@@ -28,7 +28,7 @@
   max-width: 48rem;
   margin: .42rem 0 0;
   color: var(--muted);
-  font: 400 .93rem/1.6 var(--sans);
+  font: 400 var(--text-base)/1.6 var(--sans);
 }
 .workspace-head ~ main :is(.workspace-title, :where(#lemmas, #community, #records) > .section-heading) {
   align-items: center;
@@ -59,7 +59,7 @@
 .workspace-head ~ main.versions form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem .75rem; }
 .workspace-head ~ main.versions form > :is(h2, pre) { flex: 0 0 100%; margin: 0; }
 .workspace-head ~ main.versions pre:empty { display: none; }
-.workspace-head ~ main.versions form label { gap: .3rem; margin: 0; color: var(--muted); font-size: .86rem; }
+.workspace-head ~ main.versions form label { gap: .3rem; margin: 0; color: var(--muted); font-size: var(--text-base); }
 .workspace-head ~ main.versions form input {
   height: 2.6rem;
   padding: .4rem .7rem;
@@ -124,19 +124,19 @@
   padding-block: .8rem;
   border-block: 1px solid var(--line);
   color: var(--muted);
-  font-size: .84rem;
+  font-size: var(--text-sm);
 }
 .ratings-facts > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .5rem; padding-right: 1.4rem; }
 .ratings-facts > div + div { padding-left: 1.4rem; border-left: 1px solid var(--line); }
-.ratings-facts dd { margin: 0; color: var(--ink); font: 560 1.12rem/1.4 var(--serif); font-variant-numeric: tabular-nums; }
-.ratings-facts small { color: var(--muted); font: 400 .79rem/1.4 var(--sans); }
-.ratings-facts code { font: 600 .82rem/1.4 var(--mono); }
+.ratings-facts dd { margin: 0; color: var(--ink); font: 600 var(--text-lg)/1.4 var(--serif); font-variant-numeric: tabular-nums; }
+.ratings-facts small { color: var(--muted); font: 400 var(--text-sm)/1.4 var(--sans); }
+.ratings-facts code { font: 600 var(--text-sm)/1.4 var(--mono); }
 .ratings-page .ratings-controls { align-items: stretch; }
 .ratings-page .ratings-controls > .ratings-search-box { display: block; }
 .ratings-page .ratings-controls :is(input, select) { height: 2.7rem; }
 .ratings-page :is(.ratings-board-panel) { border-radius: var(--r-lg); }
 .ratings-page .ratings-table :is(th, td) { padding-block: .7rem; }
-.ratings-page .rating-row-actions .button { padding: .42rem .85rem; font-size: .86rem; white-space: nowrap; }
+.ratings-page .rating-row-actions .button { padding: .42rem .85rem; font-size: var(--text-base); white-space: nowrap; }
 .ratings-page .rating-stars-meta { white-space: nowrap; }
 
 /* More problems */
@@ -146,7 +146,7 @@
   transition: border-color var(--t-2), box-shadow var(--t-2), translate var(--t-2);
 }
 .workspace-head ~ main .problem-card h2 { font: var(--page-heading); }
-.workspace-head ~ main .problem-card p { font-size: .92rem; }
+.workspace-head ~ main .problem-card p { font-size: var(--text-base); }
 .workspace-head ~ main .problem-card .problem-formula { min-height: 6.4rem; background: var(--surface-inset); }
 @media (hover: hover) {
   .workspace-head ~ main .problem-card:hover { box-shadow: var(--shadow-2); }
@@ -166,18 +166,18 @@
   border-radius: var(--r-lg);
 }
 .workspace-head ~ main .showcase-pairs-number { font: 500 clamp(2.3rem, 5vw, 3.8rem)/1 var(--serif); }
-.workspace-head ~ main .showcase-pairs-copy { font-size: .9rem; }
+.workspace-head ~ main .showcase-pairs-copy { font-size: var(--text-base); }
 .workspace-head ~ main .showcase-pairs svg { max-height: 10rem; }
-.workspace-head ~ main .showcase-pairs figcaption { font: 400 .82rem/1.5 var(--sans); color: var(--muted); }
-.workspace-head ~ main .showcase-notice { margin: 0; font-size: .9rem; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.workspace-head ~ main .showcase-pairs figcaption { font: 400 var(--text-sm)/1.5 var(--sans); color: var(--muted); }
+.workspace-head ~ main .showcase-notice { margin: 0; font-size: var(--text-base); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
 .workspace-head ~ main .showcase-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); }
 .workspace-head ~ main :is(.showcase-card, .showcase-daily, .showcase-callout) { padding: 1.25rem; border-radius: var(--r-lg); }
 .workspace-head ~ main .showcase-card { transition: border-color var(--t-2), box-shadow var(--t-2); }
 .workspace-head ~ main .showcase-card-featured { justify-content: flex-start; background: var(--surface-inset); }
-.workspace-head ~ main .showcase-card h3 { font: 630 1.12rem/1.45 var(--serif); }
-.workspace-head ~ main .showcase-card p { color: var(--body); font-size: .9rem; }
-.workspace-head ~ main .showcase-card .showcase-byline { margin-bottom: .3rem; color: var(--gold-text); font-size: .8rem; }
-.workspace-head ~ main .showcase-card .showcase-link { margin-top: auto; padding-top: .35rem; font-size: .88rem; }
+.workspace-head ~ main .showcase-card h3 { font: 600 var(--text-lg)/1.45 var(--sans); }
+.workspace-head ~ main .showcase-card p { color: var(--body); font-size: var(--text-base); }
+.workspace-head ~ main .showcase-card .showcase-byline { margin-bottom: .3rem; color: var(--gold-text); font-size: var(--text-sm); }
+.workspace-head ~ main .showcase-card .showcase-link { margin-top: auto; padding-top: .35rem; font-size: var(--text-base); }
 @media (hover: hover) {
   .workspace-head ~ main .showcase-card:is(:hover, :focus-within) { border-color: var(--blue); box-shadow: var(--shadow-2); }
 }
@@ -190,7 +190,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--sheet);
-  font-size: .92rem;
+  font-size: var(--text-base);
 }
 .workspace-head ~ main.changes li { margin: 0; padding: .72rem 1.1rem; overflow-wrap: anywhere; }
 .workspace-head ~ main.changes li + li { border-top: 1px solid var(--line); }
@@ -217,7 +217,7 @@
   .library-page .desk .filters { grid-template-columns: minmax(0, 1fr) auto; }
   .library-page .route-field { grid-column: 1 / -1; }
   .workspace-head ~ main .workspace-title { gap: .7rem 1rem; margin-bottom: 1.15rem; }
-  .workspace-head ~ main :is(.workspace-title, .section-heading) p { font-size: .88rem; }
+  .workspace-head ~ main :is(.workspace-title, .section-heading) p { font-size: var(--text-base); }
 
   /* Filters stay on one line each, then tasks. Totals move below the list. */
   .workspace-head ~ main.ratings-page { gap: .75rem; }
@@ -237,7 +237,7 @@
   .ratings-page .ratings-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
   .ratings-page .ratings-search-box { grid-column: 1 / -1; }
   .ratings-page .ratings-controls :is(input, select) { height: 2.75rem; }
-  .ratings-page .ratings-controls select { padding-inline: .5rem .2rem; font-size: .82rem; text-overflow: ellipsis; }
+  .ratings-page .ratings-controls select { padding-inline: .5rem .2rem; font-size: var(--text-sm); text-overflow: ellipsis; }
   .ratings-page .ratings-board-note { display: none; }
 
   /* Keep the column headers for screen readers. Each task becomes one card. */

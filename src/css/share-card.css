@@ -17,14 +17,14 @@
   padding: .9rem 1.1rem .65rem;
   border-bottom: 1px solid var(--line);
 }
-.share-card-heading h2 { font: 500 1.35rem/1.2 var(--serif); letter-spacing: -.02em; }
+.share-card-heading h2 { font: 500 var(--text-xl)/1.2 var(--serif); letter-spacing: -.02em; }
 .share-card-heading button {
   padding: .42rem .72rem;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--sheet);
-  font-size: .82rem;
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .share-card-heading button:hover { border-color: var(--ink); }
 .share-card-body { display: grid; gap: .8rem; padding: .9rem 1.1rem 1.15rem; }
@@ -50,5 +50,5 @@
 }
 .share-card-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .share-card-actions[hidden] { display: none; }
-.share-card-status, .share-card-hint { color: var(--muted); font-size: .84rem; }
+.share-card-status, .share-card-hint { color: var(--muted); font-size: var(--text-sm); }
 .share-card-status:empty { display: none; }

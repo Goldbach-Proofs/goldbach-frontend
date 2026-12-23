@@ -67,7 +67,7 @@
 .evidence-link .external-arrow { display:inline-block }
 #recent-runs { display:flex; align-items:center; gap: .75rem; flex-wrap:wrap }
 #recent-runs .reveal-runs {
-  font: 560 .82rem/1.5 var(--sans,system-ui);
+  font: 600 var(--text-sm)/1.5 var(--sans,system-ui);
   padding:.15rem .55rem;
   border-radius: .45rem;
   color:var(--blue);

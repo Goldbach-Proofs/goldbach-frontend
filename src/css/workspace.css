@@ -416,7 +416,7 @@ body:has(.workspace-panel[open]) { overflow: hidden; }
   .workspace-view > .story-papers .story-news h4 { font-size: var(--text-lg); line-height: 1.45; }
   .workspace-view > .story-papers .story-news p { font-size: var(--text-base); }
 }
-.workspace-main .partner-page .sponsor-wall { width: 100%; margin-top: 1.65rem; }
+.workspace-main .partner-page .sponsor-wall { width: 100%; margin-top: 1.65rem; padding-top: 0; }
 .group-page .hero-origin { margin-top: 2rem; }
 .join-page .status-join { display: block; max-width: none; }
 .join-page .status-join .join-strip { display: grid; grid-template-columns: minmax(0,1fr); gap: 0; width: 100%; }

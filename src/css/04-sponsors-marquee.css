@@ -5,23 +5,27 @@
   .masthead .masthead-inner:has(> .account-link) { grid-template-columns: 1fr auto auto; }
   .masthead-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
-/* The grid is stationary. Each pane turns on its own horizontal axis. */
+/* Heading, controls and the still grid of organizations. The dome and the
+   orbit that replace the grid are in organization-show.css. */
 .sponsor-wall {
-  display:grid; grid-template-columns:clamp(12rem, 17vw, 18rem) minmax(0,1fr);
-  gap:var(--col-gap); align-items:start; padding-block:clamp(1.55rem,3vw,3.4rem);
-  border-top:1px solid var(--line);
+  padding-block:clamp(1.55rem,3vw,3.4rem) clamp(1.1rem,2vw,2.2rem);
   --mark-height:clamp(2.85rem,3.75vw,4.5rem);
   --cell-height:clamp(7.8rem,9.5vw,10.5rem);
   --emblem-ink:var(--blue);
 }
 main > .sponsor-wall { width:100%; }
+/* These pages are already inset. */
+.shell > .sponsor-wall > .shell, .partner-page .sponsor-wall > .shell { width:100%; }
 .sponsor-wall-sponsor {
   --mark-height:clamp(3.8rem,5.5vw,6rem);
   --cell-height:clamp(9.6rem,12vw,13rem);
   --emblem-ink:var(--gold-text);
 }
-.sponsor-wall[data-expanded=true] { align-items:start; }
-.sponsor-heading { display:flex; align-items:start; flex-direction:column; gap:.72rem; padding-top:.55rem; }
+.sponsor-heading {
+  display:flex; align-items:center; flex-wrap:wrap; gap:.45rem 1.35rem;
+  margin-bottom:clamp(1rem,1.7vw,1.7rem); padding-top:clamp(1.35rem,2.5vw,2.6rem);
+  border-top:1px solid var(--line);
+}
 .sponsor-heading h2 {
   font:600 clamp(1.27rem,1.85vw,2rem)/1.3 var(--serif);
   color:var(--ink); display:flex; align-items:baseline; flex-wrap:wrap; gap:.6rem;
@@ -34,33 +38,35 @@ main > .sponsor-wall { width:100%; }
   padding:0; border:none; background:transparent; color:var(--blue); justify-content:center;
   font-size:var(--text-sm); cursor:pointer; min-height:2rem;
 }
-.emblem-controls { display:flex; align-items:center; gap:.36rem; margin-top:.5rem; }
+.emblem-controls { display:flex; align-items:center; gap:.36rem; margin-left:auto; }
+.sponsor-heading .emblem-expand { margin-left:auto; }
+.sponsor-heading .emblem-controls ~ .emblem-expand { margin-left:0; }
 .emblem-controls button { width:2rem; border-radius:50%; border:1px solid var(--line-strong); }
 .emblem-controls button:nth-of-type(3) { border-color:transparent; }
 .emblem-controls button:is(:hover,:focus-visible) { background:var(--blue); color:var(--btn-primary-ink); }
 .emblem-controls span,.emblem-find span {
   font:500 var(--text-sm)/1 var(--mono); color:var(--muted); padding:0 .2rem; white-space:nowrap;
 }
+.emblem-controls span { min-width:3.6em; text-align:center; }
 .emblem-board {
   position:relative; min-width:0; border-radius:var(--r-md); background:var(--sheet); isolation:isolate;
   box-shadow:0 0 0 1px var(--line-soft),var(--shadow-1); overflow:clip;
 }
-[data-expanded=false] > .emblem-board { touch-action:pan-y pinch-zoom; user-select:none; }
+[data-expanded=false] .emblem-board { touch-action:pan-y pinch-zoom; user-select:none; }
 .emblem-spread {
   display:grid; grid-template-columns:repeat(var(--columns), minmax(0,1fr));
   grid-auto-rows:var(--cell-height); margin:0; padding:0; list-style:none;
 }
-[data-expanded=false] > .emblem-board .emblem-spread {
+[data-expanded=false] .emblem-spread {
   display:flex; flex-wrap:wrap; height:calc(var(--emblem-rows) * var(--cell-height));
 }
-[data-expanded=false] > .emblem-board .emblem-spread li {
+[data-expanded=false] .emblem-spread li {
   flex:1 0 calc(100% / var(--columns) - .2px);
   height:var(--cell-height);
 }
 .emblem-spread li {
   min-width:0; position:relative; background:var(--sheet);
   box-shadow:0 0 0 .5px var(--line-soft);
-  transform-origin:50% 50%; backface-visibility:hidden;
 }
 .emblem-spread li::before {
   content:''; position:absolute; width:.32rem; height:.32rem; top:0; left:0;
@@ -74,7 +80,11 @@ main > .sponsor-wall { width:100%; }
   align-items:center; padding:.75rem .62rem; height:100%; width:100%; gap:.65rem;
   color:var(--muted); text-align:center;
 }
+/* The sign that stands in for a logo keeps its place until the logo is there. */
+.emblem-face > :is(img,svg) { grid-area:1 / 1; }
+.emblem-face > svg[data-waiting] { opacity:.25; }
 .emblem-face img { width:91%; max-width:10rem; height:var(--mark-height); object-fit:contain; min-width:0; }
+.emblem-face img:not([data-ready]) { opacity:0; }
 :root[data-theme=dark] .emblem-face img {
   background:var(--logo-plate); border-radius:var(--r-sm); padding:.3rem .5rem;
 }
@@ -100,50 +110,22 @@ main > .sponsor-wall { width:100%; }
 }
 .emblem-find input { min-width:0; flex:1; background:transparent; padding:.32rem; border:none; color:var(--ink); }
 .emblem-board p { padding:1.6rem; color:var(--muted); }
-.emblem-spread[data-face=outgoing] { position:absolute; inset:0; pointer-events:none; visibility:hidden; }
 @media (prefers-reduced-motion:no-preference) {
-  .emblem-controls button, .emblem-spread li { transition:background-color .24s,color .22s,box-shadow .32s; }
+  .emblem-controls button { transition:background-color .24s,color .22s; }
   .emblem-spread a > svg, .emblem-face img { transition:transform .42s var(--ease-out),opacity .25s; }
   .emblem-spread li:is(:hover,:focus-within) img { transform:translateY(-2px) scale(1.07); }
-  .emblem-spread[data-face=outgoing] { visibility:visible; }
-  .emblem-board:focus-within .emblem-spread[data-face=outgoing] { visibility:hidden; }
-  .emblem-board:focus-within .emblem-spread[data-face=incoming] li { animation:none; }
-  .emblem-spread[data-face=incoming] li { animation:emblem-in .39s cubic-bezier(.18,.82,.23,1) calc(var(--wave-delay) + .23s) backwards; }
-  .emblem-spread[data-face=outgoing] li { animation:emblem-out .24s cubic-bezier(.64,0,.9,.62) var(--wave-delay) forwards; }
-  .emblem-spread[data-face=incoming] li::after {
-    content:''; position:absolute; inset:0; pointer-events:none;
-    background:linear-gradient(112deg,transparent 28%,#edce8636 49%,transparent 70%) 160% 0 / 300% 100%;
-    animation:emblem-shine .52s ease-out calc(var(--wave-delay) + .14s) both;
-  }
-  @keyframes emblem-shine {
-    0% {background-position:125% 0;opacity:0}
-    36% {opacity:.9}
-    100% {background-position:-25% 0;opacity:0}
-  }
-  .emblem-board { --turn-angle:90deg; }
-  .emblem-board[data-turn=back] { --turn-angle:-90deg; }
-  @keyframes emblem-out {
-    from { transform:perspective(620px) rotateX(0deg); }
-    to { transform:perspective(620px) rotateX(var(--turn-angle)); opacity:0; }
-  }
-  @keyframes emblem-in {
-    from { transform:perspective(620px) rotateX(calc(-1 * var(--turn-angle))); opacity:0; box-shadow:inset 0 0 3.5rem #cfad6a66; }
-    70% { opacity:1; box-shadow:inset 0 -1px #cfad6a40; }
-    to { transform:perspective(620px) rotateX(0); }
-  }
-}
-@media (max-width:950px) {
-  .sponsor-wall { display:block; padding-block:1.6rem; }
-  .sponsor-heading { flex-direction:row; align-items:center; flex-wrap:wrap; margin-bottom:1rem; padding:0; gap:.4rem 1rem; }
-  .emblem-controls { margin:0 0 0 auto; }
-  .sponsor-heading .emblem-expand { margin-left:auto; }
-  .emblem-controls + .emblem-expand { margin-left:0; }
+  /* The complete list unfolds from its first rows. */
+  .emblem-spread .emblem-face { animation:emblem-unfold .46s var(--ease-out) calc(var(--order) * 14ms) backwards; }
+  @keyframes emblem-unfold { from { opacity:0; transform:translateY(.9rem) scale(.94); } }
 }
 @media (max-width:640px) {
-  .sponsor-heading { display:grid; grid-template-columns:1fr auto; gap:.25rem .55rem; }
-  .sponsor-heading a { grid-area:2/1/span 1/span 2; justify-self:start; }
-  .sponsor-heading .emblem-expand { grid-column:2; grid-row:1; }
-  .emblem-controls { grid-row:3; grid-column:1/-1; justify-self:start; margin:0; }
+  .sponsor-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.2rem .9rem; }
+  .sponsor-heading h2 { display:block; }
+  .sponsor-heading h2 span { margin-left:.35rem; }
+  .sponsor-heading a.text-link { grid-area:2 / 1; justify-self:start; }
+  .sponsor-heading .emblem-controls { grid-area:2 / 2; }
+  .sponsor-heading .emblem-expand { grid-area:1 / 2; justify-self:end; }
+  .emblem-controls span { min-width:0; }
   .emblem-spread li .emblem-caption { font-size:var(--text-xs); }
   .emblem-face { padding-inline:.35rem; }
 }

@@ -4139,12 +4139,12 @@ test('V5 sky: all five planets and labels open the right route after a resize', 
   }
 })
 
-function mockOrganizations(page) {
+function mockOrganizations(page, logo_url = '/goldbach-icon.svg') {
   const items = Array.from({ length: 29 }, (_, i) => ({
     id: 'school-' + i,
     name: '研究单位' + String(i + 1).padStart(2, '0'),
     website: 'https://example.org/' + i,
-    logo_url: '/goldbach-icon.svg',
+    logo_url,
   }))
   const groups = [
     {
@@ -4188,7 +4188,7 @@ test('V5 gallery: home has a separate ranking row, shared counters and working o
   assert.equal(await org.locator('.emblem-controls button').count(), 2)
   await org.getByRole('button', { name: '下一组' }).click()
   assert.equal(await org.locator('.emblem-spread a').first().innerText(), '研究单位05')
-  assert.equal(await org.locator('[data-face]').count(), 0)
+  assert.equal(await org.locator('.emblem-spread').count(), 1)
   await org.getByRole('button', { name: '下一组' }).press('ArrowLeft')
   assert.equal(await org.locator('.emblem-spread a').first().innerText(), '研究单位01')
   await org.getByRole('button', { name: '查看全部' }).click()
@@ -4206,41 +4206,188 @@ test('V5 gallery: home has a separate ranking row, shared counters and working o
   assert.equal(await page.locator('#funding .emblem-spread li').count(), 7)
 })
 
-test('V5 gallery: visible rows rotate, pointer and focus hold the group, retiring logos are inert', async (t) => {
+const moving = async (page) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await mockOrganizations(page)
+}
+
+test('V5 gallery: a logo that arrives late takes the place of its mark without moving anything', async (t) => {
+  let deliver
+  const gate = new Promise((resolve) => {
+    deliver = resolve
+  })
+  const { page } = await visit(t, '/?lang=zh', 390, async (p) => {
+    await mockOrganizations(p, '/late.svg')
+    await p.route('**/late.svg', async (r) => {
+      await gate
+      const body =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="90"><path d="M0 0h240v90H0z"/></svg>'
+      return r.fulfill({ contentType: 'image/svg+xml', body })
+    })
+  })
+  await openSection(page, 'partners')
+  const list = page.locator('#funding .emblem-spread')
+  const places = () =>
+    list.evaluate((el) =>
+      [...el.querySelectorAll('li, .emblem-caption')].map((part) => {
+        const { left, top, width, height } = part.getBoundingClientRect()
+        return [left, top + scrollY, width, height].map(Math.round).join()
+      }),
+    )
+  await list.scrollIntoViewIfNeeded()
+  await list.locator('svg[data-waiting]').first().waitFor()
+  const before = await places()
+  deliver()
+  await list.locator('img[data-ready]').first().waitFor()
+  await page.waitForFunction(() => !document.querySelector('#funding li:first-child svg[data-waiting]'))
+  assert.deepEqual(await places(), before)
+})
+
+test('V5 gallery: the dome turns by itself, holds a row for the pointer or the keyboard, and can be paused', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1440, moving)
+  const wall = page.locator('#participating')
+  const dome = wall.locator('.dome')
+  // 1 is the speed of a ring left alone, 0 a ring at rest.
+  const speeds = (...expected) =>
+    page.waitForFunction(
+      (expected) =>
+        [...document.querySelectorAll('#participating .dome-ring')]
+          .map((ring) => ring.getAnimations()[0])
+          .map((spin) => (spin.playState === 'running' ? spin.playbackRate : 0))
+          .join() === expected,
+      expected.join(),
+    )
+  await dome.scrollIntoViewIfNeeded()
+  await speeds(1, 1)
+  const box = await dome.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3)
+  await speeds(0, 0.32)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7)
+  await speeds(0.32, 0)
+  await page.mouse.move(box.x + 60, box.y - 40)
+  await speeds(1, 1)
+  // One stop for the Tab key, then the arrow keys. Each entry comes to the middle.
+  await wall.getByRole('button', { name: '查看全部' }).focus()
+  await page.keyboard.press('Tab')
+  const focused = () => page.evaluate(() => document.activeElement.querySelector('.plate-name')?.textContent)
+  assert.equal(await focused(), '研究单位02')
+  await speeds(0.32, 0)
+  const centred = () =>
+    page.waitForFunction(() => {
+      const plate = document.activeElement.getBoundingClientRect()
+      return Math.abs(plate.x + plate.width / 2 - document.body.clientWidth / 2) < 2
+    })
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await focused(), '研究单位04')
+  await centred()
+  // The rings drift apart, so the row above can have another plate in the middle.
+  await page.keyboard.press('ArrowUp')
+  assert.match(await focused(), /^研究单位(29|0[13579])$/)
+  await centred()
+  await speeds(0, 0.32)
+  const above = Number((await focused()).slice(-2))
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await focused(), '研究单位' + String(above > 1 ? above - 2 : 29).padStart(2, '0'))
+  assert.equal(await dome.locator('[tabindex="0"]').count(), 1)
+  await wall.getByRole('button', { name: '暂停自动转动' }).click()
+  await speeds(0, 0)
+  await wall.getByRole('button', { name: '继续自动转动' }).click()
+  await speeds(1, 1)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await speeds(0, 0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await wall.locator('.emblem-board').waitFor({ state: 'attached' })
+  assert.equal(await dome.count(), 0)
+  assert.equal(await wall.getByRole('button', { name: '暂停自动转动' }).count(), 0)
+})
+
+test('V5 gallery: dragging turns the dome and never opens a site, vertical motion stays native', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1440, moving)
+  const popups = []
+  page.on('popup', (p) => popups.push(p.url()))
+  const dome = page.locator('#participating .dome')
+  await dome.scrollIntoViewIfNeeded()
+  await page.locator('#participating .dome[data-arrived]').waitFor()
+  await page.getByRole('button', { name: '暂停自动转动' }).first().click()
+  const place = () =>
+    dome.locator('.dome-turn').evaluate((el) => Number(/rotateY\(([-\d.]+)deg/.exec(el.style.transform)[1]))
+  const box = await dome.boundingBox()
+  const [x, y] = [box.x + box.width * 0.6, box.y + box.height * 0.3]
+  const from = await place()
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 160, y, { steps: 4 })
+  await page.locator('#participating .dome[data-dragging]').waitFor()
+  await page.mouse.move(x - 420, y + 10, { steps: 6 })
+  await page.mouse.up()
+  await page.waitForFunction(
+    ([from]) =>
+      Number(
+        /rotateY\(([-\d.]+)deg/.exec(document.querySelector('#participating .dome-turn').style.transform)[1],
+      ) >
+      from + 20,
+    [from],
+  )
+  assert.equal(await page.locator('[data-dragging]').count(), 0)
+  assert.deepEqual(popups, [])
+  // The plate under the finger moves with it.
+  const pointer = { pointerId: 9, pointerType: 'touch', isPrimary: true, bubbles: true }
+  await dome.dispatchEvent('pointerdown', { ...pointer, clientX: 700, clientY: 300 })
+  await dome.dispatchEvent('pointermove', { ...pointer, clientX: 688, clientY: 210 })
+  await dome.dispatchEvent('pointermove', { ...pointer, clientX: 676, clientY: 120 })
+  assert.equal(await page.locator('[data-dragging]').count(), 0)
+  await dome.dispatchEvent('pointerup', { ...pointer, clientX: 676, clientY: 120 })
+  const clicked = await dome
+    .locator('.plate')
+    .first()
+    .evaluate((el) => {
+      let prevented
+      window.addEventListener('click', (e) => ((prevented = e.defaultPrevented), e.preventDefault()), {
+        once: true,
+      })
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+      return prevented
+    })
+  assert.equal(clicked, false)
+})
+
+test('V5 gallery: sponsors take turns in front, wait for the reader, and keep one height', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 1440, async (p) => {
     await p.clock.install()
-    await p.emulateMedia({ reducedMotion: 'no-preference' })
-    await mockOrganizations(p)
+    await moving(p)
   })
-  const wall = page.locator('#participating')
-  const pageLabel = wall.locator('.emblem-controls span')
-  await wall.scrollIntoViewIfNeeded()
-  await wall.locator('[aria-live=off]').waitFor()
-  const before = await wall.boundingBox()
-  await page.clock.fastForward(8600)
-  const old = wall.locator('[data-face=outgoing]')
-  await old.waitFor({ state: 'attached' })
-  assert.ok(await old.evaluate((el) => el.inert && el.getAttribute('aria-hidden') === 'true'))
-  assert.ok((await pageLabel.innerText()).startsWith('2 /'))
-  await page.clock.fastForward(1200)
-  await old.waitFor({ state: 'detached' })
-  assert.equal((await wall.boundingBox()).height, before.height)
-  const logo = wall.locator('.emblem-spread a').first()
-  await logo.hover()
-  await page.clock.fastForward(11000)
-  assert.ok((await pageLabel.innerText()).startsWith('2 /'))
-  await logo.focus()
-  await page.mouse.move(0, 0)
-  await page.clock.fastForward(11000)
-  assert.ok((await pageLabel.innerText()).startsWith('2 /'))
-  await logo.blur()
-  await wall.locator('[aria-live=off]').waitFor()
-  await page.clock.fastForward(8700)
-  assert.ok((await pageLabel.innerText()).startsWith('3 /'))
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await wall.locator('[data-face]').first().waitFor({ state: 'detached' })
-  await page.clock.fastForward(12000)
-  assert.ok((await pageLabel.innerText()).startsWith('3 /'))
+  const wall = page.locator('#funding')
+  const orbit = wall.locator('.orbit')
+  const counter = wall.locator('.emblem-controls span')
+  const front = wall.locator('.orbit-seat[data-front] .plate-name')
+  await orbit.scrollIntoViewIfNeeded()
+  await wall.locator('.orbit[data-arrived]').waitFor()
+  const { height } = await wall.boundingBox()
+  assert.equal(await counter.innerText(), '1 / 7')
+  assert.equal(await orbit.locator('.plate').count(), 7)
+  await page.clock.fastForward(3700)
+  assert.equal(await counter.innerText(), '2 / 7')
+  assert.equal(await front.innerText(), '研究单位02')
+  const box = await orbit.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.clock.fastForward(9000)
+  assert.equal(await counter.innerText(), '2 / 7')
+  await page.mouse.move(box.x + 40, box.y - 30)
+  await wall.getByRole('button', { name: '上一组' }).click()
+  await wall.getByRole('button', { name: '上一组' }).click()
+  assert.equal(await counter.innerText(), '7 / 7')
+  assert.equal(await front.innerText(), '研究单位07')
+  await wall.getByRole('button', { name: '暂停自动转动' }).click()
+  await page.clock.fastForward(9000)
+  assert.equal(await counter.innerText(), '7 / 7')
+  await orbit.locator('.plate[tabindex="0"]').focus()
+  await page.keyboard.press('ArrowRight')
+  await counter.getByText('1 / 7', { exact: true }).waitFor()
+  assert.equal(
+    await page.evaluate(() => document.activeElement.querySelector('.plate-name').textContent),
+    '研究单位01',
+  )
+  assert.equal((await wall.boundingBox()).height, height)
 })
 
 test('V5 atlas: progress respects link filtering and changing the backdrop keeps the focused lemma', async (t) => {

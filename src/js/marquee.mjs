@@ -12,11 +12,3 @@ export function logoPages(size, width, sponsor) {
     return { start, end, rows, columns: Math.max(1, Math.ceil((end - start) / rows)) }
   })
 }
-
-// The brass highlight travels from the middle columns outwards. The second
-// row turns a moment later. No delay depends on the size of the whole roster.
-export function waveDelay(index, columns, backwards) {
-  const distance = Math.abs((index % columns) - (columns - 1) / 2)
-  const phase = backwards ? (columns - 1) / 2 - distance : distance
-  return Math.round(phase * 63 + Math.floor(index / columns) * 56)
-}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { logoPages, waveDelay } from '../src/js/marquee.mjs'
+import { logoPages } from '../src/js/marquee.mjs'
 
 test('a rotation includes each organization once, even after a change in column count', () => {
   for (const width of [0, 260, 320, 739, 1060, 1320, 1740]) {
@@ -23,19 +23,5 @@ test('a rotation includes each organization once, even after a change in column 
         assert.equal(next, size)
       }
     }
-  }
-})
-
-test('hinges turn symmetrically, reversing the wave for back navigation', () => {
-  for (const n of [2, 3, 4, 5, 6, 7, 8]) {
-    for (let i = 0; i < n; i++) {
-      assert.equal(waveDelay(i, n, false), waveDelay(n - i - 1, n, false))
-      assert.equal(waveDelay(i + n, n, false), waveDelay(i, n, false) + 56)
-      assert.ok(waveDelay(i + n, n, false) < 290)
-      assert.ok(waveDelay(i, n, true) >= 0)
-    }
-    const center = Math.floor(n / 2)
-    assert.ok(waveDelay(0, n, false) >= waveDelay(center, n, false))
-    assert.ok(waveDelay(0, n, true) <= waveDelay(center, n, true))
   }
 })

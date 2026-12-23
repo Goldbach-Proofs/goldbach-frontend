@@ -1,11 +1,11 @@
-import { lang, tr } from '../js/config.mjs'
+import { eventTime, lang, tr } from '../js/config.mjs'
 import { useFrontend, useTitle } from '../hooks'
 import { Navigation } from '../components/Navigation'
 import { safeLink } from '../js/frontend.mjs'
 import { Failure, Loading } from '../components/Common'
 
 export default function Changes() {
-  const title = tr('研究路线变更记录', 'Research change history')
+  const title = tr('路线变更', 'Route changes')
   useTitle(title, title)
   const end = new URLSearchParams(location.search).get('end')
   const history = useFrontend('research-changes', end === null ? {} : { end })
@@ -15,9 +15,19 @@ export default function Changes() {
     <>
       <Navigation />
       <main className="shell changes" id="main">
-        <h1>{title}</h1>
+        <div className="workspace-title">
+          <div>
+            <h1>{title}</h1>
+            <p>
+              {tr(
+                '研究路线的自动发布记录，从新到旧。',
+                'Automated releases of the research roadmap, newest first.',
+              )}
+            </p>
+          </div>
+        </div>
         {history.isLoading ? (
-          <Loading />
+          <Loading fill="rows" />
         ) : history.isError ? (
           <Failure query={history} />
         ) : (
@@ -26,7 +36,8 @@ export default function Changes() {
               <ol>
                 {data.items.map((item, i) => (
                   <li key={i}>
-                    <time>{item.at}</time> · <a href={safeLink(item.url)}>{item.title}</a>
+                    <time dateTime={item.at}>{eventTime.format(new Date(item.at))}</time> ·{' '}
+                    <a href={safeLink(item.url)}>{item.title}</a>
                     {item.run_url && (
                       <>
                         {' '}

@@ -1,10 +1,6 @@
 const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
 const test = require('node:test')
-const vm = require('node:vm')
-
-const source = fs.readFileSync(path.join(__dirname, '../src/js/share-card.js'), 'utf8')
+const { initShareCard } = require('../src/js/share-card.js')
 
 function loadShareCard() {
   const window = {}
@@ -14,14 +10,9 @@ function loadShareCard() {
     documentElement: { lang: 'zh-CN' },
     getElementById: () => null,
   }
-  vm.runInNewContext(source, {
-    URL,
-    Uint8Array,
-    atob,
-    document,
-    location: { hash: '', hostname: 'www.goldbach.tech' },
-    window,
-  })
+  window.document = document
+  window.location = { hash: '', hostname: 'www.goldbach.tech' }
+  initShareCard(window)
   return window.ShareCard
 }
 
@@ -78,6 +69,7 @@ function makeCanvas() {
       const size = parseFloat(String(this.font).match(/([\d.]+)px/)[1])
       draws.push({
         text: String(str),
+        align: this.textAlign,
         x,
         y,
         size,
@@ -217,5 +209,66 @@ test('card collection strip and per-proof rarity badges render cleanly without o
       enCanvas.draws.some((d) => d.text === expected),
       expected,
     )
+  }
+})
+
+test('large decks wrap all five tiers above the following section', async () => {
+  const counts = { UR: 12345, SSR: 23456, SR: 34567, R: 45678, N: 56789 }
+  for (const lang of ['zh', 'en']) {
+    const canvas = makeCanvas()
+    await loadShareCard().render(canvas, {
+      ...basePayload([]),
+      lang,
+      card_summary: { counts },
+      lemmas: lang === 'zh' ? [{ desk: '数论', brief: '命题', points: 10 }] : [],
+    })
+    const badges = canvas.draws.filter((d) => Object.hasOwn(counts, d.text))
+    const totals = canvas.draws.filter((d) => d.text.startsWith('×'))
+    assert.deepEqual(
+      badges.map((d) => d.text),
+      ['UR', 'SSR', 'SR', 'R', 'N'],
+    )
+    assert.deepEqual(
+      totals.map((d) => d.text),
+      ['×12,345', '×23,456', '×34,567', '×45,678', '×56,789'],
+    )
+    totals.forEach((total, i) => {
+      const badge = badges[i]
+      assert.ok(Math.abs(total.y - badge.y) < 5)
+      assert.ok(badge.x + badge.width / 2 < total.x)
+      assert.ok(total.x + total.width <= 828)
+      const prev = totals[i - 1]
+      if (prev && prev.y === total.y) assert.ok(prev.x + prev.width < badge.x - badge.width / 2)
+    })
+    const crown = canvas.draws.find((d) => d.text === (lang === 'zh' ? '最高 UR' : 'Best UR'))
+    const heading = canvas.draws.find((d) => d.text === (lang === 'zh' ? '我的最佳战绩' : 'Community highlights'))
+    const last = totals.at(-1)
+    assert.ok(last.y > totals[0].y)
+    assert.ok(Math.abs(crown.y - last.y) < 5)
+    assert.ok(last.x + last.width < crown.x - crown.width / 2)
+    assert.ok(last.y + 18 < heading.y - heading.size)
+    assert.ok(canvas.draws.every((d) => d.y < canvas.height / 2))
+  }
+})
+
+test('long proof titles leave room for the full score with and without a rarity badge', async () => {
+  const canvas = makeCanvas()
+  await loadShareCard().render(canvas, {
+    ...basePayload([]),
+    lang: 'en',
+    lemmas: [
+      { desk: 'Goldbach', brief: 'Bound '.repeat(20), points: 1234567890.25, rarity: 'SSR' },
+      { desk: 'Goldbach', id: 'Lemma'.repeat(20), points: -1234567890.25 },
+    ],
+  })
+  for (const [prefix, value] of [
+    ['Bound', '+1,234,567,890.25 pts'],
+    ['Lemma', '-1,234,567,890.25 pts'],
+  ]) {
+    const title = canvas.draws.find((d) => d.text.startsWith(prefix))
+    const score = canvas.draws.find((d) => d.text === value)
+    assert.ok(score, value)
+    assert.equal(score.align, 'right')
+    assert.ok(title.x + title.width + 12 <= score.x - score.width)
   }
 })

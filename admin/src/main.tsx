@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { client, ConsoleContext, sessionPath, useConsole, useQuery, type Session } from './api'
 import { Badge, Fields, Modal } from './ui'
+import '../../src/js/effects.mjs'
 import './styles.css'
 import Login, { Brand } from './Login'
 import Overview from './Overview'

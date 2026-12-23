@@ -1,0 +1,631 @@
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  Activity,
+  ArrowUpRight,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  Pause,
+  Play,
+  MessagesSquare,
+  Mouse,
+  Orbit,
+  MoveHorizontal,
+  LibraryBig,
+  ClipboardCheck,
+  RefreshCw,
+} from 'lucide-react'
+import { lang, locale, tr } from '../../js/config.mjs'
+import { researchMap } from '../../js/overview.mjs'
+import { mainPrograms } from './profile'
+import { enterAction, leaveAction } from './accents'
+import { restoringPosition } from './location'
+import { bindOrbit } from './orbit.mjs'
+import { useMovingLine } from './useMovingLine'
+import { effectsLevel, subscribeEffects } from '../../js/effects.mjs'
+import { pacer, sharpness } from '../../js/frames.mjs'
+import { createSky } from './prelude-sky.mjs'
+import {
+  pairPage,
+  primePairs,
+  exampleLimit,
+  chapters,
+  captionAt,
+  followScroll,
+  routePreview,
+} from './prelude.mjs'
+
+const steps = tr(
+  ['猜想', '素数配对', '从一到无穷', '研究路线'],
+  ['Conjecture', 'Prime pairs', 'Beyond one example', 'Research routes'],
+)
+const shortSteps = tr(['猜想', '配对', '无穷', '路线'], ['Idea', 'Pairs', 'All?', 'Map'])
+const number = (value) => value?.toLocaleString(locale) ?? '—'
+
+function MapLink({ children }) {
+  return (
+    <a className="prelude-link" onPointerEnter={enterAction} onPointerLeave={leaveAction} href="#lemmas">
+      {children}
+      <ArrowUpRight size={17} aria-hidden />
+    </a>
+  )
+}
+
+function QuickLinks({ data }) {
+  const entries = [
+    [
+      Activity,
+      '#status',
+      tr('查题目状态', 'Task status'),
+      tr('按题号查询或查看关注', 'Search and follow lemmas'),
+    ],
+    [Orbit, '#lemmas', tr('研究地图', 'Research map'), tr('探索引理之间的依赖', 'Trace proof dependencies')],
+    [
+      LibraryBig,
+      '#library?state=available',
+      tr('可领取引理', 'Available tasks'),
+      data
+        ? tr(number(data.available) + ' 条可选', 'Choose from ' + number(data.available))
+        : tr('浏览引理库', 'Browse lemmas'),
+    ],
+    [
+      ClipboardCheck,
+      '#records',
+      tr('核验日志', 'Verification log'),
+      tr('查看公开核验结果', 'Check public verdicts'),
+    ],
+  ]
+  return (
+    <nav className="home-tools" aria-label={tr('研究快捷入口', 'Quick access')}>
+      {entries.map(([Icon, href, title, hint]) => (
+        <a key={href} href={href} title={hint}>
+          <Icon size={26} strokeWidth={1.45} aria-hidden />
+          <span>
+            <strong>{title}</strong>
+            <small>{hint}</small>
+          </span>
+          <ChevronRight size={17} aria-hidden />
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+export function GoldbachPrelude({ data, hash }) {
+  const panel = useRef(null),
+    viewport = useRef(null),
+    layer = useRef(null)
+  const driver = useRef(null)
+  const planet = useRef(null)
+  const [fieldHover, setFieldHover] = useState(null)
+  const [fieldFocus, setFieldFocus] = useState(null)
+  const [chapter, setChapter] = useState(0)
+  const [selected, setSelected] = useState(0)
+  function selectPair(index) {
+    if (index === selected) driver.current?.replayPair?.()
+    setSelected(index)
+  }
+  function pointAtPair(event) {
+    const el = event.currentTarget
+    const click = event.type === 'click'
+    if (!click && event.pointerType !== 'mouse') return
+    const index =
+      event.target === el ? driver.current?.pickPair?.(event.clientX, event.clientY, click ? 18 : 10) : -1
+    el.toggleAttribute('data-on-arc', index >= 0)
+    if (index >= 0) {
+      if (click) selectPair(index)
+      else setSelected(index)
+    }
+  }
+  const [n, setN] = useState(100)
+  const [field, setField] = useState('100')
+  const [page, setPage] = useState(0)
+  const all = useMemo(() => primePairs(n), [n])
+  const pageCount = Math.ceil(all.length / 6)
+  const example = useMemo(() => ({ n, pairs: pairPage(all, page) }), [n, page, all])
+  const pairs = example.pairs
+  const valid =
+    /^\d+$/.test(field) && Number(field) >= 4 && Number(field) <= exampleLimit && Number(field) % 2 === 0
+  function solve(e) {
+    e.preventDefault()
+    if (!valid) return
+    setN(Number(field))
+    setSelected(0)
+    setPage(0)
+    driver.current?.go(1, true)
+  }
+  const [paused, setPaused] = useState(false)
+  const level = useSyncExternalStore(subscribeEffects, effectsLevel)
+  const reduced = level === 'low'
+  const still = paused || reduced
+  // Restoring motion can extend a just-finished CSS animation from 0ms back
+  // to its original duration. Settle only entrance effects before painting.
+  const resume = useRef(restoringPosition())
+  useLayoutEffect(() => {
+    if (resume.current && !still) {
+      for (const animation of panel.current.getAnimations?.({ subtree: true }) ?? []) {
+        if (['sky-dawn', 'sky-text', 'pair-answer'].includes(animation.animationName)) animation.finish()
+      }
+    }
+    resume.current = still
+  }, [still])
+  const highlighted = chapter === 3 ? (fieldHover ?? fieldFocus) : null
+  const line = useMovingLine(chapter)
+  const model = useMemo(() => {
+    if (!data) return null
+    // The map owns error reporting and retries. Its optional preview must
+    // never take down the desk, search, or the first three scenes.
+    try {
+      return routePreview(researchMap(data, mainPrograms).tracks)
+    } catch {
+      return null
+    }
+  }, [data])
+  const renderState = useRef({})
+  const go = (index) => driver.current?.go(index)
+  useLayoutEffect(() => {
+    renderState.current = { model, selected, still, example, highlighted, level }
+    driver.current?.refresh()
+  }, [model, selected, still, example, highlighted, level])
+
+  // Keep native scrolling, anchor navigation and browser history in charge.
+  useLayoutEffect(() => {
+    const block = panel.current,
+      sticky = viewport.current,
+      canvas = layer.current
+    const stage = canvas.parentElement
+    const scenes = stage.querySelectorAll('.prelude-scene')
+    const bar = sticky.querySelector('.prelude-progress')
+    const sky = createSky(canvas)
+    stage.toggleAttribute('data-no-sky', !sky)
+    const orbit = bindOrbit(planet.current, () => !!sky && !renderState.current.still)
+    let frame = 0,
+      active = true,
+      resized = true,
+      moved = true,
+      clock = 0,
+      last = 0,
+      share = 1,
+      step = 0,
+      progress = 0,
+      position = 0,
+      pinned = false,
+      jump = true
+    let top = 0,
+      travel = 0,
+      previousExample,
+      previousModel,
+      previousLevel,
+      due,
+      detail
+    const root = document.documentElement
+    const wake = () => {
+      if (!frame && active && !document.hidden) frame = requestAnimationFrame(draw)
+    }
+    function scroll() {
+      moved = true
+      wake()
+    }
+    function measure() {
+      resized = true
+      scroll()
+    }
+    function draw(time) {
+      frame = 0
+      if (!active || document.hidden) return
+      const { model, selected, still, example, level } = renderState.current
+      // Change the budget in place. Preserve the scroll position, dial pose,
+      // chosen pair and the user's pause setting across quality changes.
+      if (level !== previousLevel) {
+        previousLevel = level
+        due = pacer(level === 'balanced' ? 50 : 120)
+        detail = sharpness()
+        share = 1
+        resized = true
+      }
+      const animate = !!sky && !still
+      if (animate && !due(time) && !moved && !resized) {
+        wake()
+        return
+      }
+      const wanted = animate ? detail(time) : share
+      if (resized || wanted !== share || model !== previousModel || example !== previousExample) {
+        share = wanted
+        top = parseFloat(getComputedStyle(sticky).top) || 0
+        travel = block.offsetHeight - sticky.offsetHeight
+        sky?.resize(model, example, share, level)
+        previousExample = example
+        previousModel = model
+        resized = false
+      }
+      const next = !moved
+        ? progress
+        : travel > 1
+          ? Math.max(0, Math.min(1, (top - block.getBoundingClientRect().top) / travel))
+          : chapters[step]
+      progress = next
+      if (moved) pinned = window.scrollY <= travel + 1
+      const elapsed = Math.min(time - last, 70)
+      // The sky, caption and progress rail use a single reversible playhead.
+      // Pausing freezes the sky's clock but still allows manual scrubbing.
+      if (jump || position !== progress) {
+        position = jump || !animate || travel <= 1 ? progress : followScroll(position, progress, elapsed)
+        jump = false
+        const caption = captionAt(position)
+        if (step !== caption.chapter) {
+          step = caption.chapter
+          setChapter(step)
+        }
+        const scene = scenes[step]
+        scene.style.opacity = String(caption.opacity)
+        scene.style.translate = caption.y ? '0 ' + caption.y + 'px' : ''
+        // Keep faded controls out of the tab order. The rail stays usable.
+        stage.toggleAttribute('inert', caption.opacity < 0.15)
+        // Set on the bar itself. Any higher and everything below is restyled.
+        bar.style.setProperty('--journey', String(position))
+      }
+      if (animate) clock += elapsed * 0.001
+      last = time
+      const pose = orbit.tick(elapsed * 0.001, animate)
+      sky?.draw(position, clock, selected, pose, renderState.current.highlighted, animate)
+      moved = false
+      if (animate) wake()
+    }
+    function go(index, instant = false) {
+      if (index < 0 || index >= chapters.length) return
+      jump = instant || renderState.current.still
+      if (resized) {
+        top = parseFloat(getComputedStyle(sticky).top) || 0
+        travel = block.offsetHeight - sticky.offsetHeight
+      }
+      if (travel <= 1) {
+        if (instant) window.scrollTo({ top: 0, behavior: 'instant' })
+        step = index
+        setChapter(index)
+        scroll()
+        return
+      }
+      const y = window.scrollY + block.getBoundingClientRect().top - top + chapters[index] * travel
+      window.scrollTo({
+        top: index === 0 ? 0 : y,
+        behavior: jump ? 'instant' : 'smooth',
+      })
+    }
+    const resize = new ResizeObserver(() => {
+      // Reduced motion or a short viewport removes the scroll track in CSS.
+      // Preserve the displayed chapter across that change. Use the previous
+      // position because the shorter page may have already clamped scrollY.
+      measure()
+      if (!active || !pinned || !step) return
+      const hadTrack = travel > 1
+      const hasTrack = block.offsetHeight - sticky.offsetHeight > 1
+      if (hadTrack !== hasTrack) go(step, true)
+    })
+    resize.observe(block)
+    resize.observe(sticky)
+    resize.observe(canvas)
+    const style = new MutationObserver(measure)
+    style.observe(root, { attributes: true, attributeFilter: ['data-theme', 'style'] })
+    const visibility = new IntersectionObserver(([entry]) => {
+      active = entry.isIntersecting
+      if (active) measure()
+    })
+    visibility.observe(block)
+    window.addEventListener('scroll', scroll, { passive: true })
+    window.addEventListener('resize', measure)
+    document.addEventListener('visibilitychange', scroll)
+    driver.current = { go, refresh: scroll, pickPair: sky?.pickPair, replayPair: sky?.replayPair }
+    measure()
+    return () => {
+      orbit.destroy()
+      resize.disconnect()
+      style.disconnect()
+      visibility.disconnect()
+      window.removeEventListener('scroll', scroll)
+      window.removeEventListener('resize', measure)
+      document.removeEventListener('visibilitychange', scroll)
+      cancelAnimationFrame(frame)
+      driver.current = null
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (hash !== '#try' && hash !== '#top' && hash !== '') return
+    const reveal = () => driver.current?.go(hash === '#try' ? 1 : 0, true)
+    // Only #try needs to wait for the outer section to reset its scroll.
+    // A delayed jump to zero can undo an immediate Enter on the dial.
+    const restore = restoringPosition() && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    const jump = hash === '#try' && !restore ? requestAnimationFrame(reveal) : 0
+    if (!jump && !restore) reveal()
+    window.addEventListener('goldbach:revisit', reveal)
+    return () => {
+      window.removeEventListener('goldbach:revisit', reveal)
+      cancelAnimationFrame(jump)
+    }
+  }, [hash])
+  const scene = (idx, cls) => ({
+    className: 'prelude-scene ' + cls,
+    inert: chapter !== idx,
+    'aria-hidden': chapter !== idx,
+  })
+  return (
+    <section ref={panel} className="prelude" aria-labelledby="page-title" data-still={still}>
+      <div ref={viewport} className="prelude-viewport" data-chapter={chapter}>
+        <div className="prelude-stage">
+          <canvas ref={layer} aria-hidden="true" />
+          <div {...scene(0, 'prelude-opening')}>
+            <div className="prelude-copy">
+              <div className="prelude-eyebrow">
+                <a href="#community">
+                  <i className="live-light" aria-hidden />
+                  {data?.desk?.active != null
+                    ? tr(
+                        '本台 ' + number(data.desk.active) + ' 个会话在线',
+                        number(data.desk.active) + ' active sessions on this desk',
+                      )
+                    : tr('开放数学协作', 'Open mathematics')}
+                </a>
+              </div>
+              <h1 id="page-title">
+                {tr('一起证明', 'Proving')}
+                <br />
+                <span>{tr('强哥德巴赫猜想', 'Goldbach’s Conjecture')}</span>
+              </h1>
+              <p>
+                {tr(
+                  '每个不小于 4 的偶数，都能写成两个素数之和吗？',
+                  'Is every even integer greater than two a sum of two primes?',
+                )}
+              </p>
+              <div className="prelude-actions">
+                <a
+                  href="#join"
+                  className="prelude-link"
+                  onPointerEnter={enterAction}
+                  onPointerLeave={leaveAction}
+                >
+                  {tr('参与研究', 'Participate in research')}
+                  <ArrowRight size={18} aria-hidden />
+                </a>
+                <a href="#groups" className="prelude-social">
+                  <MessagesSquare size={17} aria-hidden />
+                  {tr('加入社区', 'Community')}
+                </a>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="orbit-trigger"
+              ref={planet}
+              aria-describedby={still ? undefined : 'orbit-help'}
+              onClick={() => go(1)}
+              aria-label={tr('体验素数配对，拆分偶数 ' + n, 'Explore prime pairs for ' + n)}
+            >
+              <span className="prelude-equation" aria-hidden>
+                <i>p</i>
+                <span>+</span>
+                <i>q</i>
+                <span>=</span>
+                <i>n</i>
+              </span>
+              <span className="orbit-try">
+                {tr('试着拆分 ' + n, 'Try splitting ' + n)} <ArrowDown size={14} aria-hidden />
+              </span>
+              {!still && (
+                <span className="orbit-help" id="orbit-help">
+                  <MoveHorizontal size={15} aria-hidden />
+                  {tr('拖动旋转', 'Drag to rotate')}
+                  <span className="sr-only">
+                    {tr('，也可以使用左右方向键', ' or use left and right arrow keys')}
+                  </span>
+                </span>
+              )}
+            </button>
+          </div>
+          <div {...scene(1, 'prelude-sums')} onPointerMove={pointAtPair} onClick={pointAtPair}>
+            <div className="prelude-copy">
+              <div className="prelude-eyebrow">
+                {tr('素数配对 · 不计顺序', 'Prime pairs · Order ignored')}
+              </div>
+              <h2>
+                {tr(
+                  n + ' 有 ' + all.length + ' 种拆法',
+                  all.length + (all.length === 1 ? ' way' : ' ways') + ' to make ' + n,
+                )}
+              </h2>
+              <form className="even-picker" onSubmit={solve}>
+                <input
+                  aria-label={tr('要拆分的偶数', 'Even number')}
+                  value={field}
+                  type="text"
+                  spellCheck="false"
+                  inputMode="numeric"
+                  maxLength={5}
+                  autoComplete="off"
+                  aria-invalid={!valid}
+                  aria-describedby="pair-help"
+                  onChange={(e) => setField(e.target.value)}
+                />
+                <button type="submit" disabled={!valid}>
+                  {tr('拆分', 'Split')} <ArrowRight size={15} aria-hidden />
+                </button>
+              </form>
+              <p id="pair-help" aria-live="polite">
+                {valid
+                  ? tr(
+                      '输入 4 到 10,000 的偶数，点选素数对或弧线。',
+                      'Try an even number from 4 to 10,000. Pick a pair or an arc.',
+                    )
+                  : tr('请输入 4 到 10,000 之间的偶数。', 'Enter an even number from 4 to 10,000.')}
+              </p>
+              <div
+                className="prelude-options"
+                role="group"
+                aria-label={tr('选择一组素数', 'Select a prime pair')}
+              >
+                {pairs.map((p, i) => (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={i === selected}
+                    onClick={() => selectPair(i)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') setSelected(i)
+                    }}
+                    onFocus={() => setSelected(i)}
+                  >
+                    {p} <span>+</span> {n - p}
+                  </button>
+                ))}
+              </div>
+              {all.length > 6 && (
+                <button
+                  type="button"
+                  className="pair-more"
+                  onClick={() => {
+                    setSelected(0)
+                    setPage((page + 1) % pageCount)
+                  }}
+                >
+                  <RefreshCw size={14} />
+                  {tr('换一组', 'Next set')} · {page + 1} / {pageCount}
+                </button>
+              )}
+            </div>
+            <output className="prelude-sum" aria-live="polite">
+              <span key={n + '-' + pairs[selected]}>
+                {pairs[selected]} + {n - pairs[selected]} = {n}
+              </span>
+            </output>
+          </div>
+          <div {...scene(2, 'prelude-infinity')}>
+            <div className="infinity-question">
+              <p>
+                {tr(
+                  '我们拆开了 ' + n + '。这只是一个例子。',
+                  'We split ' + n + '. That is only one example.',
+                )}
+              </p>
+              <h2>
+                {tr('每个大于 2 的偶数，', 'Does every even integer above two')}
+                <br />
+                {tr('都至少有一种吗？', 'have at least one?')}
+              </h2>
+            </div>
+          </div>
+          <div {...scene(3, 'prelude-network')}>
+            <div className="prelude-map-heading">
+              <h2>{tr('哥德巴赫研究路线', 'Research routes')}</h2>
+              <p>
+                {model?.count > 0
+                  ? tr(
+                      `${number(model.count)} 条研究路线 · 点选星体探索代表路线`,
+                      `${number(model.count)} routes · Select a planet to explore`,
+                    )
+                  : tr('从引理出发，追踪证明的依赖', 'Explore lemmas and their dependencies')}
+              </p>
+            </div>
+            <MapLink>{tr('打开完整地图', 'Open full map')}</MapLink>
+            {model?.choices.map(
+              ({ key, route }, i) =>
+                route && (
+                  <a
+                    key={key}
+                    href={'#route=' + encodeURIComponent(route.id)}
+                    className={'prelude-field prelude-field-' + i}
+                    data-field={i}
+                    data-lit={highlighted === i ? 'true' : undefined}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') setFieldHover(i)
+                    }}
+                    onPointerLeave={() => setFieldHover(null)}
+                    onFocus={() => setFieldFocus(i)}
+                    onBlur={() => setFieldFocus(null)}
+                    title={route.title[lang]}
+                    aria-label={
+                      (mainPrograms.get(key) ?? tr('其他方向', 'Other fields')) + ' · ' + route.title[lang]
+                    }
+                  >
+                    <strong>
+                      {mainPrograms.get(key) ?? tr('其他方向', 'Other fields')}
+                      <ArrowUpRight size={15} aria-hidden />
+                    </strong>
+                    <small>{route.title[lang]}</small>
+                  </a>
+                ),
+            )}
+          </div>
+        </div>
+        <div className="prelude-rail">
+          <i className="prelude-progress" aria-hidden />
+          <div
+            ref={line}
+            className="prelude-nav"
+            role="group"
+            aria-label={tr('首页章节', 'Introduction chapters')}
+          >
+            {steps.map((label, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => go(i)}
+                aria-current={chapter === i ? 'step' : undefined}
+                aria-label={label}
+              >
+                <span>0{i + 1}</span>
+                <strong className="prelude-step">{label}</strong>
+                <strong className="prelude-mini">{shortSteps[i]}</strong>
+              </button>
+            ))}
+          </div>
+          {!reduced && (
+            <span className="scroll-hint" aria-hidden>
+              <Mouse size={15} />
+              {tr('滚动或点选章节', 'Scroll or choose a chapter')}
+            </span>
+          )}
+          <div className="prelude-controls">
+            {!reduced && (
+              <button
+                type="button"
+                aria-label={
+                  paused
+                    ? tr('继续开场动画', 'Resume introduction animation')
+                    : tr('暂停开场动画', 'Pause introduction animation')
+                }
+                onClick={() => setPaused((p) => !p)}
+              >
+                {paused ? <Play size={15} /> : <Pause size={15} />}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label={tr('上一幕', 'Previous scene')}
+              disabled={chapter === 0}
+              onClick={() => go(chapter - 1)}
+            >
+              <ArrowLeft size={17} />
+            </button>
+            <button
+              type="button"
+              aria-label={
+                chapter === 3 ? tr('进入研究概览', 'Go to research overview') : tr('下一幕', 'Next scene')
+              }
+              onClick={() =>
+                chapter === 3
+                  ? document
+                      .getElementById('research-overview')
+                      ?.scrollIntoView({ behavior: still ? 'instant' : 'smooth' })
+                  : go(chapter + 1)
+              }
+            >
+              {chapter === 3 ? <ArrowDown size={17} /> : <ArrowRight size={17} />}
+            </button>
+          </div>
+        </div>
+        <QuickLinks data={data} />
+      </div>
+    </section>
+  )
+}

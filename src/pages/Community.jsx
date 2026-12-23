@@ -78,14 +78,19 @@ export default function Community() {
     <>
       <Navigation showcase />
       <main className="shell showcase-page" id="main">
-        <div className="showcase-intro">
-          <h1>{tr('二创社区', 'Community projects')}</h1>
-          <p>
-            {tr(
-              '探索社区为哥德巴赫研究台及相关项目制作的 Lean 库、协作工具与研究资料。',
-              'Explore community Lean libraries, collaboration tools, and research resources for the Goldbach desk and related projects.',
-            )}
-          </p>
+        <div className="workspace-title">
+          <div>
+            <h1>{title}</h1>
+            <p>
+              {tr(
+                '探索社区为哥德巴赫研究台及相关项目制作的 Lean 库、协作工具与研究资料。',
+                'Explore community Lean libraries, collaboration tools, and research resources for the Goldbach desk and related projects.',
+              )}
+            </p>
+          </div>
+          <a className="text-link" href="#showcase-submit">
+            {tr('提交作品', 'Submit a project')} ↓
+          </a>
         </div>
         <PrimePairs />
         <p className="showcase-notice">

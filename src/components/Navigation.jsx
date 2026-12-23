@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Github, Globe, Moon, Sun } from '../content/Icons'
 import { lang, repository, topic, tr } from '../js/config.mjs'
-import { languageLink } from '../js/routes.mjs'
+import { languageLink, route } from '../js/routes.mjs'
+import { WorkspaceNavigation } from '../features/desks/WorkspaceNavigation'
+import { effectsLevel } from '../js/effects.mjs'
+import { EffectsControl } from './EffectsControl'
 import { Account } from './WebContent'
 import { Formula } from './Common'
 
@@ -19,7 +23,7 @@ function readMode() {
   }
 }
 
-function ThemeToggle() {
+function ThemeToggle({ reveal = false }) {
   const [mode, setMode] = useState(readMode)
   const next = (mode + 1) % modes.length
   const description = tr(
@@ -42,12 +46,42 @@ function ThemeToggle() {
       window.removeEventListener('storage', storage)
     }
   }, [mode])
-  function toggle() {
+  function toggle(event) {
     try {
       if (next === 0) localStorage.removeItem(key)
       else localStorage.setItem(key, modes[next])
     } catch {}
-    setMode(next)
+    // Manual theme changes on the main site expand from the actual switch.
+    // Keep OS changes, same-colour mode changes and other desks instantaneous.
+    const root = document.documentElement
+    const dark = next === 2 || (next === 0 && matchMedia('(prefers-color-scheme: dark)').matches)
+    if (
+      !reveal ||
+      !document.startViewTransition ||
+      root.hasAttribute('data-theme-reveal') ||
+      root.hasAttribute('data-desk-shift') ||
+      dark === (root.dataset.theme === 'dark') ||
+      effectsLevel() !== 'high' ||
+      document.querySelector('.prelude[data-still="true"]')
+    ) {
+      setMode(next)
+      return
+    }
+    const box = event.currentTarget.getBoundingClientRect()
+    const x = box.left + box.width / 2,
+      y = box.top + box.height / 2
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+    root.style.setProperty('--theme-origin', `${x}px ${y}px`)
+    root.style.setProperty('--theme-radius', `${Math.ceil(radius)}px`)
+    root.setAttribute('data-theme-reveal', '')
+    function clear() {
+      root.removeAttribute('data-theme-reveal')
+      root.style.removeProperty('--theme-origin')
+      root.style.removeProperty('--theme-radius')
+    }
+    const transition = document.startViewTransition(() => flushSync(() => setMode(next)))
+    transition.ready.catch(() => {})
+    transition.finished.then(clear, clear)
   }
   return (
     <button
@@ -65,7 +99,14 @@ function ThemeToggle() {
   )
 }
 
-export function Navigation({ desk, title, formula, showcase = false }) {
+export function Navigation(props) {
+  if (!topic && route.page !== 'settings') {
+    return <WorkspaceNavigation {...props} theme={<ThemeToggle reveal />} />
+  }
+  return <ScopedNavigation {...props} />
+}
+
+function ScopedNavigation({ desk, title, formula, showcase = false }) {
   const [open, setOpen] = useState(false)
   const deskName = topic ? title : undefined
   const other = tr('en', 'zh')
@@ -78,7 +119,7 @@ export function Navigation({ desk, title, formula, showcase = false }) {
   useEffect(() => {
     if (!open) return
     const close = (event) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setOpen(false)
     }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
@@ -162,6 +203,7 @@ export function Navigation({ desk, title, formula, showcase = false }) {
               </a>
             )}
             <ThemeToggle />
+            <EffectsControl />
             {!showcase && (
               <>
                 <span className="masthead-sep" aria-hidden="true" />

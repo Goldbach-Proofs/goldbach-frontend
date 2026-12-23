@@ -74,6 +74,29 @@ export default defineConfig(({ mode }) => {
     !env.GOLDBACH_BACKEND,
     env.VITE_WEB_FRAGMENTS !== 'false',
   )
+  // Opt-in local preview only. The public CDN does not allow localhost as a
+  // browser origin. Forward only immutable production atlas files, with no
+  // credentials, redirects or query parameters. The client still verifies bytes.
+  const localPreview = mode === 'local-preview'
+  if (localPreview) {
+    proxy['^/assets/site/prod/atlas/v1/[0-9a-f]{64}\\.gz$'] = {
+      target: 'https://static.goldbach.tech',
+      changeOrigin: true,
+      timeout: 10000,
+      bypass(req, res) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.writeHead(405).end()
+          return false
+        }
+        req.headers = { host: 'static.goldbach.tech', 'accept-encoding': 'identity' }
+      },
+      configure(proxy) {
+        proxy.on('proxyRes', (response) => {
+          delete response.headers['set-cookie']
+        })
+      },
+    }
+  }
   return {
     appType: 'mpa',
     plugins: [
@@ -93,6 +116,7 @@ export default defineConfig(({ mode }) => {
     server: { proxy },
     preview: { proxy },
     build: {
+      outDir: localPreview ? 'dist.local' : 'dist',
       rolldownOptions: {
         input: { site: resolve('index.html'), admin: resolve('admin/index.html') },
       },

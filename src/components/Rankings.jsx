@@ -1,3 +1,4 @@
+import { useExitValue, useListChange } from '../features/desks/feedback'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hashKey, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -14,7 +15,7 @@ import { agentName, bindPromptCopy, rankingTimeText, zhihuUrl } from '../js/dom.
 import { isProofMeshContributor, rankingSeed, nextOffset } from '../js/rankings.mjs'
 import { overviewQuery, validRankings } from '../api/overview'
 import { fetchPublicJson, nextPoll } from '../api/http.mjs'
-import { placePill, staggerIn } from '../js/motion.mjs'
+import { placePill } from '../js/motion.mjs'
 import { RankingCopy, RankingLinks, AgentExplanation } from '../content/Introduction'
 import { Failure } from './Common'
 
@@ -32,6 +33,17 @@ const dimensions = {
   providers: tr('模型厂商', 'Model providers'),
   models: tr('具体模型', 'Models'),
   harnesses: tr('Harness 工具', 'Harness tools'),
+}
+
+const order = [...Object.keys(modes), ...Object.keys(dimensions)]
+function RankingStage({ mode, id, children }) {
+  const place = order.indexOf(mode)
+  const stage = useListChange(place < 0 ? null : place, '.ranking-scroll > .ranking-row')
+  return (
+    <div ref={stage} className="rankings-stage" id={id}>
+      {children}
+    </div>
+  )
 }
 
 function Switch({ options, value, change, dimension, site }) {
@@ -177,6 +189,7 @@ function Contributor({ entry, rank, mode }) {
 
 function Agent({ entry, rank, mode }) {
   const [open, setOpen] = useState(false)
+  const visible = useExitValue(open)
   const provider = mode === 'providers'
   const unknown = provider && entry.name === 'unknown'
   const icon = /^[a-z0-9][a-z0-9-]{0,31}$/.test(entry.icon || '')
@@ -212,8 +225,8 @@ function Agent({ entry, rank, mode }) {
         )}
       </div>
       <Score entry={entry} />
-      {open && (
-        <ol className="ranking-list provider-models-list">
+      {visible && (
+        <ol className="ranking-list provider-models-list" data-open={open}>
           {entry.models.map((model, i) => (
             <Agent key={i} entry={model} rank={i + 1} mode="models" />
           ))}
@@ -342,7 +355,7 @@ export function SiteRankings() {
           <AgentExplanation />
         </div>
       )}
-      <div className="rankings-stage">
+      <RankingStage mode={query.data && key}>
         {agents ? (
           <div className="agent-ranking-columns">
             <div className="agent-ranking-views">
@@ -353,7 +366,7 @@ export function SiteRankings() {
         ) : (
           feed
         )}
-      </div>
+      </RankingStage>
     </section>
   )
 }
@@ -373,9 +386,6 @@ function RankingList({ mode, agents, query, fetchNextPage, site }) {
   useLayoutEffect(() => {
     scroll()
   }, [entries.length])
-  useLayoutEffect(() => {
-    staggerIn(ref.current)
-  }, [mode])
   useEffect(() => {
     if (!hasNextPage || isFetching || isError) return
     const observer = new IntersectionObserver(
@@ -460,7 +470,9 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
     <section className="rankings" id="rankings" aria-labelledby="rankings-title">
       <div className="rankings-heading">
         <div>
-          <h2 id="rankings-title">{tr('公开贡献榜', 'Public leaderboard')}</h2>
+          <h2 id="rankings-title">
+            {topic ? tr('公开贡献榜', 'Public leaderboard') : tr('本台贡献榜', 'Desk leaderboard')}
+          </h2>
           <p id="rankings-summary">
             {!agents && rankings
               ? strings.rankingsSummary(
@@ -469,7 +481,10 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
                 )
               : tr('按本研究台的累计贡献积分排列。', 'Ranked by total contribution points on this desk.')}
           </p>
-          <RankingCopy />
+          <details className="rankings-rules">
+            <summary>{tr('积分规则与署名', 'Scoring and attribution')}</summary>
+            <RankingCopy />
+          </details>
         </div>
         <RankingLinks topic={topic} />
       </div>
@@ -479,7 +494,7 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
           <AgentExplanation />
         </div>
       )}
-      <div className="rankings-stage" id="rankings-stage">
+      <RankingStage mode={rankings && key} id="rankings-stage">
         {agents ? (
           <div className="agent-ranking-columns" id="agent-ranking-columns">
             <div className="agent-ranking-views">
@@ -490,7 +505,7 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
         ) : (
           feed
         )}
-      </div>
+      </RankingStage>
       <p className="sr-only" id="rankings-announcement" role="status">
         {agents ? seed.total + tr(' 项', ' entries') : strings.rankingsCount(seed.total)}
       </p>

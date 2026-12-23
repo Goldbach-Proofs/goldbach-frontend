@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { motionEnabled, openReading } from '../features/desks/feedback'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
 import { lang, tr } from '../js/config.mjs'
@@ -242,7 +243,7 @@ function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
       {p.abstract && (
         <>
           <CardExcerpt>{lang === 'zh' && p.abstract_zh ? p.abstract_zh : p.abstract}</CardExcerpt>
-          <button className="paper-expand" aria-haspopup="dialog" onClick={() => detail.current.showModal()}>
+          <button className="paper-expand" aria-haspopup="dialog" onClick={(e) => openReading(e, detail)}>
             {tr('展开摘要', 'Full abstract')}
           </button>
           <dialog ref={detail} className="paper-detail" aria-label={p.title}>
@@ -551,7 +552,7 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
   const grid = useRef(null)
   const managing = Boolean(edit)
   useLayoutEffect(() => {
-    if (managing || !window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return
+    if (managing || !motionEnabled()) return
     const deck = grid.current
     const bounds = deck.getBoundingClientRect()
     const cards = Array.from(deck.children)
@@ -851,7 +852,7 @@ function Settings() {
 function PublicLibrary() {
   const list = useFrontend('papers')
   const account = useFrontend('account')
-  if (list.isPending) return <Loading />
+  if (list.isPending) return <Loading fill="rows" />
   if (list.isError)
     return <button onClick={() => list.refetch()}>{tr('加载失败，点击重试', 'Failed to load. Retry')}</button>
   return <Catalogue papers={list.data.papers} admin={account.data?.admin} />
@@ -865,23 +866,21 @@ export default function Papers() {
     <>
       <Navigation />
       <main id="main" className="shell paper-library">
-        <a href={manage ? publicPage : '/?lang=' + lang}>
-          ← {manage ? tr('科研成果', 'Research Results') : tr('返回首页', 'Home')}
-        </a>
-        <h1>{title}</h1>
-        {manage ? (
-          <Settings />
-        ) : (
-          <>
-            <p>
-              {tr(
-                '浏览论文、预印本与形式化证明。评级由社区管理员评定，仅供参考，不代表同行评审或获奖。',
-                'Explore papers, preprints and formal proofs. Community ratings do not imply peer review or awards.',
-              )}
-            </p>
-            <PublicLibrary />
-          </>
-        )}
+        {manage && <a href={publicPage}>← {tr('科研成果', 'Research Results')}</a>}
+        <div className="workspace-title">
+          <div>
+            <h1>{title}</h1>
+            {!manage && (
+              <p>
+                {tr(
+                  '浏览论文、预印本与形式化证明。评级由社区管理员评定，仅供参考，不代表同行评审或获奖。',
+                  'Explore papers, preprints and formal proofs. Community ratings do not imply peer review or awards.',
+                )}
+              </p>
+            )}
+          </div>
+        </div>
+        {manage ? <Settings /> : <PublicLibrary />}
       </main>
     </>
   )

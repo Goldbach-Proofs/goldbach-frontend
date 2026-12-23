@@ -1,5 +1,4 @@
 import { lang } from '../js/config.mjs'
-import { RecentUpdates } from './News'
 
 export function Story() {
   return lang === 'zh' ? (
@@ -133,7 +132,6 @@ export function Story() {
               </div>
             </li>
           </ol>
-          <RecentUpdates />
         </article>
       </section>
     </>
@@ -283,7 +281,6 @@ export function Story() {
               </div>
             </li>
           </ol>
-          <RecentUpdates />
         </article>
       </section>
     </>

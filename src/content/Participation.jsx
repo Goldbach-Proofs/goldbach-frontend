@@ -1,3 +1,4 @@
+import { Copy } from 'lucide-react'
 import { currentDeskPrompt, lang, sitePrompt, topic, tr } from '../js/config.mjs'
 
 function JoinButtons({ active }) {
@@ -5,14 +6,31 @@ function JoinButtons({ active }) {
     <div className="join-pill">
       <span className="live-count">
         <i className="live-light" aria-hidden="true" />
-        <strong id="live-hero">{active}</strong> {tr('个会话在线', 'active sessions')}
+        <strong id="live-hero">{active}</strong>
+        <span className="session-label">{tr('个会话在线', 'active sessions')}</span>
+        {!topic && <span className="session-short">{tr('在线', 'live')}</span>}
       </span>
-      <button type="button" id="copy-site-prompt">
-        {tr('复制提示词，参与全站研究', 'Copy prompt for all problems')} <span aria-hidden="true">⧉</span>
-      </button>
-      <button type="button" id="copy-prompt">
-        {tr('复制提示词，研究当前猜想', 'Copy prompt for this problem')} <span aria-hidden="true">⧉</span>
-      </button>
+      {!topic ? (
+        <>
+          <button type="button" id="copy-prompt">
+            <Copy size={16} aria-hidden />
+            {tr('复制哥猜研究提示词', 'Copy Goldbach prompt')}
+          </button>
+          <button type="button" id="copy-site-prompt">
+            <Copy size={16} aria-hidden />
+            {tr('复制全站选题提示词', 'Copy all-problems prompt')}
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" id="copy-site-prompt">
+            {tr('复制提示词，参与全站研究', 'Copy prompt for all problems')} <span aria-hidden="true">⧉</span>
+          </button>
+          <button type="button" id="copy-prompt">
+            {tr('复制提示词，研究当前猜想', 'Copy prompt for this problem')} <span aria-hidden="true">⧉</span>
+          </button>
+        </>
+      )}
     </div>
   )
 }
@@ -20,7 +38,7 @@ function JoinButtons({ active }) {
 function PromptDetails({ prompt }) {
   return (
     <>
-      <details className="join-instructions">
+      <details className="join-instructions" id="prompt-help">
         <summary>{tr('查看提示词', 'Instructions')}</summary>
         <p>
           {tr(
@@ -51,7 +69,7 @@ export function JoinInstructions({ active, prompt, invite }) {
         <section className="join-strip" id="join" aria-label="参与研究">
           <JoinButtons active={active} />
           <details className="join-instructions proofmesh-join">
-            <summary>尝试ProofMesh协作证明</summary>
+            <summary>{topic ? '尝试ProofMesh协作证明' : 'ProofMesh 协作'}</summary>
             <h3>ProofMesh是什么？</h3>
             <p>
               ProofMesh是为了本项目以及类似项目设计的agent协作基础设施，针对目前协作方式的诸多痛点做了针对性修复。在这里，你可以和其它加入者的agent一起构建一个agent集群，像subagent之间一样紧密合作共同攻关目标题目。无需手动选题，我们会根据你的模型能力为你智能分配适合的任务；你可以随时加入和退出，按照实际工作量计算贡献，无需担心无法证明出一个完整引理，你的贡献就被埋没。
@@ -87,7 +105,7 @@ export function JoinInstructions({ active, prompt, invite }) {
           <PromptDetails prompt={prompt} />
         </section>
         <details className="participation-guide" id="participation">
-          <summary>三步加入研究</summary>
+          <summary>{topic ? '三步加入研究' : '手动选题与 GitHub 授权'}</summary>
           <div className="participation-content">
             <p>人人都可以参与。查看引理和验证记录无需登录，选题和提交证明时请用自己的 GitHub 账号。</p>
             <ol className="participation-steps">
@@ -148,7 +166,7 @@ export function JoinInstructions({ active, prompt, invite }) {
         <section className="join-strip" id="join" aria-label="Join the research">
           <JoinButtons active={active} />
           <details className="join-instructions proofmesh-join">
-            <summary>Try collaborative proving with ProofMesh</summary>
+            <summary>{topic ? 'Try collaborative proving with ProofMesh' : 'ProofMesh'}</summary>
             <h3>What is ProofMesh?</h3>
             <p>
               ProofMesh is agent collaboration infrastructure designed for this project and others like it. It

@@ -1,0 +1,158 @@
+/* Organizations in the round. Participants line the inside of a sphere that
+   turns around the reader. Sponsors take turns on an orbit. The rotation itself
+   is in dome.mjs. Everything animated here is transform or opacity. */
+.org-stage {
+  position:relative; overflow:clip; contain:layout paint; isolation:isolate;
+  width:var(--page,100%); margin-inline:calc((100% - var(--page,100%)) / 2);
+  touch-action:pan-y pinch-zoom; user-select:none; cursor:grab;
+  --card:clamp(7.4rem, 6rem + 6vw, 13rem);
+  --mark:calc(var(--card) * .46);
+  --rise:calc(var(--mark) + 3.65rem);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent);
+}
+.org-stage[data-dragging] { cursor:grabbing; }
+/* Pointer capture belongs to the stage. Avoid hit-testing every moving logo. */
+.org-stage[data-dragging] :is(.dome-camera,.orbit-camera) { pointer-events:none; }
+.show-gauge { position:absolute; visibility:hidden; width:var(--card); height:var(--rise); }
+.show-gauge i { display:block; height:var(--mark); }
+.org-stage ul { margin:0; padding:0; list-style:none; }
+
+.plate {
+  position:relative; display:grid; justify-items:center; align-content:center; gap:.5rem;
+  width:100%; height:100%; color:var(--body); text-align:center; text-decoration:none; outline:none;
+  --lift:calc(var(--card) * .62);
+}
+/* Supersample text on ordinary screens. Balanced mode uses the native
+   resolution, keeping the geometry without allocating 4x the layer pixels. */
+@media (max-resolution:1.9dppx) and (min-width:900px) {
+  :root:not([data-effects=balanced]) .plate {
+    position:absolute; left:50%; top:50%; width:var(--card); height:var(--rise);
+    margin:calc(var(--rise) / -2) 0 0 calc(var(--card) / -2);
+    zoom:2; scale:.5; will-change:transform; --lift:calc(var(--card) * .31);
+  }
+}
+.plate-mark {
+  position:relative; display:grid; place-items:center; width:100%; height:var(--mark);
+  padding:.45rem .8rem; border-radius:.75rem; isolation:isolate;
+  background:var(--logo-plate); color:#58625a;
+  box-shadow:0 0 0 1px var(--plate-edge), 0 .7rem 1.6rem -.9rem var(--plate-shade);
+  --plate-edge:#ded9c8; --plate-shade:#2b3a2f66;
+}
+:root[data-theme=dark] .plate-mark { --plate-edge:#ffffff14; --plate-shade:#000c; }
+/* Many marks come on white. Let the plate's own colour through. */
+.plate-mark > * { grid-area:1 / 1; }
+.plate-mark img { width:100%; height:100%; min-width:0; min-height:0; object-fit:contain; mix-blend-mode:multiply; opacity:0; }
+.plate-mark img[data-ready] { opacity:1; }
+.plate-mark svg[data-waiting] { opacity:.2; }
+.plate-mark::after {
+  content:''; position:absolute; inset:0; border-radius:inherit; opacity:0; pointer-events:none;
+  box-shadow:0 0 0 1.5px var(--desk-gold), 0 0 0 5px rgb(227 197 128 / .2), 0 1.3rem 2.6rem -1rem var(--plate-shade);
+}
+.plate-name {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+  max-width:100%; min-height:2.7em; padding-inline:.15rem;
+  font-size:clamp(.74rem,.86vw,.94rem); line-height:1.35; overflow-wrap:anywhere; text-wrap:balance;
+}
+.plate > svg {
+  position:absolute; right:.42rem; top:calc((100% - var(--mark) - 3.2rem) / 2 + .42rem);
+  opacity:0; color:#7c6228; z-index:1;
+}
+
+/* The dome */
+.dome { height:calc(var(--rows) * var(--rise) * 1.13 + 3rem); }
+.dome[data-rows="1"] { --rows:1; }
+.dome[data-rows="2"] { --rows:2; }
+.dome[data-rows="3"] { --rows:3; }
+.dome::before, .orbit::before {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:radial-gradient(closest-side, color-mix(in srgb, var(--show-glow) 12%, transparent), color-mix(in srgb, var(--show-glow) 5%, transparent) 55%, transparent);
+}
+.org-stage { --show-glow:#3f986d; }
+.dome-camera, .orbit-camera { position:absolute; inset:0; }
+.dome-camera { perspective:var(--eye); }
+.dome-turn, .dome-ring, .seat, .orbit-plane, .orbit-plane ul, .orbit-seat { transform-style:preserve-3d; }
+.dome-turn, .dome-ring { position:absolute; width:0; height:0; }
+.dome-turn { left:50%; top:50%; will-change:transform; }
+.dome-ring { left:0; top:0; }
+.seat {
+  position:absolute; width:var(--card); height:var(--rise);
+  left:calc(var(--card) / -2); top:calc(var(--rise) / -2);
+  transform:rotateY(calc(var(--seat) * var(--step) * -1)) rotateX(calc(var(--latitude) * -1)) translateZ(calc(var(--radius) * -1));
+}
+.seat[data-away] { visibility:hidden; }
+.dome-lines { position:absolute; inset:0; overflow:visible; pointer-events:none; fill:none; }
+.dome-parallels { stroke:var(--gold-text); stroke-width:1; opacity:.32; }
+.dome-meridians { stroke:var(--show-glow); stroke-width:1; opacity:.16; stroke-dasharray:1 7; stroke-linecap:round; }
+
+/* The orbit */
+.orbit {
+  --card:clamp(9rem, 7rem + 5.4vw, 14.5rem);
+  --mark:calc(var(--card) * .5);
+  height:calc(var(--rise) * 1.7 + 4.4rem);
+}
+.orbit-camera { perspective:calc(var(--radius) * 3.1); }
+.orbit-plane {
+  position:absolute; left:50%; top:52%; width:0; height:0;
+  transform:translateZ(calc(var(--radius) * -1)) rotateX(calc(var(--tilt) * -1));
+}
+.orbit-seat {
+  position:absolute; width:var(--card); height:var(--rise);
+  left:calc(var(--card) / -2); top:calc(var(--rise) / -2);
+}
+.orbit-lines { position:absolute; inset:0; overflow:visible; pointer-events:none; fill:none; stroke:var(--gold-text); }
+.orbit-rings { stroke-width:1.1; opacity:.6; }
+.orbit-ticks { stroke-width:1; opacity:.42; }
+.orbit-bead {
+  position:absolute; width:.36rem; height:.36rem; left:-.18rem; top:calc(var(--mark) * .62 - .18rem); border-radius:50%; background:var(--desk-gold);
+  box-shadow:0 0 .5rem .12rem rgb(227 197 128 / .5);
+}
+/* The sun at the centre of the orbit. */
+.orbit-sun {
+  position:absolute; width:calc(var(--radius) * 1.1); height:calc(var(--radius) * 1.1);
+  left:calc(var(--radius) * -.55); top:calc(var(--radius) * -.55); border-radius:50%;
+  background:radial-gradient(closest-side, rgb(233 203 138 / .34), rgb(233 203 138 / .1) 44%, transparent);
+}
+.orbit-sun::after {
+  content:''; position:absolute; inset:calc(50% - 1.5rem); background:var(--desk-gold);
+  clip-path:polygon(50% 0, 55% 45%, 100% 50%, 55% 55%, 50% 100%, 45% 55%, 0 50%, 45% 45%);
+}
+.orbit-seat .plate-name { font-size:clamp(.8rem,.95vw,1rem); font-weight:500; opacity:0; }
+.orbit-seat[data-front] .plate-name { color:var(--ink); font-weight:600; }
+.orbit-seat[data-front] .plate-mark::after { opacity:1; }
+
+.plate:focus-visible .plate-mark { outline:2px solid var(--blue); outline-offset:4px; }
+
+@media (hover:hover) {
+  .org-stage:not([data-dragging],[data-coasting]) .seat:hover .plate { translate:0 0 var(--lift); }
+  .org-stage:not([data-dragging],[data-coasting]) :is(.seat,.orbit-seat):hover .plate-mark::after { opacity:1; }
+  .org-stage:not([data-dragging],[data-coasting]) :is(.seat,.orbit-seat):hover .plate > svg { opacity:1; }
+  .org-stage:not([data-dragging],[data-coasting]) .seat:hover .plate-name {
+    -webkit-line-clamp:4; color:var(--ink); background:var(--sheet); border-radius:.4rem;
+    min-height:0; padding:.12rem .5rem .18rem; box-shadow:0 0 0 1px var(--line-soft), var(--shadow-2);
+  }
+  .dome:not([data-dragging],[data-coasting]):has(.seat:hover) .seat:not(:hover) .plate { opacity:.46; }
+}
+.seat .plate:focus-visible { translate:0 0 var(--lift); }
+
+.plate { transition:translate .52s cubic-bezier(.2,.85,.25,1), opacity .4s var(--ease-out); }
+.plate-mark::after, .plate > svg { transition:opacity .3s var(--ease-out); }
+.plate-mark img { transition:opacity .5s var(--ease-out); }
+
+/* The first time it is in view, the plates fly in from the depth, middle first. */
+.org-stage:not([data-arrived]) :is(.plate,.orbit-lines,.orbit-bead,.orbit-sun,.dome-lines) { opacity:0; }
+.org-stage[data-arrived=now] .plate { animation:plate-arrive 1.05s cubic-bezier(.16,.84,.24,1) calc(var(--late) * 64ms) backwards; }
+.dome-lines, .orbit-lines, .orbit-sun { transition:opacity 1.4s var(--ease-out) .25s; }
+@keyframes plate-arrive {
+  from { opacity:0; transform:translateZ(calc(var(--radius) * -.9)) rotateX(-46deg); }
+  45% { opacity:1; }
+}
+
+@media (max-width:640px) {
+  .org-stage {
+    --rise:calc(var(--mark) + 3.2rem);
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);
+    mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);
+  }
+  .plate-mark { padding:.35rem .5rem; border-radius:.6rem; }
+}

@@ -1,0 +1,85 @@
+/* Workspace-only transitions. The browser owns history, keyboard input
+   and the top layer. No page, backdrop or list is cloned into the DOM. */
+@media (prefers-reduced-motion: no-preference) {
+  /* The tab bar stays put between sibling tabs. Entering a group, it slides
+     out from under the header, and it slides back when the group is left. */
+  :root[data-desk-shift] .workspace-tabs { view-transition-name: desk-tabs }
+  :root[data-desk-shift]::view-transition-group(desk-tabs) { animation: none; z-index: 1 }
+  :root[data-desk-shift]::view-transition-new(desk-tabs) { animation: none; mix-blend-mode: normal }
+  :root[data-desk-shift]::view-transition-old(desk-tabs) { display: none }
+  :root:is([data-desk-shift=open], [data-desk-shift=return])::view-transition-new(desk-tabs) {
+    animation: page-show .18s linear both;
+  }
+  :root[data-desk-shift]::view-transition-new(desk-tabs):only-child { animation: tabs-out .4s var(--unfold) both }
+  :root[data-desk-shift]::view-transition-old(desk-tabs):only-child {
+    display: block;
+    animation: tabs-back .22s var(--refold) both;
+  }
+  @keyframes tabs-out { from { transform: translateY(-101%) } to { transform: none } }
+  @keyframes tabs-back { from { transform: none } to { transform: translateY(-101%) } }
+
+  /* One stroke of gold runs along the header from the point that was pressed. */
+  :root[data-desk-shift] .workspace-head::after {
+    display: block;
+    transform-origin: var(--origin, 50% 0);
+    animation: head-stroke .44s linear both;
+    animation-timeline: auto;
+  }
+  @keyframes head-stroke {
+    from { transform: scaleX(0); opacity: 1; animation-timing-function: var(--ease-ink) }
+    68% { transform: none; opacity: 1 }
+    to { transform: none; opacity: 0 }
+  }
+
+  /* A newly opened page settles from the title down, once. Its rows follow on
+     their own as they load (staggerIn). Going back restores a section at once. */
+  .workspace-view:is([data-entry=open], [data-entry=next], [data-entry=previous]) > * > :not(dialog),
+  .workspace-head ~ main:not(.workspace-main) > :not(dialog) {
+    --step: 3;
+    animation: settle-in .5s var(--unfold) calc(var(--step) * 45ms + 30ms) backwards;
+  }
+  :is(.workspace-view[data-entry] > *, .workspace-head ~ main) > :first-child { --step: 0 }
+  :is(.workspace-view[data-entry] > *, .workspace-head ~ main) > :nth-child(2) { --step: 1 }
+  :is(.workspace-view[data-entry] > *, .workspace-head ~ main) > :nth-child(3) { --step: 2 }
+  .workspace-view[data-entry=next] { --slide: min(2rem, var(--gutter)); --rise: 0px }
+  .workspace-view[data-entry=previous] { --slide: max(-2rem, -1 * var(--gutter)); --rise: 0px }
+  /* The title was already there while the section's code was loading. */
+  .workspace-view[data-waited] > * > :first-child { animation: none }
+
+  .workspace-panel[open] .workspace-directory-groups section {
+    animation-duration: .25s;
+  }
+  .workspace-panel[open] .workspace-directory-groups section:nth-child(2) { animation-delay: 30ms }
+  .workspace-panel[open] .workspace-directory-groups section:nth-child(3) { animation-delay: 60ms }
+  .workspace-panel[open] .workspace-directory-groups section:nth-child(4) { animation-delay: 90ms }
+  .workspace-panel[open] .workspace-directory-groups section:nth-child(5) { animation-delay: 120ms }
+  .workspace-panel[open] .finder-input { animation: workspace-rise .2s var(--ease-out) backwards }
+  .workspace-panel .finder-choices [role=option] { transition: color .12s }
+  .workspace-panel .finder-choices [aria-selected=true] > svg { translate: 2px 0 }
+  .workspace-close svg { transition: rotate var(--t-2) var(--ease-out) }
+  .workspace-close:is(:hover,:focus-visible) svg { rotate: 12deg }
+}
+
+/* The destination's name is available immediately. Short loads never flash
+   a skeleton, and a slow chunk still has a stable heading and reserved space. */
+.workspace-main .workspace-wait strong {
+  display: block;
+  color: var(--ink);
+  font: 600 clamp(1.5rem,2.2vw,2.35rem)/1.28 var(--serif);
+}
+.workspace-main .workspace-wait .is-loading {
+  margin-top: 2rem;
+  min-height: 10rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: var(--sheet);
+}
+.workspace-main .workspace-wait .loading-space { min-height: 100svh }
+@media (prefers-reduced-motion:no-preference) {
+  .workspace-main .workspace-wait .is-loading { animation: wait-in .12s .15s backwards }
+  @keyframes wait-in { from {opacity:0} }
+}
+/* Keep the header stable while loading attached content and opening modals. */
+@supports (scrollbar-gutter: stable) {
+  html:has(.workspace-head) { scrollbar-gutter:stable }
+}

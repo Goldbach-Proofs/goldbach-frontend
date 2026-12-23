@@ -1,11 +1,10 @@
-import { useEffect, useRef } from 'react'
-import { eventTime, homePrompt, locale, strings, topic, tr } from '../js/config.mjs'
-import { GoldbachIntro, FormalTarget, StoryLink, GrhUpdate, DiscussionLink } from '../content/Introduction'
+import { useEffect } from 'react'
+import { eventTime, homePrompt, locale, strings, tr } from '../js/config.mjs'
+import { GrhUpdate } from '../content/Introduction'
 import { JoinInstructions } from '../content/Participation'
 import { Formula, Failure } from './Common'
-import { OriginNote, CreditsLine, CommunityRail } from './WebContent'
+import { CreditsLine, CommunityRail } from './WebContent'
 import { safeLink } from '../js/frontend.mjs'
-import { renderMathIn } from '../js/latex.mjs'
 import { DeskTitle } from '../features/desks/DeskTitle'
 
 const number = (value) => value?.toLocaleString(locale) ?? '—'
@@ -132,37 +131,27 @@ export function Overview({ query, site, profile }) {
   const { data } = query
   const { counts, desk } = data || {}
   const { title, formula, question, summary } = profile
-  const hero = useRef(null)
   const exponent = profile.features.metric === 'exponent'
   useEffect(() => {
     document.documentElement.classList.toggle('is-live', desk?.active > 0)
   }, [desk?.active])
-  useEffect(() => {
-    if (!topic) renderMathIn(hero.current)
-  }, [])
   return (
     <>
-      <section ref={hero} className="hero" aria-labelledby="page-title">
+      <section className="hero" aria-labelledby="page-title">
         <div className="hero-copy">
           <div className="hero-lead-bar">
             <CreditsLine credits={site?.credits} />
           </div>
-          {topic ? (
-            <>
-              <h1 id="page-title">
-                <DeskTitle title={title} />
-              </h1>
-              <Formula as="p" className="hero-question">
-                {question}
-              </Formula>
-              <Formula as="p" className="hero-description">
-                {summary}
-              </Formula>
-            </>
-          ) : (
-            <GoldbachIntro />
-          )}
-          {!topic && <OriginNote credits={site?.credits} />}
+          <h1 id="page-title">
+            <DeskTitle title={title} />
+          </h1>
+          <Formula as="p" className="hero-question">
+            {question}
+          </Formula>
+          <Formula as="p" className="hero-description">
+            {summary}
+          </Formula>
+
           <p className="hero-counters">
             <b id="hero-sessions">{number(desk?.sessions)}</b> {tr('次累计会话', 'agent sessions so far')}{' '}
             <span>·</span> <b id="hero-available">{number(data?.available)}</b>{' '}
@@ -172,7 +161,7 @@ export function Overview({ query, site, profile }) {
             <a className="button button-primary" href="#lemmas">
               {tr('查看研究地图', 'Explore the map')}
             </a>
-            {!topic && <DiscussionLink />}
+
             <a className="text-link hero-activity-link" href="#community">
               {tr('查看实时动态', 'Follow live activity')} <span aria-hidden="true">→</span>
             </a>
@@ -184,20 +173,16 @@ export function Overview({ query, site, profile }) {
             <h2 id="target-title">
               {exponent
                 ? tr('大素因子指数', 'Large prime factor exponent')
-                : topic
-                  ? tr('研究起点', 'Starting point')
-                  : tr('猜想的形式化目标', 'The formal target')}
+                : tr('研究起点', 'Starting point')}
             </h2>
-            <a href={topic ? '#roadmap' : '#lemmas'}>{tr('研究路线', 'Research roadmap')}</a>
+            <a href="#roadmap">{tr('研究路线', 'Research roadmap')}</a>
           </header>
           {exponent ? (
             <Exponent record={data?.lpf_record} baseline={profile.baseline} />
-          ) : topic ? (
+          ) : (
             <Formula whole inline={false} as="div" className="target-figure topic-formula">
               {formula}
             </Formula>
-          ) : (
-            <FormalTarget />
           )}
           <div className="target-progress" data-empty={counts?.accepted === 0 ? '' : undefined}>
             <div>
@@ -212,7 +197,7 @@ export function Overview({ query, site, profile }) {
           </div>
         </aside>
       </section>
-      <div className="desk-dashboard">
+      <div className="desk-dashboard" id="research-overview">
         <dl className="metrics">
           {counters.map(([key, label]) => (
             <div key={key}>
@@ -243,27 +228,23 @@ export function Overview({ query, site, profile }) {
             </div>
             <a href="#community">{tr('查看全部参与动态', 'View all activity')}</a>
           </section>
-          {topic ? (
-            <aside className="method-note">
-              <h2>
-                {profile.materials?.length
-                  ? tr('前期研究', 'Prior research')
-                  : tr('研究路线', 'Research roadmap')}
-              </h2>
-              <Formula as="p">{profile.background || summary}</Formula>
-              {profile.materials?.map((item, i) => {
-                const materialHref = safeLink(item.url)
-                return (
-                  <span key={i}>
-                    {i > 0 && ' · '}
-                    {materialHref ? <a href={materialHref}>{item.label}</a> : item.label}
-                  </span>
-                )
-              })}
-            </aside>
-          ) : (
-            <StoryLink />
-          )}
+          <aside className="method-note">
+            <h2>
+              {profile.materials?.length
+                ? tr('前期研究', 'Prior research')
+                : tr('研究路线', 'Research roadmap')}
+            </h2>
+            <Formula as="p">{profile.background || summary}</Formula>
+            {profile.materials?.map((item, i) => {
+              const materialHref = safeLink(item.url)
+              return (
+                <span key={i}>
+                  {i > 0 && ' · '}
+                  {materialHref ? <a href={materialHref}>{item.label}</a> : item.label}
+                </span>
+              )
+            })}
+          </aside>
           <GrhUpdate />
         </div>
         <CommunityRail site={site} />

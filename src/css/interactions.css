@@ -1,0 +1,287 @@
+/* Details that carry the home palette into the desk. Hover is an
+   enhancement. Focus, state, links and reading position work without it. */
+.workspace-head .brand:is(:hover,:focus-visible) .wordmark {
+  filter: brightness(1.14) drop-shadow(0 0 5px color-mix(in srgb,var(--desk-gold) 40%,transparent));
+}
+[data-line][data-previewing] > :is([aria-current],.is-current) {
+  box-shadow: inset 0 -2px color-mix(in srgb,var(--gold-text) 50%,transparent);
+}
+.workspace-tabs [data-line][data-previewing] > [aria-current] {
+  box-shadow: inset 0 -2px color-mix(in srgb,var(--blue) 50%,transparent);
+}
+.workspace-panel .finder-choices {
+  position: relative;
+  isolation: isolate;
+}
+.finder-choices[data-tracked]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--choice-h);
+  transform: translateY(var(--choice-y));
+  pointer-events: none;
+  border-radius: .55rem;
+  background: var(--surface-tint);
+  z-index: -1;
+}
+.finder-choices[data-tracked] [role=option][aria-selected=true] {
+  background: transparent;
+  color: var(--blue);
+  box-shadow: inset 2px 0 currentColor;
+}
+.workspace-panel .finder-choices [aria-selected=true] > svg,
+.workspace-panel .finder-choices [aria-selected=true] strong { color: var(--blue) }
+.finder-input:focus-within > svg, .status-form label:focus-within > svg { color: var(--blue) }
+
+.workspace-main .is-loading { min-height: 4.6rem }
+.workspace-head ~ main :is(.loading-rows,.loading-space) { min-height: 100svh }
+.workspace-head ~ main .loading-rows::before, .workspace-head ~ main .loading-rows::after {
+  inset-block: 0;
+  height: auto;
+  border-radius: 0;
+  mask: linear-gradient(#000 .62rem,transparent 0) 0 1.25rem / 100% 4.6rem repeat-y;
+}
+.workspace-head ~ main .loading-rows::after { mask-position: 0 2.55rem }
+/* About the height of the two group cards that replace it. */
+.workspace-main .group-page .is-loading { min-height: 25.75rem }
+.workspace-main .lemma-table .empty-state { text-align: start }
+.workspace-main .lemma-table tbody { min-height: 6rem }
+.workspace-main :is(.log,.lemma-table tbody,.status-block)[aria-busy=true] {
+  cursor: progress;
+}
+.workspace-main :is(.lemma-table tr[data-task-row] td:first-child,.status-row,.digest-counts a) {
+  position: relative;
+}
+.workspace-main :is(.lemma-table tr[data-task-row] td:first-child,.status-row)::before {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  inset: 1.1rem auto auto 0;
+  width: 2px;
+  height: min(2.5rem,65%);
+  background: var(--gold-text);
+  transform: scaleY(0);
+  transform-origin: center top;
+}
+.workspace-main .status-row[data-task-row]::before { left: -.5rem }
+.workspace-main :is(.lemma-table td:first-child,.status-row):has(:is(.statement-link,.status-statement):is(:hover,:focus-visible))::before { transform:scaleY(1) }
+.workspace-main :is(.lemma-table td:first-child,.status-row):has(:is(.statement-link,.status-statement):is(:hover,:focus-visible)) :is(.statement-id,.status-top code),
+.workspace-main :is(.statement-id,.status-top code):hover { color:var(--gold-text) }
+.workspace-main :is(.statement-link,.status-statement):is(:focus-visible,:hover) {
+  color: var(--blue);
+  text-decoration: none;
+}
+.workspace-main :is(.log article,.activity-item):is(:hover,:focus-within) { background:var(--surface-tint) }
+.workspace-main :is(.evidence-link,summary,.pager-btn:enabled):is(:hover,:focus-visible) { color:var(--blue) }
+.workspace-main .evidence-link:is(:hover,:focus-visible) { text-decoration: underline; text-underline-offset:.18em }
+.evidence-link .external-arrow { display:inline-block }
+#recent-runs { display:flex; align-items:center; gap: .75rem; flex-wrap:wrap }
+#recent-runs .reveal-runs {
+  font: 600 var(--text-sm)/1.5 var(--sans,system-ui);
+  padding:.15rem .55rem;
+  border-radius: .45rem;
+  color:var(--blue);
+  border:1px solid var(--line);
+  background:var(--blue-pale);
+}
+#recent-runs .reveal-runs:hover { border-color: currentColor }
+.workspace-main :is(.manifest,.watch-aside details,.ranking-impact-method,.rankings-rules) summary { list-style: none }
+.workspace-main :is(.manifest,.watch-aside details,.ranking-impact-method,.rankings-rules) summary::-webkit-details-marker {display:none}
+.workspace-main :is(.manifest,.watch-aside details,.ranking-impact-method,.rankings-rules) > summary::before {
+  content:"";
+  display:inline-block;
+  width:.4em;
+  height:.4em;
+  margin:0 .7em .14em .12em;
+  border-right:1.5px solid currentColor;
+  border-bottom:1.5px solid currentColor;
+  transform:rotate(-45deg);
+}
+.workspace-main details:is(.manifest,.watch-aside details,.ranking-impact-method,.rankings-rules)[open] > summary::before { transform:rotate(45deg) }
+.workspace-main .manifest[open] summary {color:var(--blue)}
+.workspace-main .manifest pre { overscroll-behavior-inline:contain }
+
+@media (prefers-reduced-motion:no-preference) {
+  .workspace-head .brand .wordmark { transition:filter .16s }
+  .finder-choices[data-tracked]::before {
+    transition:transform .155s var(--ease-out),height .15s var(--ease-out);
+  }
+  .workspace-main :is(.manifest,.watch-aside details,.ranking-impact-method,.rankings-rules) > summary::before {
+    transition: transform .17s var(--ease-out);
+  }
+  .workspace-main .is-loading::before, .workspace-main .is-loading::after {
+    animation: shimmer 1.5s var(--ease-in-out) .15s infinite, indicate-loading .1s .15s backwards;
+  }
+  .workspace-main .is-loading::after { animation-delay: .33s, .15s }
+  @keyframes indicate-loading {from {opacity:0}}
+  .workspace-main :is(.log article,.activity-item,.status-row,.statement-link,.statement-id,
+    .status-statement,.status-top code,.evidence-link,summary,.digest-counts a,.digest-now a),
+  .workspace-directory-groups a, .workspace-actions :is(a,button) {
+    transition: background-color .14s, border-color .14s, color .14s, scale .12s var(--ease-out);
+  }
+  .workspace-main :is(.lemma-table tr[data-task-row] td:first-child,.status-row)::before {
+    transition: transform .18s var(--ease-out);
+  }
+  .workspace-main :is(.pager-btn,.status-form button,.status-statement,.digest-now a,.task-save button) svg,
+  .evidence-link .external-arrow, .workspace-foot button svg {
+    transition:translate .16s var(--ease-out), scale .16s var(--ease-out);
+  }
+  .workspace-main :is(.status-form button,.status-statement,.digest-now a):is(:hover,:focus-visible) svg { translate: 2px 0 }
+  .evidence-link:is(:hover,:focus-visible) .external-arrow { translate: 2px -2px }
+  .workspace-main .pager-btn:enabled:is([id$="-next"],[id$="-last"]):hover svg { translate:2px 0 }
+  .workspace-main .pager-btn:enabled:is([id$="-prev"],[id$="-first"]):hover svg { translate:-2px 0 }
+  .workspace-head :is(button:enabled,.workspace-join):active,
+  .workspace-panel button:enabled:active,
+  .workspace-main :is(.status-form button,.status-caption button,.group-actions button,.task-save button,.pager-btn,.page-controls button,.button):enabled:active,
+  .workspace-main .prelude[data-still=false] :is(.prelude-link,.prelude-social,.prelude-controls button:enabled,.home-tools a):active {
+    scale:.98;
+    transition-duration:80ms;
+  }
+  .prelude .home-tools a { transition:scale var(--t-1) var(--ease-out) }
+  .finder-input,.workspace-main :is(.search-field input,.state-field select,.route-field select,.rarity-field select,.status-form label,.prelude input) {
+    transition:box-shadow .17s,border-color .15s;
+  }
+  .workspace-main :is(.search-field input,.state-field select,.route-field select,.rarity-field select):focus {
+    box-shadow:0 0 0 3px var(--blue-pale);
+    border-color:var(--blue);
+  }
+  .workspace-main .task-save button:hover svg { scale:1.1 }
+  .workspace-main .task-save button:active svg { scale:.86 }
+}
+
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  /* A single pass starts from the side the pointer entered. The map CTA
+     already has an absolute position, preserve its mobile centering. */
+  .workspace-join, .prelude-actions .prelude-link { position:relative }
+  :is(.workspace-join,.prelude-link)[data-sweep] { overflow:clip }
+  :is(.workspace-join,.prelude-link)[data-sweep]::after {
+    content:"";
+    pointer-events:none;
+    position:absolute;
+    inset:-100% auto -100% 0;
+    width:48%;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.23),transparent);
+    animation:action-sweep .42s .09s var(--ease-out) both;
+  }
+  :is(.workspace-join,.prelude-link)[data-sweep=back]::after { animation-direction: reverse }
+  @keyframes action-sweep {
+    from { transform: translateX(-165%) skewX(-18deg) }
+    to { transform: translateX(290%) skewX(-18deg) }
+  }
+  .prelude[data-still=false] .prelude-social:hover .lucide-messages-square path {
+    animation:talk-back .39s .1s var(--ease-out);
+  }
+  .prelude[data-still=false] .prelude-social:hover .lucide-messages-square path:last-child {
+    --reply:1.3px;
+    animation-delay:.14s;
+  }
+  @keyframes talk-back { 45% {translate:var(--reply,-1.3px) var(--reply,-1.3px)} }
+  .prelude[data-still=false] .home-tools a:hover > svg:last-child { transform:translateX(3px) }
+  :is(.prelude[data-still=false] .home-tools a,.workspace-actions .watch-link):hover .lucide-activity path {
+    --draw-length: 46;
+    stroke-dasharray: var(--draw-length);
+    animation: draw-once .43s .1s var(--ease-out);
+  }
+  .prelude[data-still=false] .home-tools a:hover .lucide-orbit { animation:orbit-step .56s .1s var(--ease-out) }
+  .prelude[data-still=false] .home-tools a:hover .lucide-library-big path:last-child {
+    transform-origin: 17px 20px;
+    animation: open-book .48s .1s var(--ease-out);
+  }
+  .prelude[data-still=false] .home-tools a:hover .lucide-clipboard-check path:last-child {
+    --draw-length: 10;
+    stroke-dasharray:var(--draw-length);
+    animation: draw-once .34s .1s var(--ease-out);
+  }
+  @keyframes draw-once { 0% { stroke-dashoffset: var(--draw-length); opacity:.25 } to {stroke-dashoffset:0; opacity:1} }
+  @keyframes orbit-step { 53% { rotate: 31deg } }
+  @keyframes open-book { 53% { rotate:8deg } }
+  @supports (mask-composite:exclude) {
+    .digest-counts a::after {
+      content:"";
+      position:absolute;
+      pointer-events:none;
+      inset:0;
+      padding:1.5px;
+      background:radial-gradient(circle 105px at var(--edge-x,0px) var(--edge-y,0px),var(--gold-text),transparent);
+      mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite:exclude;
+      opacity:0;
+      transition:opacity .18s;
+    }
+    .digest-counts a[data-lit]:hover::after { opacity:1 }
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .workspace-main :is(.button,.pager-btn,.page-controls button,.rankings-modes button,.ranking-copy):is(:hover,:active) {
+    transform:none;
+    translate:none;
+    scale:none;
+  }
+  .digest-counts a::after, [data-sweep]::after { display:none }
+}
+@media (forced-colors:active) {
+  .finder-choices [aria-selected=true], [data-line] [aria-current] { outline:2px solid Highlight; outline-offset:-2px }
+}
+@media (max-width:760px), (pointer:coarse) {
+  .workspace-main :is(.status-caption,.task-save,.page-controls,.group-actions) button,
+  .workspace-panel :is(.switch-find,.workspace-close), .workspace-head .workspace-actions .util-icon,
+  .workspace-main :is(.pager-btn,.evidence-link,.manifest summary,.library-presets button) {
+    min-height: 44px;
+  }
+  .workspace-main :is(.pager-btn,.evidence-link,.manifest summary),
+  .workspace-panel .workspace-close { min-width:44px }
+  .workspace-main :is(.manifest summary,.evidence-link) { display:inline-flex; align-items:center; gap:.2rem }
+  .workspace-main .log-entry .verdict {align-self:center}
+  .workspace-main .status-statement {min-height:44px}
+}
+
+/* The text remains in place. Each milestone lights once on entering the
+   reading area. Direct links and reduced-motion visitors see it immediately. */
+.workspace-main .story-timeline > li[data-reading]::before { animation:none }
+.workspace-main :is(.ranking-row,.donations-feed .entry):is(:hover,:focus-within) {
+  background-color:var(--surface-tint);
+}
+.workspace-main .ranking-row:is(:hover,:focus-within) :is(.ranking-name,.ranking-score),
+.workspace-main .donations-feed .entry:is(:hover,:focus-within) :is(.who strong,.amount:not(.hidden)) {
+  color:var(--blue);
+}
+.workspace-main .ranking-row a:is(:focus-visible,:hover) { text-decoration:underline; text-underline-offset:.18em }
+.workspace-main .group-door strong {user-select:text}
+.workspace-foot button span {display:inline-block}
+
+@media (prefers-reduced-motion:no-preference) {
+  .workspace-main .story-timeline > li[data-reading]::before,
+  .workspace-main .story-news > li[data-reading]::after {
+    transition:background-color .2s, box-shadow .4s var(--ease-out),scale .32s var(--ease-out);
+  }
+  .workspace-main .story-timeline > li[data-reading=ahead]::before,
+  .workspace-main .story-news > li[data-reading=ahead]::after {
+    background:var(--line-strong);
+    scale:.8;
+  }
+  .workspace-main .story-timeline > li[data-reading=reached]::before,
+  .workspace-main .story-news > li[data-reading=reached]::after {
+    background:var(--gold-text);
+    animation:light-date .46s var(--ease-out);
+  }
+  @keyframes light-date {
+    from { box-shadow:0 0 0 1px var(--paper),0 0 0 3px var(--desk-gold) }
+    to { box-shadow:0 0 0 4px var(--paper),0 0 0 13px transparent }
+  }
+  .workspace-main li[data-reading=reached] > :is(time,.timeline-date) { animation:time-ink .48s ease-out }
+  @keyframes time-ink {from {color:var(--gold-text)}}
+  .workspace-main :is(.ranking-name,.ranking-score,.ranking-row,.donations-feed .entry,.donations-feed .amount) {
+    transition:background-color .15s, color .15s;
+  }
+  .workspace-main .rankings-modes.pill-ready::before {transition-duration:.19s}
+  .workspace-main :is(.group-actions a svg,.donations-cta .arrow), .workspace-foot button span {
+    transition:translate .16s var(--ease-out);
+  }
+  .workspace-main :is(.group-actions a,.donations-cta):is(:hover,:focus-visible) :is(svg,.arrow) { translate:2px -2px }
+  .workspace-foot button:is(:hover,:focus-visible) span {translate:0 -2px}
+  .workspace-main .group-actions .lucide-check {animation:check-in .22s var(--ease-out)}
+  @keyframes check-in {from {opacity:.15;scale:.72} 60% {scale:1.1}}
+  .workspace-main button[id^=copy-] { transition:scale .14s var(--ease-out),background-color .17s,color .17s }
+  .workspace-main button[id^=copy-]:enabled:active {scale:.98;transition-duration:80ms}
+}

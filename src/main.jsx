@@ -1,3 +1,4 @@
+import './js/effects.mjs'
 import { lazy, Suspense, Component } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -6,10 +7,11 @@ import { lang, tr } from './js/config.mjs'
 import { Loading } from './components/Common'
 import { useTitle } from './hooks'
 import { publicReadPolicy } from './api/http.mjs'
+import './js/origin.mjs'
 import './css/site.css'
 
 const pages = {
-  desk: lazy(() => import('./pages/Desk')),
+  desk: lazy(() => (route.topic ? import('./pages/Desk') : import('./pages/Workspace'))),
   directory: lazy(() => import('./pages/Directory')),
   ratings: lazy(() => import('./pages/Ratings')),
   papers: lazy(() => import('./pages/Papers')),

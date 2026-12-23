@@ -50,7 +50,18 @@
 .rm-matches { gap: 1.25rem; font-size: .85rem; margin-bottom: .9rem; }
 .rm-matches strong { white-space: nowrap; }
 .research-map-v4 .rm-matches button, .research-map-v4 .rm-empty button { color: var(--blue); text-decoration: underline; text-underline-offset: .22rem; }
-.rm-matches [data-result-gap] { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+/* Clamp the preview at a word or formula boundary, keeping exponents with their base. */
+.rm-matches [data-result-gap] {
+  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+.rm-matches [data-result-gap] .katex { display: inline-block; white-space: nowrap; }
 .rm-empty { justify-content: center; min-height: 12rem; color: var(--muted); flex-wrap: wrap; }
 
 /* The page of routes follows the selection, including jumps from adjacent nodes. */
@@ -87,7 +98,7 @@
   text-align: start;
 }
 .rm-entry .rm-number { color: var(--muted); font: .8rem var(--mono); }
-.rm-select strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 650 .98rem/1.45 var(--serif); }
+.rm-select strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 600 .98rem/1.45 var(--sans); }
 .rm-select[aria-pressed="true"] :is(.rm-number, strong) { color: var(--green); }
 .rm-entry-progress { grid-column: 2; display: flex; gap: .6rem; align-items: center; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rm-meter { display: block; height: .34rem; background: var(--map-track-bar); border-radius: var(--r-pill); overflow: hidden; }
@@ -181,7 +192,7 @@
 .rm-rose { position: absolute; inset: 0; width: 100%; pointer-events: none; filter: var(--route-glow); }
 .rm-hub strong { font: 400 calc(var(--dial) * .117)/1.15 var(--serif); color: var(--ink); }
 .rm-hub i:last-child { color: var(--gold); }
-.rm-hub span { display: inline-flex; justify-content: center; align-items: center; gap: .24rem; font: 600 clamp(.73rem, 1vw, 1rem) var(--serif); }
+.rm-hub span { display: inline-flex; justify-content: center; align-items: center; gap: .24rem; font: 600 clamp(.73rem, 1vw, 1rem) var(--sans); }
 .rm-orbit { animation: rm-revolve 44s linear infinite; }
 .rm-sky .rm-topic {
   --icon: clamp(3.55rem, 4.55vw, 4.7rem);
@@ -225,13 +236,13 @@
 .rm-topic:is(:hover,:focus-visible) .rm-emblem { background: color-mix(in srgb, var(--tone) 15%, var(--route-control)); transform: scale(1.1); }
 .rm-topic:is(:hover,:focus-visible) strong { color: var(--tone); }
 .rm-topic-copy { display: grid; justify-items: center; gap: .27rem; }
-.rm-topic-copy strong { font: 700 clamp(1.1rem,1.47vw,1.5rem)/1.38 var(--serif); text-wrap: balance; }
+.rm-topic-copy strong { font: 600 clamp(1.1rem,1.47vw,1.5rem)/1.38 var(--sans); text-wrap: balance; }
 .rm-topic-copy > span { color: var(--body); font-size: clamp(.8rem,.97vw,1rem); text-wrap: balance; line-height: 1.45; }
 .rm-topic-copy b { display: flex; align-items: center; gap: .15rem; font: 600 .85rem/1.5 var(--sans); color: var(--tone); }
 .rm-sky-note { position: absolute; inset-inline: 0; bottom: .88rem; color: var(--muted); font-size: .76rem; text-align: center; }
 .rm-question { display: flex; flex-direction: column; padding: clamp(1.25rem, 1.95vw, 2.1rem); background: var(--sheet); }
 .rm-eyebrow, .rm-question button, .rm-example span + span { display: flex; align-items: center; gap: .55rem; }
-.rm-eyebrow { font-size: .85rem; color: var(--gold-text); font-weight: 650; }
+.rm-eyebrow { font-size: .85rem; color: var(--gold-text); font-weight: 600; }
 .rm-question h3 { font-size: clamp(1.35rem, 1.8vw, 1.9rem); line-height: 1.42; margin: .75rem 0 1.12rem; text-wrap: pretty; }
 .rm-question .rm-example { background: var(--surface-tint); padding: .78rem .95rem; border-radius: var(--r-sm); justify-content: space-between; color: var(--muted); }
 .rm-example:hover svg { transform: rotate(90deg); }
@@ -305,15 +316,15 @@
 .rm-brief p { color: var(--body); line-height: 1.65; font-size: .89rem; text-wrap: pretty; }
 .rm-brief > div { display: flex; align-items: center; flex-shrink: 0; gap: 1rem; margin-left: auto; }
 .rm-brief .rm-gold-link { color: var(--gold); font-size: .86rem; }
-.rm-sky .rm-light-btn { padding: .68rem .88rem; background: var(--blue); border-radius: var(--r-sm); color: var(--btn-primary-ink); font: 650 .89rem var(--sans); white-space: nowrap; }
+.rm-sky .rm-light-btn { padding: .68rem .88rem; background: var(--blue); border-radius: var(--r-sm); color: var(--btn-primary-ink); font: 600 .89rem var(--sans); white-space: nowrap; }
 .rm-sky .rm-light-btn:hover { background: var(--blue-strong); }
 
 /* The full graph can be explored without taking over ordinary page scrolling. */
 .rm-network-plot { position: relative; flex: 1; min-height: 23rem; }
 .rm-plot { cursor: grab; }
 .rm-plot:active { cursor: grabbing; }
-.rm-plot text { font-weight: 550; fill: var(--ink); stroke: var(--route-outline); paint-order: stroke; pointer-events: none; }
-.rm-plot text.is-active { fill: var(--gold); font-weight: 700; }
+.rm-plot text { font-weight: 600; fill: var(--ink); stroke: var(--route-outline); paint-order: stroke; pointer-events: none; }
+.rm-plot text.is-active { fill: var(--gold); font-weight: 600; }
 .rm-plot line { transition: opacity var(--t-2); }
 .rm-plot .is-linked { stroke-width: 1.5; }
 .rm-star { cursor: pointer; transition: opacity var(--t-2); }
@@ -356,6 +367,8 @@
 .rm-halo { animation: rm-spark 2s ease-in-out infinite; }
 .rm-visual[data-motion="false"] :is(.rm-halo, .rm-orbit) { animation-play-state: paused; }
 .rm-visual[data-motion="false"] .rm-emblem::after { animation-play-state: paused; }
+:root[data-effects="low"] .rm-sky { --route-glow: none; }
+:root[data-effects="low"] .rm-star.is-active circle { filter: none; }
 .rm-visual[data-motion="false"] :is(.rm-topic > *, .rm-node button, .rm-highlight h3, .rm-example span:first-child) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .rm-visual *, .rm-emblem::after { animation: none !important; }

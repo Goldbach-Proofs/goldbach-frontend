@@ -209,3 +209,9 @@ button.environment::before {content:"";position:absolute;left:-4px;height:19px;b
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
+
+/* Follow the public site’s performance preference without changing console controls. */
+:root[data-effects="low"] :is(button,.stat.panel) { transition: none; }
+:root[data-effects="low"] .spin { animation: none; opacity: .6; }
+:root[data-effects="low"] .drawer .shade,
+:root[data-effects="low"] dialog::backdrop { backdrop-filter: none; }

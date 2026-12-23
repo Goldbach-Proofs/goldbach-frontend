@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { lang, locale, problemFlag, repository, strings, tr } from '../js/config.mjs'
+import { lang, locale, problemFlag, repository, strings, topic, tr } from '../js/config.mjs'
 import { invalidateTasks, taskQuery } from '../api/tasks.mjs'
 import { fetchPublicJson } from '../api/http.mjs'
 import { fetchHardFlagPermission, submitHardFlag } from '../js/api.mjs'
@@ -24,6 +24,9 @@ import {
 import { renderMathIn } from '../js/latex.mjs'
 import { safeLink } from '../js/frontend.mjs'
 import { Failure, Formula, Loading, RunLink } from './Common'
+import { markReturn, useExitValue, useGrowth } from '../features/desks/feedback'
+import { openDialog } from '../js/origin.mjs'
+import { SaveTask } from '../features/desks/SavedTasks'
 import { BattleRatingChip, BattleRatingPanel } from './BattleRatingWidgets'
 import { RatingLabelChip, TaskRatingPanel } from './RatingWidgets'
 
@@ -233,6 +236,7 @@ function Detail({ gap, programs, unavailable, stale }) {
         <code>{gap.id}</code>
         {stale ? <span>{tr('上次加载的详情', 'Last loaded details')}</span> : <Verdict gap={gap} />}
         <Badges gap={gap} showNoRatings />
+        {!topic && <SaveTask id={gap.id} />}
       </div>
       <Formula as="h3">{localize(gap.plain_statement, lang)}</Formula>
       <Formula as="p" className="detail-context">
@@ -342,7 +346,12 @@ function ImpactScore({ gap }) {
       if (task?.id !== gap.id || task.impact?.task_id !== gap.id) return null
       const { status, base_points, contributor_count, imports } = task.impact
       if (status !== 'settled') return { status }
-      return { status, base_points, contributor_count, imports: imports?.map(({ module, handle, status }) => ({ module, handle, status })) }
+      return {
+        status,
+        base_points,
+        contributor_count,
+        imports: imports?.map(({ module, handle, status }) => ({ module, handle, status })),
+      }
     },
   })
   const impact = gap.impact ?? query.data
@@ -351,9 +360,10 @@ function ImpactScore({ gap }) {
   const count = Number(impact.contributor_count) || 0
   const base = Number(impact.base_points) || 0
   const imports = settled && Array.isArray(impact.imports) ? impact.imports : []
-  const share = count > 0 && base % count === 0
-    ? (base / count).toLocaleString(locale)
-    : `${base.toLocaleString(locale)} / ${count}`
+  const share =
+    count > 0 && base % count === 0
+      ? (base / count).toLocaleString(locale)
+      : `${base.toLocaleString(locale)} / ${count}`
   return (
     <section className="detail-impact" aria-label={tr('影响分', 'Impact points')}>
       <h3>{tr('本题影响分', 'Impact points from this proof')}</h3>
@@ -365,7 +375,12 @@ function ImpactScore({ gap }) {
           )}
         </p>
       ) : settled ? (
-        <p>{tr('本次证明没有直接导入平台已验证的前人代码，不产生影响分。', 'This proof has no direct imports from earlier verified platform code, so it adds no impact points.')}</p>
+        <p>
+          {tr(
+            '本次证明没有直接导入平台已验证的前人代码，不产生影响分。',
+            'This proof has no direct imports from earlier verified platform code, so it adds no impact points.',
+          )}
+        </p>
       ) : (
         <p>
           {tr(
@@ -393,7 +408,10 @@ function ImpactScore({ gap }) {
         </details>
       )}
       <p className="detail-impact-note">
-        {tr('只追溯一层直接 import；账号去重，间接 import 不计。', 'Only one hop of direct imports counts. Accounts are deduplicated and indirect imports do not count.')}
+        {tr(
+          '只追溯一层直接 import；账号去重，间接 import 不计。',
+          'Only one hop of direct imports counts. Accounts are deduplicated and indirect imports do not count.',
+        )}
       </p>
     </section>
   )
@@ -401,49 +419,106 @@ function ImpactScore({ gap }) {
 
 export function TaskDialog({ id, onClose, programs }) {
   const ref = useRef(null)
-  const query = useQuery(taskQuery(id))
-  useEffect(() => {
+  const trigger = useRef(null)
+  const opened = useRef(false)
+  const closeRequested = useRef(false)
+  const visible = useExitValue(id)
+  const query = useQuery({ ...taskQuery(visible), enabled: !!id })
+  const [missing, setMissing] = useState(false)
+  useLayoutEffect(() => {
     const dialog = ref.current
-    if (id && !dialog.open) dialog.showModal()
-    if (!id && dialog.open) dialog.close()
-    dialog.querySelector('#lemma-detail-content').scrollTop = 0
+    if (id) {
+      setMissing(false)
+      opened.current = true
+      closeRequested.current = false
+      if (!dialog.open) {
+        const source = document.activeElement
+        trigger.current = source?.matches('button,a,input,[tabindex="0"]') ? source : null
+        openDialog(dialog, trigger.current)
+      }
+      dialog.querySelector('#lemma-detail-content').scrollTop = 0
+      return
+    }
+    if (dialog.open) dialog.close()
+    if (!opened.current) return
+    opened.current = false
+    const source = trigger.current
+    trigger.current = null
+    if (document.querySelector('dialog[open]')) return
+    if (source?.isConnected && source.getClientRects().length) {
+      source.focus({ preventScroll: true })
+      if (source.hasAttribute('data-pin-id'))
+        source.dispatchEvent(new Event('goldbach:detail-return', { bubbles: true }))
+      else markReturn(source)
+      // The browser can reset focus to body on a restored fragment (#library)
+      // after React commits. Never steal it from a newer activation.
+      const frame = requestAnimationFrame(() => {
+        if (source.isConnected && document.activeElement === document.body && !dialog.open)
+          source.focus({ preventScroll: true })
+      })
+      return () => cancelAnimationFrame(frame)
+    } else {
+      const target = document.querySelector('#library-title,.watch-page h1,#lemmas h2')
+      if (target) {
+        target.tabIndex = -1
+        target.focus({ preventScroll: true })
+        if (source) setMissing(true)
+      }
+    }
   }, [id])
+  useGrowth(ref, id ? query.status : null)
   return (
-    <dialog
-      className="lemma-dialog"
-      id="lemma-detail"
-      ref={ref}
-      onClose={onClose}
-      aria-labelledby="lemma-detail-title"
-    >
-      <div className="lemma-detail-header">
-        <h2 id="lemma-detail-title">{tr('引理详情', 'Lemma details')}</h2>
-        <form method="dialog">
-          <button type="submit">{tr('关闭', 'Close')}</button>
-        </form>
-      </div>
-      <div className="lemma-detail-content" id="lemma-detail-content">
-        {id && query.isError && (
-          <Failure
-            query={query}
-            text={
-              query.error.status === 404
-                ? tr('该引理已不可用。', 'This lemma is no longer available.')
-                : undefined
-            }
-          />
-        )}
-        {id && query.data && (
-          <Detail
-            key={id}
-            gap={query.data}
-            programs={programs}
-            stale={query.isError}
-            unavailable={query.isError || query.isFetching}
-          />
-        )}
-        {id && query.isPending && <Loading />}
-      </div>
-    </dialog>
+    <>
+      {missing && (
+        <span className="sr-only" role="status">
+          {tr(
+            '原条目已不在当前列表，已返回标题。',
+            'The original item is no longer in this list. Focus returned to the heading.',
+          )}
+        </span>
+      )}
+      <dialog
+        className="lemma-dialog"
+        id="lemma-detail"
+        ref={ref}
+        onClose={(e) => {
+          // A queued close from Back can arrive after Forward and Escape.
+          // Only one event may request history.back() for this opening.
+          if (!id || e.currentTarget.open || closeRequested.current) return
+          closeRequested.current = true
+          onClose()
+        }}
+        aria-labelledby="lemma-detail-title"
+      >
+        <div className="lemma-detail-header">
+          <h2 id="lemma-detail-title">{tr('引理详情', 'Lemma details')}</h2>
+          <form method="dialog">
+            <button type="submit">{tr('关闭', 'Close')}</button>
+          </form>
+        </div>
+        <div className="lemma-detail-content" id="lemma-detail-content">
+          {visible && query.isError && (
+            <Failure
+              query={query}
+              text={
+                query.error.status === 404
+                  ? tr('该引理已不可用。', 'This lemma is no longer available.')
+                  : undefined
+              }
+            />
+          )}
+          {visible && query.data && (
+            <Detail
+              key={visible}
+              gap={query.data}
+              programs={programs}
+              stale={query.isError}
+              unavailable={query.isError || query.isFetching}
+            />
+          )}
+          {visible && query.isPending && <Loading />}
+        </div>
+      </dialog>
+    </>
   )
 }

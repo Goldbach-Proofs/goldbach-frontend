@@ -1,0 +1,277 @@
+/* One title, one left edge and one card style for every page of the main site.
+   Topic desks keep their own chrome: nothing here applies without .workspace-head. */
+:root {
+  --page-title: 600 clamp(1.6rem, 2.3vw, 2.25rem)/1.3 var(--serif);
+  --page-heading: 600 var(--text-lg)/1.45 var(--sans);
+  --page-block: clamp(1.55rem, 2.7vw, 3.2rem);
+}
+.workspace-head ~ main :is(#lemmas, #community, #records) > .section-heading h2,
+.workspace-head ~ main :is(
+  .workspace-title h1,
+  .rankings > .rankings-heading h2,
+  .donations-head h2,
+  .story-news-heading .story-news-title,
+  .ce-hero-copy h1
+) {
+  margin: 0;
+  color: var(--ink);
+  font: var(--page-title);
+  letter-spacing: -.015em;
+  overflow-wrap: anywhere;
+}
+.workspace-head ~ main :is(#lemmas, #community, #records) > .section-heading p,
+.workspace-head ~ main :is(
+  .workspace-title p,
+  .rankings > .rankings-heading p,
+  .donations-sub
+) {
+  max-width: 48rem;
+  margin: .42rem 0 0;
+  color: var(--muted);
+  font: 400 var(--text-base)/1.6 var(--sans);
+}
+.workspace-head ~ main :is(.workspace-title, :where(#lemmas, #community, #records) > .section-heading) {
+  align-items: center;
+  margin-bottom: 1.45rem;
+}
+.workspace-head ~ main .workspace-title > .button { flex: none; }
+.workspace-head ~ main .workspace-title > .button-primary { color: var(--btn-primary-ink, #fff); }
+
+/* Titles share the left edge of the tabs. Reading pages stop at a comfortable
+   width instead of centring, so switching tabs never moves the title. */
+.workspace-view > :is(.story-papers, .join-page, .group-page, .partner-page, .watch-page, .story-page, .contribute),
+.workspace-main .story-page {
+  max-width: 94rem;
+  margin-inline: 0;
+}
+.library-page { max-width: none; }
+.workspace-view > .story-papers :is(p, h4) { max-width: 56rem; }
+.workspace-head ~ main:is(.problem-directory, .ratings-page, .showcase-page, .paper-library, .changes, .versions, .ce-page) {
+  max-width: none;
+  margin: 0 auto;
+  padding-block: var(--page-block) 4rem;
+}
+.workspace-head ~ main.paper-library:not(:has(.paper-grid)) { max-width: 65rem; margin-inline: var(--gutter) auto; }
+.workspace-head ~ main:is(.changes, .versions, .ce-page) { max-width: 74rem; margin-inline: var(--gutter) auto; }
+.workspace-head ~ main.versions > h1 { font: var(--page-title); letter-spacing: -.015em; margin: 0 0 1.45rem; }
+.workspace-head ~ main.versions h2 { font: var(--page-heading); }
+.workspace-head ~ main.versions :is(form, section) { padding: 1.1rem 1.25rem; border-radius: var(--r-lg); }
+.workspace-head ~ main.versions form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem .75rem; }
+.workspace-head ~ main.versions form > :is(h2, pre) { flex: 0 0 100%; margin: 0; }
+.workspace-head ~ main.versions pre:empty { display: none; }
+.workspace-head ~ main.versions form label { gap: .3rem; margin: 0; color: var(--muted); font-size: var(--text-base); }
+.workspace-head ~ main.versions form input {
+  height: 2.6rem;
+  padding: .4rem .7rem;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.workspace-head ~ main.versions form .button { height: 2.6rem; padding: .4rem 1.1rem; color: var(--btn-primary-ink, #fff); background: var(--blue); }
+
+/* Verification log: two lines per run where the row is wide enough. */
+.log-meta .agent-attribution { margin: 0; padding: 0; }
+.log-meta .agent-attribution { flex-basis: 100%; }
+.workspace-main .records-card > h3 { padding-block: .7rem; }
+@media (min-width: 1001px) {
+  .workspace-main .log-meta .agent-attribution { flex-basis: auto; }
+  .workspace-main .log-meta .log-note:not(:last-child)::after { content: " ·"; }
+  .workspace-main .log article { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .workspace-main .log .log-entry {
+    grid-area: 1 / 1;
+    align-self: start;
+    grid-template-columns: minmax(0, 1fr) 10.5rem 4.8rem 5.4rem;
+    align-items: center;
+    padding-block: .6rem;
+  }
+  .workspace-main .log .log-entry .verdict { grid-column: 3; }
+  .workspace-main .log .log-entry .evidence-link { grid-column: 4; }
+  /* The disclosure spans the row so that its content can open below the run.
+     Only its own controls take the pointer. */
+  .workspace-main .log .manifest {
+    grid-area: 1 / 1;
+    margin: 0 1rem;
+    padding: 1.1rem 0 0;
+    border: 0;
+    pointer-events: none;
+  }
+  .workspace-main .log .manifest > * { pointer-events: auto; }
+  .workspace-main .log .manifest > summary {
+    width: 10.5rem;
+    margin: 0 calc(5.4rem + 4.8rem + 1.5rem) 0 auto;
+    white-space: nowrap;
+  }
+  .workspace-main .log .manifest pre { margin: 1.4rem 0 .8rem; }
+  .workspace-main .log .manifest :is(.load-error, .empty-state) { margin-top: 1rem; }
+}
+
+/* Library filters */
+.library-page .desk .filters {
+  grid-template-columns: minmax(0, 1.5fr) minmax(11rem, 1fr) minmax(8rem, 11rem) minmax(7rem, 9rem) auto;
+}
+.library-page .route-field select { text-overflow: ellipsis; }
+
+/* Task ratings */
+.workspace-head ~ main.ratings-page { gap: 1rem; }
+.workspace-head ~ main.ratings-page .workspace-title { margin-bottom: 0; }
+.ratings-viewer strong { color: var(--ink); }
+.ratings-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 0;
+  margin: 0;
+  padding-block: .8rem;
+  border-block: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.ratings-facts > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .5rem; padding-right: 1.4rem; }
+.ratings-facts > div + div { padding-left: 1.4rem; border-left: 1px solid var(--line); }
+.ratings-facts dd { margin: 0; color: var(--ink); font: 600 var(--text-lg)/1.4 var(--serif); font-variant-numeric: tabular-nums; }
+.ratings-facts small { color: var(--muted); font: 400 var(--text-sm)/1.4 var(--sans); }
+.ratings-facts code { font: 600 var(--text-sm)/1.4 var(--mono); }
+.ratings-page .ratings-controls { align-items: stretch; }
+.ratings-page .ratings-controls > .ratings-search-box { display: block; }
+.ratings-page .ratings-controls :is(input, select) { height: 2.7rem; min-width: 0; text-overflow: ellipsis; }
+.ratings-page :is(.ratings-board-panel) { border-radius: var(--r-lg); }
+.ratings-page .ratings-table :is(th, td) { padding-block: .7rem; }
+.ratings-page .rating-row-actions .button { padding: .42rem .85rem; font-size: var(--text-base); white-space: nowrap; }
+.ratings-page .rating-stars-meta { white-space: nowrap; }
+
+/* More problems */
+.workspace-head ~ main .problem-list { margin-top: 0; }
+.workspace-head ~ main .problem-card {
+  border-radius: var(--r-lg);
+  transition: border-color var(--t-2), box-shadow var(--t-2), translate var(--t-2);
+}
+.workspace-head ~ main .problem-card h2 { font: var(--page-heading); }
+.workspace-head ~ main .problem-card p { font-size: var(--text-base); }
+.workspace-head ~ main .problem-card .problem-formula { min-height: 6.4rem; background: var(--surface-inset); }
+/* Source text shown until the formula renders: small enough to keep the final height. */
+.workspace-head ~ main .problem-card .problem-formula:not(:has(.math-formula-wrap)) { font-size: var(--text-md); line-height: 1.5; }
+@media (hover: hover) {
+  .workspace-head ~ main .problem-card:hover { box-shadow: var(--shadow-2); }
+  .workspace-head ~ main .problem-card:hover .problem-formula { background: var(--green-pale); }
+}
+
+/* Creative workshop */
+.workspace-head ~ main.showcase-page h2 { font: var(--page-heading); }
+.workspace-head ~ main.showcase-page > section { margin-top: 2.2rem; }
+.showcase-page .showcase-pairs { margin: 0 0 1rem; }
+.workspace-head ~ main .showcase-pairs-plate {
+  grid-template-columns: auto minmax(0, 24rem);
+  justify-content: space-between;
+  padding: 1rem clamp(1rem, 3vw, 2.4rem);
+  background: var(--surface-inset);
+  border-color: var(--line);
+  border-radius: var(--r-lg);
+}
+.workspace-head ~ main .showcase-pairs-number { font: 500 clamp(2.3rem, 5vw, 3.8rem)/1 var(--serif); }
+.workspace-head ~ main .showcase-pairs-copy { font-size: var(--text-base); }
+.workspace-head ~ main .showcase-pairs svg { max-height: 10rem; }
+.workspace-head ~ main .showcase-pairs figcaption { font: 400 var(--text-sm)/1.5 var(--sans); color: var(--muted); }
+.workspace-head ~ main .showcase-notice { margin: 0; font-size: var(--text-base); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.workspace-head ~ main .showcase-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); }
+.workspace-head ~ main :is(.showcase-card, .showcase-daily, .showcase-callout) { padding: 1.25rem; border-radius: var(--r-lg); }
+.workspace-head ~ main .showcase-card { transition: border-color var(--t-2), box-shadow var(--t-2); }
+.workspace-head ~ main .showcase-card-featured { justify-content: flex-start; background: var(--surface-inset); }
+.workspace-head ~ main .showcase-card h3 { font: 600 var(--text-lg)/1.45 var(--sans); }
+.workspace-head ~ main .showcase-card p { color: var(--body); font-size: var(--text-base); }
+.workspace-head ~ main .showcase-card .showcase-byline { margin-bottom: .3rem; color: var(--gold-text); font-size: var(--text-sm); }
+.workspace-head ~ main .showcase-card .showcase-link { margin-top: auto; padding-top: .35rem; font-size: var(--text-base); }
+@media (hover: hover) {
+  .workspace-head ~ main .showcase-card:is(:hover, :focus-within) { border-color: var(--blue); box-shadow: var(--shadow-2); }
+}
+
+/* Route changes */
+.workspace-head ~ main.changes ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--sheet);
+  font-size: var(--text-base);
+}
+.workspace-head ~ main.changes li { margin: 0; padding: .72rem 1.1rem; overflow-wrap: anywhere; }
+.workspace-head ~ main.changes li + li { border-top: 1px solid var(--line); }
+.workspace-head ~ main.changes time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.workspace-head ~ main.changes nav { margin-top: 1rem; }
+
+/* Results: a fourth column only where cards stay readable. */
+.workspace-head ~ main.paper-library > .workspace-title { margin-bottom: 0; }
+@media (min-width: 1700px) {
+  .workspace-head ~ main .paper-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Submit, donations */
+.workspace-main .contribute { margin-block: 0; padding: clamp(1.1rem, 2.4vw, 2rem); align-items: start; }
+.workspace-main .contribute h2 { font: var(--page-heading); letter-spacing: 0; }
+.workspace-main .donations { margin-block: 0; padding-block: 0; border: 0; }
+
+@media (min-width: 761px) and (max-width: 1110px) {
+  .ratings-page .ratings-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ratings-page .ratings-search-box { grid-column: 1 / -1; }
+}
+@media (max-width: 1110px) {
+  .ratings-facts > .ratings-tooling { flex-basis: 100%; padding: 0; border: 0; }
+  .library-page .desk .filters { grid-template-columns: minmax(0, 1.4fr) minmax(8rem, 1fr) minmax(7rem, .75fr) auto; }
+  .library-page .search-field { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .library-page .desk .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .library-page .library-count { grid-column: 1 / -1; min-height: 0; }
+  .library-page .route-field { grid-column: 1 / -1; }
+  .workspace-head ~ main .workspace-title { gap: .7rem 1rem; margin-bottom: 1.15rem; }
+  .workspace-head ~ main :is(.workspace-title, .section-heading) p { font-size: var(--text-base); }
+
+  /* Filters stay on one line each, then tasks. Totals move below the list. */
+  .workspace-head ~ main.ratings-page { gap: .75rem; }
+  .ratings-page > .ratings-facts { order: 1; display: grid; grid-template-columns: 1fr 1fr; gap: .8rem 1rem; }
+  .ratings-page > .ratings-facts > div { padding: 0; border: 0; }
+  .ratings-page > .ratings-facts > .ratings-tooling { grid-column: 1 / -1; }
+  .ratings-page .ratings-label-strip {
+    flex-wrap: nowrap;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 2px var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-inline: contain;
+  }
+  .ratings-page .ratings-label-strip::-webkit-scrollbar { display: none; }
+  .ratings-page .ratings-pill { flex: none; min-height: 2.75rem; }
+  .ratings-page .ratings-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .ratings-page .ratings-search-box { grid-column: 1 / -1; }
+  .ratings-page .ratings-controls :is(input, select) { height: 2.75rem; }
+  .ratings-page .ratings-controls select { padding-inline: .5rem .2rem; font-size: var(--text-sm); text-overflow: ellipsis; }
+  .ratings-page .ratings-board-note { display: none; }
+
+  /* Keep the column headers for screen readers. Each task becomes one card. */
+  .ratings-page .ratings-table, .ratings-page .ratings-table tbody { display: block; }
+  .ratings-page .ratings-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ratings-page .ratings-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .55rem .75rem;
+    padding: .9rem 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .ratings-page .ratings-table td { padding: 0; border: 0; }
+  .ratings-page .ratings-table :is(.col-seq, .rating-origin-tag) { display: none; }
+  .ratings-page .ratings-table .col-task { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+  .ratings-page .ratings-table .col-label { grid-column: 1; grid-row: 3; }
+  .ratings-page .ratings-table .col-score { grid-column: 1; grid-row: 2; }
+  .ratings-page .ratings-table .col-action { grid-column: 2; grid-row: 2 / 4; }
+  .ratings-page .rating-row-actions { align-items: flex-end; }
+  .ratings-page .rating-row-actions .button { min-height: 2.75rem; }
+
+  .workspace-head ~ main .showcase-pairs-plate { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: .9rem 1rem; }
+}

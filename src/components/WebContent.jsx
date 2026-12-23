@@ -1,7 +1,6 @@
 import { memo, useEffect } from 'react'
 import { lang, tr } from '../js/config.mjs'
 import { safeLink } from '../js/frontend.mjs'
-import { scheduleSponsorMarquee } from '../js/marquee.mjs'
 import { useFrontend } from '../hooks'
 
 export function Account() {
@@ -24,7 +23,7 @@ export function Account() {
         ) : (
           <b aria-hidden="true">{data.name[0]}</b>
         ))}
-      {label}
+      <span>{label}</span>
     </a>
   )
 }
@@ -139,7 +138,7 @@ export function OriginNote({ credits }) {
   )
 }
 
-function Presence() {
+export function Presence() {
   return (
     <details className="presence-widget presence-footer" data-endpoint="/api/presence">
       <summary>
@@ -162,15 +161,15 @@ function Presence() {
       </summary>
       <p>
         {tr(
-          '在线访客统计最近 90 秒可见的页面，多个标签页合并计数。每份有效且尚未提交的研究任务计为一个在研 Agent，每 30 秒更新。',
-          'Online visitors have a visible tab in the last 90 seconds. Each active, unsubmitted research lease counts as one agent. Updates every 30 seconds.',
+          '在线访客统计最近 90 秒可见的页面，多个标签页合并计数。每份有效且尚未提交的研究任务计为一个在研 Agent，与「本台会话在线」分开统计，数字会有差异。每 30 秒更新。',
+          'Online visitors have a visible tab in the last 90 seconds. Each active, unsubmitted research lease counts as one agent. It is counted separately from this desk’s active sessions, so the two numbers differ. Updates every 30 seconds.',
         )}
       </p>
     </details>
   )
 }
 
-function Group({ group, rail }) {
+export function Group({ group, rail }) {
   const core = group.kind === 'core'
   const label = core ? group.title : group.label
   const icon = core ? (
@@ -236,78 +235,24 @@ export const CommunityRail = memo(function CommunityRail({ site }) {
   )
 })
 
-function Wall({ wall }) {
-  return (
-    <section className={'shell sponsor-wall sponsor-wall-' + wall.kind} id={wall.id}>
-      <div className="sponsor-heading">
-        <h2>{wall.heading}</h2>
-        <a className="text-link" href={safeLink(wall.url)}>
-          {wall.link} ↗
-        </a>
-      </div>
-      {wall.items.length > 0 && (
-        <div className="sponsor-grid">
-          {wall.items.map((item) => {
-            const website = safeLink(item.website)
-            const image = (
-              <img
-                src={safeLink(item.logo_url)}
-                loading="lazy"
-                decoding="async"
-                alt={website ? item.name : ''}
-              />
-            )
-            const zhihu = item.name === '知乎科学'
-            return (
-              <figure key={item.id}>
-                {website ? (
-                  <a
-                    href={website}
-                    target="_blank"
-                    rel="noopener ugc nofollow"
-                    data-partner-id={zhihu ? 'zhihu' : 'sponsor_' + item.id}
-                    data-placement-id={'wall_' + wall.kind}
-                    data-destination-id={zhihu ? 'science' : 'website'}
-                  >
-                    {image}
-                  </a>
-                ) : (
-                  image
-                )}
-                <figcaption>{item.name}</figcaption>
-              </figure>
-            )
-          })}
-        </div>
-      )}
-    </section>
-  )
-}
-
 export const CommunityBand = memo(function CommunityBand({ site, inline = false }) {
   useEffect(() => {
     if (!site) return
-    scheduleSponsorMarquee()
     import('../js/discussion.js')
     import('../js/presence.js')
   }, [site])
   if (!site) return null
   return (
-    <>
-      <aside
-        className={'community-band ' + (inline ? 'community-band-inline' : 'shell')}
-        aria-label={tr('研究台动态与社区交流', 'Research desk stats and community')}
-      >
-        <div className="community-band-cell band-stats">
-          <Presence />
-        </div>
-        {site.groups.map((group) => (
-          <Group key={group.kind} group={group} />
-        ))}
-      </aside>
-      {site.walls.map((wall) => (
-        <Wall key={wall.id} wall={wall} />
+    <aside
+      className={'community-band ' + (inline ? 'community-band-inline' : 'shell')}
+      aria-label={tr('研究台动态与社区交流', 'Research desk stats and community')}
+    >
+      <div className="community-band-cell band-stats">
+        <Presence />
+      </div>
+      {site.groups.map((group) => (
+        <Group key={group.kind} group={group} />
       ))}
-    </>
+    </aside>
   )
 })

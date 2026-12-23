@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Activity,
   ArrowUpRight,
@@ -23,6 +23,7 @@ import { enterAction, leaveAction } from './accents'
 import { restoringPosition } from './location'
 import { bindOrbit } from './orbit.mjs'
 import { useMovingLine } from './useMovingLine'
+import { effectsLevel, subscribeEffects } from '../../js/effects.mjs'
 import { pacer, sharpness } from '../../js/frames.mjs'
 import { createSky } from './prelude-sky.mjs'
 import {
@@ -135,18 +136,20 @@ export function GoldbachPrelude({ data, hash }) {
     driver.current?.go(1, true)
   }
   const [paused, setPaused] = useState(false)
-  const [reduced, setReduced] = useState(false)
+  const level = useSyncExternalStore(subscribeEffects, effectsLevel)
+  const reduced = level === 'low'
+  const still = paused || reduced
   // Restoring motion can extend a just-finished CSS animation from 0ms back
   // to its original duration. Settle only entrance effects before painting.
   const resume = useRef(restoringPosition())
   useLayoutEffect(() => {
-    if (resume.current && !paused && !reduced) {
+    if (resume.current && !still) {
       for (const animation of panel.current.getAnimations?.({ subtree: true }) ?? []) {
         if (['sky-dawn', 'sky-text', 'pair-answer'].includes(animation.animationName)) animation.finish()
       }
     }
-    resume.current = paused || reduced
-  }, [paused, reduced])
+    resume.current = still
+  }, [still])
   const highlighted = chapter === 3 ? (fieldHover ?? fieldFocus) : null
   const line = useMovingLine(chapter)
   const model = useMemo(() => {
@@ -162,24 +165,21 @@ export function GoldbachPrelude({ data, hash }) {
   const renderState = useRef({})
   const go = (index) => driver.current?.go(index)
   useLayoutEffect(() => {
-    renderState.current = { model, selected, paused, example, highlighted }
+    renderState.current = { model, selected, still, example, highlighted, level }
     driver.current?.refresh()
-  }, [model, selected, paused, example, highlighted])
+  }, [model, selected, still, example, highlighted, level])
 
   // Keep native scrolling, anchor navigation and browser history in charge.
   useLayoutEffect(() => {
     const block = panel.current,
       sticky = viewport.current,
       canvas = layer.current
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     const stage = canvas.parentElement
     const scenes = stage.querySelectorAll('.prelude-scene')
     const bar = sticky.querySelector('.prelude-progress')
     const sky = createSky(canvas)
     stage.toggleAttribute('data-no-sky', !sky)
-    const due = pacer(),
-      detail = sharpness()
-    const orbit = bindOrbit(planet.current, () => !!sky && !media.matches && !renderState.current.paused)
+    const orbit = bindOrbit(planet.current, () => !!sky && !renderState.current.still)
     let frame = 0,
       active = true,
       resized = true,
@@ -190,11 +190,15 @@ export function GoldbachPrelude({ data, hash }) {
       step = 0,
       progress = 0,
       position = 0,
+      pinned = false,
       jump = true
     let top = 0,
       travel = 0,
       previousExample,
-      previousModel
+      previousModel,
+      previousLevel,
+      due,
+      detail
     const root = document.documentElement
     const wake = () => {
       if (!frame && active && !document.hidden) frame = requestAnimationFrame(draw)
@@ -207,16 +211,21 @@ export function GoldbachPrelude({ data, hash }) {
       resized = true
       scroll()
     }
-    function motion() {
-      setReduced(media.matches)
-      measure()
-    }
     function draw(time) {
       frame = 0
       if (!active || document.hidden) return
-      const { model, selected, paused, example } = renderState.current
-      const animate = !media.matches && !paused
-      if (!due(time) && !moved && !resized) {
+      const { model, selected, still, example, level } = renderState.current
+      // Change the budget in place. Preserve the scroll position, dial pose,
+      // chosen pair and the user's pause setting across quality changes.
+      if (level !== previousLevel) {
+        previousLevel = level
+        due = pacer(level === 'balanced' ? 50 : 120)
+        detail = sharpness()
+        share = 1
+        resized = true
+      }
+      const animate = !!sky && !still
+      if (animate && !due(time) && !moved && !resized) {
         wake()
         return
       }
@@ -225,7 +234,7 @@ export function GoldbachPrelude({ data, hash }) {
         share = wanted
         top = parseFloat(getComputedStyle(sticky).top) || 0
         travel = block.offsetHeight - sticky.offsetHeight
-        sky?.resize(model, example, share)
+        sky?.resize(model, example, share, level)
         previousExample = example
         previousModel = model
         resized = false
@@ -236,6 +245,7 @@ export function GoldbachPrelude({ data, hash }) {
           ? Math.max(0, Math.min(1, (top - block.getBoundingClientRect().top) / travel))
           : chapters[step]
       progress = next
+      if (moved) pinned = window.scrollY <= travel + 1
       const elapsed = Math.min(time - last, 70)
       // The sky, caption and progress rail use a single reversible playhead.
       // Pausing freezes the sky's clock but still allows manual scrubbing.
@@ -264,12 +274,12 @@ export function GoldbachPrelude({ data, hash }) {
     }
     function go(index, instant = false) {
       if (index < 0 || index >= chapters.length) return
-      jump = instant || renderState.current.paused
+      jump = instant || renderState.current.still
       if (resized) {
         top = parseFloat(getComputedStyle(sticky).top) || 0
         travel = block.offsetHeight - sticky.offsetHeight
       }
-      if (travel <= 1 || media.matches) {
+      if (travel <= 1) {
         if (instant) window.scrollTo({ top: 0, behavior: 'instant' })
         step = index
         setChapter(index)
@@ -279,10 +289,19 @@ export function GoldbachPrelude({ data, hash }) {
       const y = window.scrollY + block.getBoundingClientRect().top - top + chapters[index] * travel
       window.scrollTo({
         top: index === 0 ? 0 : y,
-        behavior: instant || renderState.current.paused ? 'instant' : 'smooth',
+        behavior: jump ? 'instant' : 'smooth',
       })
     }
-    const resize = new ResizeObserver(measure)
+    const resize = new ResizeObserver(() => {
+      // Reduced motion or a short viewport removes the scroll track in CSS.
+      // Preserve the displayed chapter across that change. Use the previous
+      // position because the shorter page may have already clamped scrollY.
+      measure()
+      if (!active || !pinned || !step) return
+      const hadTrack = travel > 1
+      const hasTrack = block.offsetHeight - sticky.offsetHeight > 1
+      if (hadTrack !== hasTrack) go(step, true)
+    })
     resize.observe(block)
     resize.observe(sticky)
     resize.observe(canvas)
@@ -296,9 +315,8 @@ export function GoldbachPrelude({ data, hash }) {
     window.addEventListener('scroll', scroll, { passive: true })
     window.addEventListener('resize', measure)
     document.addEventListener('visibilitychange', scroll)
-    media.addEventListener('change', motion)
     driver.current = { go, refresh: scroll, pickPair: sky?.pickPair, replayPair: sky?.replayPair }
-    motion()
+    measure()
     return () => {
       orbit.destroy()
       resize.disconnect()
@@ -307,7 +325,6 @@ export function GoldbachPrelude({ data, hash }) {
       window.removeEventListener('scroll', scroll)
       window.removeEventListener('resize', measure)
       document.removeEventListener('visibilitychange', scroll)
-      media.removeEventListener('change', motion)
       cancelAnimationFrame(frame)
       driver.current = null
     }
@@ -333,7 +350,7 @@ export function GoldbachPrelude({ data, hash }) {
     'aria-hidden': chapter !== idx,
   })
   return (
-    <section ref={panel} className="prelude" aria-labelledby="page-title" data-still={paused || reduced}>
+    <section ref={panel} className="prelude" aria-labelledby="page-title" data-still={still}>
       <div ref={viewport} className="prelude-viewport" data-chapter={chapter}>
         <div className="prelude-stage">
           <canvas ref={layer} aria-hidden="true" />
@@ -381,7 +398,7 @@ export function GoldbachPrelude({ data, hash }) {
               type="button"
               className="orbit-trigger"
               ref={planet}
-              aria-describedby={paused || reduced ? undefined : 'orbit-help'}
+              aria-describedby={still ? undefined : 'orbit-help'}
               onClick={() => go(1)}
               aria-label={tr('体验素数配对，拆分偶数 ' + n, 'Explore prime pairs for ' + n)}
             >
@@ -395,7 +412,7 @@ export function GoldbachPrelude({ data, hash }) {
               <span className="orbit-try">
                 {tr('试着拆分 ' + n, 'Try splitting ' + n)} <ArrowDown size={14} aria-hidden />
               </span>
-              {!paused && !reduced && (
+              {!still && (
                 <span className="orbit-help" id="orbit-help">
                   <MoveHorizontal size={15} aria-hidden />
                   {tr('拖动旋转', 'Drag to rotate')}
@@ -599,7 +616,7 @@ export function GoldbachPrelude({ data, hash }) {
                 chapter === 3
                   ? document
                       .getElementById('research-overview')
-                      ?.scrollIntoView({ behavior: paused || reduced ? 'instant' : 'smooth' })
+                      ?.scrollIntoView({ behavior: still ? 'instant' : 'smooth' })
                   : go(chapter + 1)
               }
             >

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { openReading } from '../features/desks/feedback'
+import { motionEnabled, openReading } from '../features/desks/feedback'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
 import { lang, tr } from '../js/config.mjs'
@@ -552,7 +552,7 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
   const grid = useRef(null)
   const managing = Boolean(edit)
   useLayoutEffect(() => {
-    if (managing || !window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return
+    if (managing || !motionEnabled()) return
     const deck = grid.current
     const bounds = deck.getBoundingClientRect()
     const cards = Array.from(deck.children)

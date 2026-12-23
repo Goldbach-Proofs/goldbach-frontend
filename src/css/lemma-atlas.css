@@ -340,6 +340,8 @@ body:has(#map-overview[data-atlas="true"][data-visible="true"]) .to-top { visibi
 .atlas-flow-head b { font:600 .9rem var(--mono); }
 .atlas-flow > svg { display:block; width:100%; height:auto; margin-top:.25rem; max-height:5.9rem; }
 .atlas-core { filter:drop-shadow(0 0 4px var(--atlas-glow)); }
+:root[data-effects="low"] .atlas { --atlas-dot-shadow:none; }
+:root[data-effects="low"] .atlas-core { filter:none; }
 .atlas-direct { margin:.35rem .18rem .7rem; font-size:.78rem; }
 .atlas-no-path { padding:.58rem .68rem; margin:.72rem 0; font-size:.83rem; border:1px dashed var(--atlas-panel-line); border-radius:.48rem; color:var(--atlas-body); }
 .atlas-origin { margin:.65rem 0; color:var(--lilac); font-size:.81rem; }

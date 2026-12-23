@@ -1,10 +1,13 @@
 // Pointer accents are local to the links that use them. No document-level
 // pointermove or React state updates while the home canvas is drawing.
+import { effectsLevel } from '../../js/effects.mjs'
+
 const frames = new WeakMap()
 function precise(event) {
   return (
     event.pointerType === 'mouse' &&
-    matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)').matches &&
+    effectsLevel() === 'high' &&
+    matchMedia('(hover:hover) and (pointer:fine)').matches &&
     !document.querySelector('.prelude[data-still=true]')
   )
 }
@@ -26,7 +29,7 @@ export function lightBorder(event) {
   frames.set(
     node,
     requestAnimationFrame(() => {
-      if (!node.isConnected) return
+      if (!node.isConnected || effectsLevel() !== 'high') return
       const rect = node.getBoundingClientRect()
       node.style.setProperty('--edge-x', Math.round(clientX - rect.left) + 'px')
       node.style.setProperty('--edge-y', Math.round(clientY - rect.top) + 'px')

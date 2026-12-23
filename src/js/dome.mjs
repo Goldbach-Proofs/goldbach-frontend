@@ -110,12 +110,26 @@ function follow(stage, { begin, move, end }) {
   let from = null,
     dragging = false,
     moved = false,
+    direction = 0,
     trail = []
   const down = (event) => {
-    moved = false
     if (event.button || !event.isPrimary) return
+    moved = false
+    direction = 0
     from = { id: event.pointerId, x: event.clientX, y: event.clientY }
     trail = [[event.timeStamp, event.clientX]]
+  }
+  // Keep a short velocity window. A hold at release must cancel a throw,
+  // and a quick reversal must not launch back in the original direction.
+  const sample = (event) => {
+    const last = trail[trail.length - 1]
+    const delta = event.clientX - last[1]
+    if (abs(delta) >= 1) {
+      if (delta * direction < 0) trail = [last]
+      direction = delta
+    }
+    trail.push([event.timeStamp, event.clientX])
+    while (trail.length > 1 && event.timeStamp - trail[0][0] > 90) trail.shift()
   }
   const drag = (event) => {
     if (from?.id !== event.pointerId) return
@@ -123,7 +137,6 @@ function follow(stage, { begin, move, end }) {
     if (!dragging) {
       if (abs(dx) < 7 || abs(dx) < abs(event.clientY - from.y) * 1.2) return
       dragging = moved = true
-      from.x = event.clientX
       stage.dataset.dragging = ''
       try {
         stage.setPointerCapture(event.pointerId)
@@ -131,21 +144,23 @@ function follow(stage, { begin, move, end }) {
         // The pointer can be gone already. The next event ends the drag.
       }
       begin()
-      return
     }
-    trail.push([event.timeStamp, event.clientX])
-    while (trail.length > 2 && event.timeStamp - trail[0][0] > 90) trail.shift()
+    sample(event)
     move(dx)
   }
   const up = (event) => {
     if (from?.id !== event.pointerId) return
+    const origin = from.x
     from = null
     if (!dragging) return
     dragging = false
     delete stage.dataset.dragging
+    if (event.type !== 'pointerup') return end(0)
+    if (event.clientX !== trail[trail.length - 1][1]) move(event.clientX - origin)
+    sample(event)
     const [time, x] = trail[0]
     const elapsed = event.timeStamp - time
-    end(event.type === 'pointerup' && elapsed > 8 ? ((event.clientX - x) / elapsed) * 1000 : 0)
+    end(elapsed > 0 ? ((event.clientX - x) / max(8, elapsed)) * 1000 : 0)
   }
   // Letting go over a link must not open it.
   const click = (event) => {
@@ -162,9 +177,17 @@ function follow(stage, { begin, move, end }) {
   on('pointermove', drag)
   on('pointerup', up)
   on('pointercancel', up)
+  // A touch starts with implicit capture on the logo. Its own loss event
+  // bubbles here when we transfer capture to the stage, mid-swipe.
+  on('lostpointercapture', (event) => {
+    if (event.target === stage) up(event)
+  })
   on('click', click, { capture: true })
   on('dragstart', still)
-  return () => signal.abort()
+  return () => {
+    signal.abort()
+    delete stage.dataset.dragging
+  }
 }
 
 // Each ring turns by itself on the compositor, so it keeps the full refresh
@@ -197,15 +220,25 @@ export function mountDome(stage, shape, report, resume = 0) {
     held = -1
   // The dome leans a little towards the pointer.
   const lean = { x: 0, y: 0, toX: 0, toY: 0 }
-  const turned = (i) => (senses[i] * 360 * (spins[i].currentTime ?? 0)) / spins[i].effect.getTiming().duration
-  const fronts = () => rings.map((_, i) => round((turned(i) + angle) / step))
+  const turned = (i) => (senses[i] * pace * (spins[i].currentTime ?? 0)) / 1000
+  const fronts = []
+  function updateRoster() {
+    let changed = false
+    for (let i = 0; i < rings.length; i++) {
+      const next = round((turned(i) + angle) / step)
+      if (next === fronts[i]) continue
+      fronts[i] = next
+      changed = true
+    }
+    if (changed) report(fronts.slice())
+  }
   function place() {
     turn.style.transform = `translateZ(${radius}px) rotateX(${lean.y.toFixed(3)}deg) rotateY(${(angle + lean.x).toFixed(4)}deg)`
   }
   function tick(now) {
     const seconds = min(0.05, last ? (now - last) / 1000 : 1 / 120)
     last = now
-    let busy = grabbed != null
+    let busy = false
     rings.forEach((_, i) => {
       if (rates[i] === wanted[i]) return
       rates[i] = approach(rates[i], wanted[i], seconds, 8, 0.01)
@@ -223,11 +256,13 @@ export function mountDome(stage, shape, report, resume = 0) {
         velocity = 0
       } else busy = true
     } else if (velocity && grabbed == null) {
-      angle += velocity * seconds
-      velocity *= exp(-seconds * 2.3)
+      const decay = exp(-seconds * 2.3)
+      angle += (velocity * (1 - decay)) / 2.3
+      velocity *= decay
       if (abs(velocity) < 0.6) velocity = 0
       else busy = true
     }
+    if (abs(velocity) < pace * 3 && stage.hasAttribute('data-coasting')) delete stage.dataset.coasting
     for (const [at, to] of [
       ['x', 'toX'],
       ['y', 'toY'],
@@ -235,8 +270,8 @@ export function mountDome(stage, shape, report, resume = 0) {
       lean[at] = approach(lean[at], lean[to], seconds, 7, 0.002)
       busy ||= lean[at] !== lean[to]
     }
+    updateRoster()
     place()
-    report(fronts())
     frame = busy ? requestAnimationFrame(tick) : 0
     if (!busy) last = 0
   }
@@ -253,7 +288,13 @@ export function mountDome(stage, shape, report, resume = 0) {
       grabbed = angle
       goal = null
       velocity = 0
-      settle()
+      delete stage.dataset.coasting
+      // Pause once. While dragging only the parent transform needs to move.
+      spins.forEach((spin) => spin.pause())
+      rates.fill(0)
+      wanted.fill(0)
+      lean.toX = lean.x
+      lean.toY = lean.y
     },
     move(dx) {
       angle = grabbed - degrees(dx)
@@ -262,11 +303,12 @@ export function mountDome(stage, shape, report, resume = 0) {
     end(speed) {
       grabbed = null
       velocity = clamp(-degrees(speed), -260, 260)
+      if (abs(velocity) >= pace * 3) stage.dataset.coasting = ''
       settle()
     },
   })
   place()
-  report(fronts())
+  updateRoster()
   return {
     // Turn every ring by a number of plates.
     by(plates) {
@@ -285,7 +327,10 @@ export function mountDome(stage, shape, report, resume = 0) {
     play(on) {
       running = on
       clearInterval(interval)
-      if (on) interval = setInterval(() => report(fronts()), 600)
+      if (on)
+        interval = setInterval(() => {
+          if (!frame && grabbed == null) updateRoster()
+        }, 600)
       settle()
     },
     // Hold one ring under the pointer or the keyboard. The others slow down.
@@ -302,6 +347,7 @@ export function mountDome(stage, shape, report, resume = 0) {
     // Off screen there is nothing to ease.
     freeze() {
       running = false
+      delete stage.dataset.coasting
       clearInterval(interval)
       cancelAnimationFrame(frame)
       frame = last = 0
@@ -316,6 +362,7 @@ export function mountDome(stage, shape, report, resume = 0) {
     position: () => (angle + turned(0)) / step,
     destroy() {
       release()
+      delete stage.dataset.coasting
       clearInterval(interval)
       cancelAnimationFrame(frame)
       spins.forEach((spin) => spin.cancel())
@@ -326,50 +373,108 @@ export function mountDome(stage, shape, report, resume = 0) {
 // Sponsors take turns in front. Every seat keeps facing the reader while it
 // travels along the circle. Plates in front hide those behind them, so only
 // the far side fades, and only names with room to be read are shown.
-export function mountOrbit(stage, { step, radius }, report, resume = 0) {
+export function mountOrbit(stage, { step, radius, tilt }, report, resume = 0) {
   const seats = [...stage.querySelectorAll('.orbit-seat')]
   const beads = [...stage.querySelectorAll('.orbit-bead')]
+  const pitch = radius * step * radians
   let place = resume,
+    front = round(place),
     grabbed = null,
-    frame = 0
+    goal = null,
+    velocity = 0,
+    resistance = 8,
+    last = 0,
+    frame = 0,
+    coasting = false
+  function select(next) {
+    if (front === next) return
+    front = next
+    report(front)
+  }
+  // Move the plate directly. Animating an inherited custom property would
+  // invalidate every logo, label and icon underneath it on every frame.
+  function transform(distance, angle, depth) {
+    const x = (distance * sin(angle)).toFixed(3)
+    const z = (distance * depth).toFixed(3)
+    return `translate3d(${x}px,0,${z}px) rotateX(${tilt}deg)`
+  }
   function lay() {
-    frame = 0
     seats.forEach((seat, i) => {
-      // Never wrapped, or a seat at the back would transition the long way round.
-      const angle = (i - place) * step
-      const depth = cos(angle * radians)
-      seat.style.setProperty('--a', angle.toFixed(3) + 'deg')
+      const angle = (i - place) * step * radians
+      const depth = cos(angle)
+      seat.style.transform = transform(radius, angle, depth)
       seat.style.opacity = (0.26 + 0.74 * clamp((depth + 0.25) / 0.6, 0, 1)).toFixed(3)
-      seat.style.setProperty('--name', clamp((depth - 0.6) / 0.24, 0, 1).toFixed(3))
+      seat.querySelector('.plate-name').style.opacity = clamp((depth - 0.6) / 0.24, 0, 1).toFixed(3)
       seat.style.pointerEvents = depth > 0.2 ? '' : 'none'
     })
-    beads.forEach((bead, i) => bead.style.setProperty('--a', ((i + 0.5 - place) * step).toFixed(3) + 'deg'))
+    beads.forEach((bead, i) => {
+      const angle = (i + 0.5 - place) * step * radians
+      bead.style.transform = transform(radius * 1.037, angle, cos(angle))
+    })
+  }
+  // Drag, release and settling all use the same continuous position. A CSS
+  // transition on release would start from rest, and grabbing it again would
+  // jump to its destination instead of the position currently on screen.
+  function tick(now) {
+    frame = 0
+    if (goal != null) {
+      const seconds = last ? clamp((now - last) / 1000, 0, 0.05) : 1 / 120
+      ;[place, velocity] = pull(place, velocity, goal, seconds, resistance)
+      if (abs(goal - place) * pitch < 0.1 && abs(velocity) * pitch < 1) {
+        place = goal
+        goal = null
+        velocity = 0
+      } else wake()
+    }
+    last = frame || grabbed != null ? now : 0
+    if (grabbed != null || coasting) select(round(place))
+    lay()
+  }
+  function wake() {
+    frame ||= requestAnimationFrame(tick)
   }
   const release = follow(stage, {
     begin() {
       grabbed = place
+      goal = null
+      velocity = 0
+      coasting = false
     },
     move(dx) {
-      place = grabbed - dx / (radius * step * radians)
-      frame ||= requestAnimationFrame(lay)
-      report(round(place))
+      place = grabbed - dx / pitch
+      wake()
     },
     end(speed) {
       grabbed = null
-      const throwBy = clamp((-speed * 0.22) / (radius * step * radians), -3, 3)
-      place = round(place + throwBy)
-      lay()
-      report(place)
+      velocity = clamp(-speed / pitch, -30, 30)
+      goal = round(place + clamp(velocity * 0.22, -3, 3))
+      resistance = max(8, abs(velocity) / 3)
+      coasting = true
+      wake()
     },
   })
   lay()
   return {
     by(plates) {
-      place = round(place) + plates
-      lay()
-      report(place)
+      if (grabbed != null) return
+      coasting = false
+      goal = front + plates
+      select(goal)
+      velocity = 0
+      resistance = 8
+      wake()
     },
-    dragging: () => grabbed != null,
+    dragging: () => grabbed != null || (coasting && goal != null),
+    freeze() {
+      cancelAnimationFrame(frame)
+      frame = last = 0
+      if (goal == null) return
+      place = goal
+      goal = null
+      velocity = 0
+      select(place)
+      lay()
+    },
     position: () => place,
     destroy() {
       release()

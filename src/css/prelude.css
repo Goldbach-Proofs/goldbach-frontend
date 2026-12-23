@@ -42,7 +42,7 @@
 /* Scroll drives opacity and translation. Do not start another timed
    transition when the active chapter changes or the direction reverses. */
 .prelude-scene[aria-hidden="true"] { visibility:hidden; pointer-events:none }
-.prelude-scene[aria-hidden="false"] { will-change:opacity,translate }
+.prelude[data-still="false"] .prelude-scene[aria-hidden="false"] { will-change:opacity,translate }
 .prelude-copy { width:51%;max-width:54rem; }
 .prelude-eyebrow,.prelude-infinity p {
   display:flex;align-items:center;gap:.94rem;
@@ -251,7 +251,7 @@ html:lang(en) .prelude-copy p {max-width:35ch}
   .prelude {--travel:0px}
   .prelude-viewport {position:relative;top:0}
 }
-.prelude[data-still="true"] * {
+.prelude[data-still="true"] *, .prelude[data-still="true"] .live-light::after {
   transition:none !important; animation-duration:.01ms !important;
   animation-delay:0s !important; animation-iteration-count:1 !important;
 }

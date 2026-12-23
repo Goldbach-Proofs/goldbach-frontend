@@ -2,7 +2,7 @@ import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { route } from '../../js/routes.mjs'
 import { lastPress, point } from '../../js/origin.mjs'
-import { markHeading } from './feedback'
+import { markHeading, motionEnabled } from './feedback'
 import { scrollMemory, transitionKind } from './transition.mjs'
 import { libraryParams } from './workspace.mjs'
 
@@ -50,7 +50,7 @@ function update() {
     document.hidden ||
     root.hasAttribute('data-theme-reveal') ||
     document.querySelector('dialog[open],.prelude[data-still="true"]') ||
-    matchMedia('(prefers-reduced-motion: reduce)').matches
+    !motionEnabled()
   ) {
     apply()
     return

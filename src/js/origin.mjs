@@ -1,5 +1,7 @@
 // Pages and dialogs open out of the place the reader pressed, and close
 // towards it. Keep the last press for the moment it takes to act on it.
+import { effectsLevel } from './effects.mjs'
+
 const key = 'goldbach-press:'
 const centre = (box) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
 let last
@@ -20,6 +22,11 @@ if (typeof window !== 'undefined') {
   // The next document reads this in preferences.js before its first frame.
   window.addEventListener('pageswap', (event) => {
     if (!event.viewTransition) return
+    if (effectsLevel() === 'low') {
+      event.viewTransition.ready.catch(() => {})
+      event.viewTransition.skipTransition()
+      return
+    }
     document.documentElement.dataset.pageShift = 'leaving'
     const press = lastPress()
     const entry = window.navigation?.currentEntry

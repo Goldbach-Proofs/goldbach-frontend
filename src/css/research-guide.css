@@ -367,6 +367,8 @@
 .rm-halo { animation: rm-spark 2s ease-in-out infinite; }
 .rm-visual[data-motion="false"] :is(.rm-halo, .rm-orbit) { animation-play-state: paused; }
 .rm-visual[data-motion="false"] .rm-emblem::after { animation-play-state: paused; }
+:root[data-effects="low"] .rm-sky { --route-glow: none; }
+:root[data-effects="low"] .rm-star.is-active circle { filter: none; }
 .rm-visual[data-motion="false"] :is(.rm-topic > *, .rm-node button, .rm-highlight h3, .rm-example span:first-child) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .rm-visual *, .rm-emblem::after { animation: none !important; }

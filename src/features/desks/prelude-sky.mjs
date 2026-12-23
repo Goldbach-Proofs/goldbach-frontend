@@ -7,6 +7,12 @@ const pi = Math.PI,
   cos = Math.cos
 const clamp = (n) => Math.min(1, Math.max(0, n))
 const lerp = (x, y, t) => x + (y - x) * t
+// Keep text in CSS pixels and lower only the cost of the painted layer.
+const budgets = {
+  high: { dpr: 2, pixels: 4200000, keep: 11, dust: 156, strands: 4 },
+  balanced: { dpr: 1.5, pixels: 2000000, keep: 7, dust: 112, strands: 3 },
+  low: { dpr: 1.25, pixels: 1200000, keep: 4, dust: 72, strands: 2 },
+}
 function smooth(a, b, n) {
   const k = clamp((n - a) / (b - a))
   return k * k * (3 - 2 * k)
@@ -50,7 +56,7 @@ export function createSky(canvas) {
     return seed / 4294967296
   }
   const count = canvas.clientWidth <= 760 ? 1320 : 2688
-  const points = Array.from({ length: count }, (_, i) => {
+  const allPoints = Array.from({ length: count }, (_, i) => {
     const y = 1 - (2 * (i + 0.5)) / count,
       k = Math.sqrt(1 - y * y),
       a = i * 2.39996323
@@ -75,8 +81,11 @@ export function createSky(canvas) {
       star: random() > 0.74,
     }
   })
-  const dust = Array.from({ length: 156 }, () => [random(), random(), random()])
-  function resize(model, example, share = 1) {
+  const stars = Array.from({ length: budgets.high.dust }, () => [random(), random(), random()])
+  let budget = budgets.high,
+    points = allPoints,
+    dust = stars
+  function resize(model, example, share = 1, level = 'high') {
     pairs = example.pairs
     target = example.n
     W = canvas.clientWidth
@@ -89,7 +98,14 @@ export function createSky(canvas) {
       colors[key] = 'rgb(' + rgb + ')'
       translucent[colors[key]] = 'rgb(' + rgb + ' / 0)'
     }
-    dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4200000 / (W * H))) * share
+    if (budget !== budgets[level]) {
+      budget = budgets[level]
+      // Eleven is coprime with every possible arc count (1–6). Sampling
+      // every second or third particle would leave some arcs completely bare.
+      points = budget === budgets.high ? allPoints : allPoints.filter((p) => p.index % 11 < budget.keep)
+      dust = stars.slice(0, budget.dust)
+    }
+    dpr = Math.min(devicePixelRatio || 1, budget.dpr, Math.sqrt(budget.pixels / (W * H))) * share
     if (canvas.width !== Math.round(W * dpr)) canvas.width = Math.round(W * dpr)
     if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -453,7 +469,7 @@ export function createSky(canvas) {
     glow(x + rx * 0.66, y, ry * 2.2, c.metal, 0.13 * alpha)
     // A braided lemniscate with counterposed lights. Both trails meet
     // precisely at the crossing, independent of frame rate and scroll speed.
-    for (let strand = -4; strand <= 4; strand++) {
+    for (let strand = -budget.strands; strand <= budget.strands; strand++) {
       ctx.beginPath()
       for (let i = 0; i <= 192; i++) {
         const u = (i * tau) / 192
@@ -533,10 +549,11 @@ export function createSky(canvas) {
     // particles. Thin the small spheres gradually instead of respawning them.
     const thin = mobile && count > 1320
     const focus = Math.max(...fieldLight)
-    for (let i = 0; i < count; i++) {
+    for (let k = 0; k < points.length; k++) {
+      const p = points[k],
+        i = p.index
       if (thin && night === 1 && i % 2) continue
-      const p = points[i],
-        front = p.z * ca + p.x * sa,
+      const front = p.z * ca + p.x * sa,
         x1 = p.x * ca - p.z * sa
       const y1 = p.y * 0.96 - front * 0.28,
         z = front * 0.96 + p.y * 0.28

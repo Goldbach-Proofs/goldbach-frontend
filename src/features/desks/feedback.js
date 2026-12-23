@@ -1,11 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { grow, staggerIn } from '../../js/motion.mjs'
+import { grow, motionOK, staggerIn } from '../../js/motion.mjs'
 import { openDialog } from '../../js/origin.mjs'
 
-export function motionEnabled() {
-  return !matchMedia('(prefers-reduced-motion: reduce)').matches
-}
+export const motionEnabled = motionOK
 
 // Native close(), history and focus are immediate. Retain just the exiting
 // content long enough for browsers with discrete display transitions.

@@ -4,6 +4,8 @@ import { Github, Globe, Moon, Sun } from '../content/Icons'
 import { lang, repository, topic, tr } from '../js/config.mjs'
 import { languageLink, route } from '../js/routes.mjs'
 import { WorkspaceNavigation } from '../features/desks/WorkspaceNavigation'
+import { effectsLevel } from '../js/effects.mjs'
+import { EffectsControl } from './EffectsControl'
 import { Account } from './WebContent'
 import { Formula } from './Common'
 
@@ -59,7 +61,7 @@ function ThemeToggle({ reveal = false }) {
       root.hasAttribute('data-theme-reveal') ||
       root.hasAttribute('data-desk-shift') ||
       dark === (root.dataset.theme === 'dark') ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      effectsLevel() !== 'high' ||
       document.querySelector('.prelude[data-still="true"]')
     ) {
       setMode(next)
@@ -117,7 +119,7 @@ function ScopedNavigation({ desk, title, formula, showcase = false }) {
   useEffect(() => {
     if (!open) return
     const close = (event) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setOpen(false)
     }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
@@ -201,6 +203,7 @@ function ScopedNavigation({ desk, title, formula, showcase = false }) {
               </a>
             )}
             <ThemeToggle />
+            <EffectsControl />
             {!showcase && (
               <>
                 <span className="masthead-sep" aria-hidden="true" />

@@ -20,6 +20,11 @@
     clear()
     const view = event.viewTransition
     if (!view) return
+    if (root.dataset.effects === 'low') {
+      view.ready.catch(() => {})
+      view.skipTransition()
+      return
+    }
     const { activation, currentEntry } = window.navigation ?? {}
     const back = activation?.navigationType === 'traverse' && activation.from?.index > currentEntry.index
     root.dataset.pageShift = back ? 'return' : 'open'

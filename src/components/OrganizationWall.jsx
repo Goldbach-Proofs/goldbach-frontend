@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Pause, Play, Search, X } from 'lucide-react'
 import { tr } from '../js/config.mjs'
 import { safeLink } from '../js/frontend.mjs'
+import { effectsLevel, subscribeEffects } from '../js/effects.mjs'
 import { logoPages } from '../js/marquee.mjs'
 import { Dome, Orbit, OrganizationLink, OrganizationLogo } from './OrganizationShow'
 
@@ -16,18 +17,6 @@ function Emblem({ item, kind, order }) {
       </OrganizationLink>
     </li>
   )
-}
-
-function useStillness() {
-  const [still, setStill] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
-  useEffect(() => {
-    const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => setStill(motion.matches)
-    sync()
-    motion.addEventListener('change', sync)
-    return () => motion.removeEventListener('change', sync)
-  }, [])
-  return still
 }
 
 // The full, searchable list, or one page of it for readers who prefer a still
@@ -128,7 +117,7 @@ export function Wall({ wall, expanded = false }) {
   const { kind, heading, items } = wall
   const sponsor = kind === 'sponsor'
   const link = safeLink(wall.url)
-  const still = useStillness()
+  const still = useSyncExternalStore(subscribeEffects, effectsLevel) === 'low'
   const control = useRef(null)
   const [paused, setPaused] = useState(false)
   const [showAll, setShowAll] = useState(expanded)

@@ -25,6 +25,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { lang, locale, strings, topic, tr } from '../js/config.mjs'
+import { effectsLevel, subscribeEffects } from '../js/effects.mjs'
 import { filterRoutes, localize, researchMap } from '../js/overview.mjs'
 import { useQueryClient } from '@tanstack/react-query'
 import { mapQueries } from '../api/tasks.mjs'
@@ -292,14 +293,10 @@ function LemmaMatches({ text, showMatches }) {
 }
 
 const touchPointer = window.matchMedia('(pointer: coarse)')
-const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
-function subscribeMotion(callback) {
-  motionPreference.addEventListener('change', callback)
-  return () => motionPreference.removeEventListener('change', callback)
-}
 
 function useMotion(element) {
-  const reduced = useSyncExternalStore(subscribeMotion, () => motionPreference.matches)
+  const level = useSyncExternalStore(subscribeEffects, effectsLevel)
+  const reduced = level === 'low'
   const [paused, setPaused] = useState(false)
   const [onScreen, setOnScreen] = useState(() => !window.IntersectionObserver)
   useEffect(() => {
@@ -308,7 +305,7 @@ function useMotion(element) {
     observer.observe(element.current.querySelector('#map-overview'))
     return () => observer.disconnect()
   }, [element])
-  return { motion: !reduced && !paused && onScreen, paused, setPaused, reduced, onScreen }
+  return { motion: !reduced && !paused && onScreen, paused, setPaused, reduced, onScreen, level }
 }
 
 export default function MapBoard({
@@ -327,7 +324,7 @@ export default function MapBoard({
   const element = useRef(null)
   const [state, setState] = useState('all')
   const [query, setQuery] = useState('')
-  const { motion, paused, setPaused, reduced, onScreen } = useMotion(element)
+  const { motion, paused, setPaused, reduced, onScreen, level } = useMotion(element)
   const [chain, setChain] = useState(false)
   const [full, setFull] = useState(false)
   const [atlasQuery, setAtlasQuery] = useState('')
@@ -629,6 +626,7 @@ export default function MapBoard({
               programs={programs}
               openGap={openGap}
               motion={motion}
+              level={level}
               visible={onScreen}
               query={atlasQuery}
               setQuery={setAtlasQuery}

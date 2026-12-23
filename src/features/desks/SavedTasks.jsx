@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { Star } from 'lucide-react'
+import { motionOK } from '../../js/motion.mjs'
 import { tr } from '../../js/config.mjs'
 import { savedKey, publicId, readList, maxSaved } from './saved.mjs'
 
@@ -48,7 +49,7 @@ export function SaveTask({ id }) {
   function change(event) {
     setLimit(full)
     if (full) return
-    if (!saved && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    if (!saved && motionOK()) {
       event.currentTarget
         .querySelector('svg')
         ?.animate?.(

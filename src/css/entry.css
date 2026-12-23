@@ -129,6 +129,12 @@
   .watch-aside{padding:0}
   .workspace-actions .workspace-menu span{display:none}
 }
+@media(1391px <= width < 1440px){
+  :lang(en) .workspace-actions .find-trigger kbd{display:none}
+}
+@media(761px <= width < 900px){
+  .workspace-actions{gap:.1rem}
+}
 @media(min-width:761px) and (max-width:800px){
   :lang(en) .workspace-actions .account-link{max-width:6rem}
 }
@@ -152,9 +158,14 @@
   .group-door{gap:.7rem}
   .group-actions{gap:.75rem}
 }
+@media(520px < width < 600px){
+  .workspace-actions .watch-link svg{display:none}
+  .workspace-actions .workspace-join{margin-left:0;padding-inline:.55rem}
+  .workspace-actions{gap:.05rem}
+}
 @media(max-width:520px){
   .workspace-actions .watch-link{font-size:var(--text-sm)}
-  .workspace-actions .theme-toggle.util-icon{margin-inline:.2rem}
+  .workspace-bar .workspace-actions .theme-toggle.util-icon{border-color:transparent;background:transparent}
   .workspace-actions .watch-link svg,.status-form button svg{display:none}
   .workspace-bar .brand .wordmark{display:none}
   .workspace-identity{flex:1;min-width:0}
@@ -165,9 +176,16 @@
   .watch-page .workspace-title,.join-page .workspace-title,.group-page .workspace-title{margin-bottom:1.35rem}
   .group-actions :is(a,button){font-size:var(--text-sm)}
 }
+@media(width < 390px){
+  .workspace-actions .watch-link span{display:none}
+  .workspace-actions .watch-link svg{display:block}
+  .workspace-actions .watch-link{width:2.1rem;padding-inline:0}
+  .workspace-bar .workspace-actions :is(.effects-toggle.util-icon,.theme-toggle.util-icon,.find-trigger,.workspace-menu){width:2.1rem}
+}
 @media(max-width:355px){
+  :lang(en) .workspace-bar .brand{font-size:clamp(.74rem,3.7vw,.85rem)}
+  .workspace-bar{gap:.2rem}
   .workspace-tabs a{font-size:var(--text-xs)}
-  .workspace-actions :is(.find-trigger,.theme-toggle.util-icon,.workspace-menu){width:2.1rem}
   .workspace-directory-groups small{font-size:var(--text-xs)}
   .status-form button{font-size:var(--text-base);padding:.6rem .8rem}
 }

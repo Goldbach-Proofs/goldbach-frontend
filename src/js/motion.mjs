@@ -6,12 +6,9 @@
  *            `setLive`（实时数字更新闪烁）与 `placePill`（分段开关滑动底块定位）。
  */
 
-const motionQuery =
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)')
-    : { matches: true }
+import { effectsLevel } from './effects.mjs'
 
-export const motionOK = () => !motionQuery.matches
+export const motionOK = () => typeof window !== 'undefined' && effectsLevel() !== 'low'
 const UNFOLD = 'cubic-bezier(.22,.9,.24,1)' // --unfold
 export const MAP_FLOW_SPEED = 2.1
 

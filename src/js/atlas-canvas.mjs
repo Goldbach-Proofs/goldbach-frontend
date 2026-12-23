@@ -689,21 +689,33 @@ export function mountAtlas(
   saved,
 ) {
   const { width, height } = layout
-  const ratio = Math.min(2, Math.max(width < 720 ? 1.6 : 1, window.devicePixelRatio || 1))
+  const native = Math.min(2, Math.max(width < 720 ? 1.6 : 1, window.devicePixelRatio || 1))
+  let ratio, due, ctx, traceLayer, veilLayer, fx
   function context(el, density = ratio) {
-    el.width = Math.round(width * density)
-    el.height = Math.round(height * density)
+    el.width = Math.max(1, Math.round(width * density))
+    el.height = Math.max(1, Math.round(height * density))
     const ctx = el.getContext('2d')
     ctx.setTransform(el.width / width, 0, 0, el.height / height, 0, 0)
     return ctx
   }
-  const ctx = context(canvas)
-  const traceLayer = context(trails)
+  // Keep the graph, camera and hit tests in CSS pixels. Only the backing
+  // stores change. A still map needs no full-size animation layers.
+  function setBudget(level) {
+    const still = level === 'low'
+    const balanced = level === 'balanced'
+    const density = still ? 1 : balanced ? Math.min(native, 1.4) : native
+    due = pacer(balanced ? 30 : 120)
+    veilLayer = context(veil, still ? 0 : balanced ? 1 : density)
+    fx = context(particles, still ? 0 : balanced ? 1 : Math.min(density, 1.25))
+    if (density === ratio) return false
+    ratio = density
+    ctx = context(canvas)
+    traceLayer = context(trails)
+    return true
+  }
+  setBudget(initial.level)
   // The shade has no fine detail. Repaint it at the plain screen resolution.
   const lensLayer = context(lens, 1)
-  const veilLayer = context(veil)
-  // Animate the streams and the conjecture without repainting the catalogue.
-  const fx = context(particles, Math.min(ratio, 1.25))
   const surface = select(canvas)
   let colors = atlasPalette(canvas)
   let camera = restoreCamera(layout, initial.fit, saved),
@@ -722,7 +734,6 @@ export function mountAtlas(
     behind = null,
     labels = [],
     previewLights = []
-  const due = pacer()
   function tick(now) {
     if (due(now)) {
       paintMotion(
@@ -876,6 +887,7 @@ export function mountAtlas(
   function placeCursor(node, back = false) {
     if (!cursor) return
     returning?.cancel()
+    returning = null
     cursor.hidden = !node
     if (!node) return
     const [x, y] = camera.apply([node.x, node.y])
@@ -1076,8 +1088,7 @@ export function mountAtlas(
   callbacks.scale(lastScale)
   draw()
 
-  const themeObserver = new MutationObserver(() => {
-    colors = atlasPalette(canvas)
+  function repaint() {
     cached = null
     overviewReady = false
     dirty = true
@@ -1088,6 +1099,10 @@ export function mountAtlas(
     if (pointed) labels = paintPreview(traceLayer, layout, camera, pointed, colors)
     paintLens(lensLayer, layout, seen, colors)
     draw()
+  }
+  const themeObserver = new MutationObserver(() => {
+    colors = atlasPalette(canvas)
+    repaint()
   })
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
   themeObserver.observe(canvas.closest('.atlas'), { attributes: true, attributeFilter: ['data-sky'] })
@@ -1183,6 +1198,21 @@ export function mountAtlas(
     update(next) {
       const previous = view
       view = next
+      if (previous.motion && !next.motion) {
+        // Finish an in-flight zoom at its intended destination, without
+        // interrupting a real pan or dismissing the preview under the pointer.
+        if (destination) fly(destination)
+        if (lensFrame != null) look(indicated, aim.shade, true)
+        if (returning) placeCursor(null)
+        for (const layer of [picture, particles, trails, veil, cursor])
+          for (const run of layer?.getAnimations() ?? []) run.cancel()
+        veil.hidden = true
+      }
+      if (previous.level !== next.level && setBudget(next.level)) {
+        plain = null
+        if (buffer) buffer = context(preview)
+        repaint()
+      }
       const selectionChanged = previous.matches !== next.matches || previous.focus !== next.focus
       // Typing only repaints the map once it pauses.
       const typing = next.searching && selectionChanged

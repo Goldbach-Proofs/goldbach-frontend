@@ -1,8 +1,6 @@
 import { memo, useEffect } from 'react'
 import { lang, tr } from '../js/config.mjs'
 import { safeLink } from '../js/frontend.mjs'
-import { Wall } from './OrganizationWall'
-export { Wall }
 import { useFrontend } from '../hooks'
 
 export function Account() {
@@ -25,7 +23,7 @@ export function Account() {
         ) : (
           <b aria-hidden="true">{data.name[0]}</b>
         ))}
-      {label}
+      <span>{label}</span>
     </a>
   )
 }
@@ -245,21 +243,16 @@ export const CommunityBand = memo(function CommunityBand({ site, inline = false 
   }, [site])
   if (!site) return null
   return (
-    <>
-      <aside
-        className={'community-band ' + (inline ? 'community-band-inline' : 'shell')}
-        aria-label={tr('研究台动态与社区交流', 'Research desk stats and community')}
-      >
-        <div className="community-band-cell band-stats">
-          <Presence />
-        </div>
-        {site.groups.map((group) => (
-          <Group key={group.kind} group={group} />
-        ))}
-      </aside>
-      {site.walls.map((wall) => (
-        <Wall key={wall.id} wall={wall} />
+    <aside
+      className={'community-band ' + (inline ? 'community-band-inline' : 'shell')}
+      aria-label={tr('研究台动态与社区交流', 'Research desk stats and community')}
+    >
+      <div className="community-band-cell band-stats">
+        <Presence />
+      </div>
+      {site.groups.map((group) => (
+        <Group key={group.kind} group={group} />
       ))}
-    </>
+    </aside>
   )
 })

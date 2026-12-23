@@ -35,7 +35,7 @@ import {
 import { fitFocus, maxZoom } from '../js/atlas-camera.mjs'
 import { mountAtlas } from '../js/atlas-canvas.mjs'
 import { localize } from '../js/overview.mjs'
-import { motionEnabled, swap } from '../features/desks/feedback'
+import { swap } from '../features/desks/feedback'
 import { arrive, place, retire, useFarewell, useLinger } from '../features/desks/presence'
 import { usePlotSize } from './RouteGraph'
 import { MapFlow } from './MapFlow'
@@ -231,19 +231,19 @@ function Detail({ focus, field, deep, toggle, openGap, close, pick, compact, sho
   )
 }
 
-function Matches({ matches, pick, clear, fresh }) {
+function Matches({ matches, pick, clear, fresh, motion }) {
   const [limit, setLimit] = useState(10)
   const list = useRef(null)
   // Only the first list opens. The next ones replace it while typing goes on.
   useLayoutEffect(() => {
-    if (fresh && motionEnabled())
+    if (fresh && motion)
       list.current.animate(
         { opacity: [0, 1], translate: ['0 -10px', '0 0'], scale: [0.97, 1] },
         { duration: 260, easing: 'cubic-bezier(.2,.75,.25,1)' },
       )
   }, [])
   useFarewell(list, (el) => {
-    if (el.parentNode.querySelectorAll('.atlas-matches').length > 1) return
+    if (!motion || el.parentNode.querySelectorAll('.atlas-matches').length > 1) return
     return el.animate(
       { opacity: [1, 0], translate: ['0 0', '0 -8px'], scale: [1, 0.98] },
       { duration: 160, easing: 'ease-in', fill: 'forwards' },
@@ -573,7 +573,7 @@ function fieldSummary(s, restricted) {
   return labels.proved + ' ' + fmt(proved) + ' / ' + fmt(total) + ' · ' + (fraction * 100).toFixed(1) + '%'
 }
 
-function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, openGap, updating }) {
+function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, level, openGap, updating }) {
   const [plot, width, height] = usePlotSize([0, 0])
   const picture = useRef(null)
   const canvas = useRef(null)
@@ -624,8 +624,20 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
   const highlight = scale === 1 && !current && !searching ? field : null
   const activeSector = highlight && layout?.sectors.find((s) => s.field === highlight)
   const view = useMemo(
-    () => ({ matches, focus, fit, edges, deep, motion, full, searching, highlight, linkedOnly: restricted }),
-    [matches, focus, fit, edges, deep, motion, full, searching, highlight, restricted],
+    () => ({
+      matches,
+      focus,
+      fit,
+      edges,
+      deep,
+      motion,
+      level,
+      full,
+      searching,
+      highlight,
+      linkedOnly: restricted,
+    }),
+    [matches, focus, fit, edges, deep, motion, level, full, searching, highlight, restricted],
   )
   const pick = (n, expand = false) => {
     // An open preview on the same side turns into the pinned panel.
@@ -1009,7 +1021,14 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
         </div>
       </div>
       {searching && (
-        <Matches key={query} matches={matches} clear={clear} pick={pick} fresh={!searched.current} />
+        <Matches
+          key={query}
+          matches={matches}
+          clear={clear}
+          pick={pick}
+          fresh={!searched.current}
+          motion={motion}
+        />
       )}
     </section>
   )

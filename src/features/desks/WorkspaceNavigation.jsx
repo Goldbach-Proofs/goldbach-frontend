@@ -13,6 +13,7 @@ import {
   Globe,
   UsersRound,
 } from 'lucide-react'
+import { EffectsControl } from '../../components/EffectsControl'
 import { Account } from '../../components/WebContent'
 import { ZhihuScience } from '../../components/ZhihuScience'
 import { lang, tr } from '../../js/config.mjs'
@@ -308,13 +309,15 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
               className="watch-link"
               href={pages.status.href}
               title={pages.status.hint}
+              aria-label={tr('查状态', 'Status')}
               aria-current={current === 'status' ? 'page' : undefined}
             >
               <Activity size={16} aria-hidden />
-              {tr('查状态', 'Status')}
+              <span>{tr('查状态', 'Status')}</span>
             </a>
             {locale}
             {theme}
+            <EffectsControl />
             {!showcase && <Account />}
             <a
               className="workspace-join"

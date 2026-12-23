@@ -46,7 +46,7 @@ export function OrganizationLogo({ item, loading, waiting = false }) {
       {ready !== image && (
         <Building2 size={30} strokeWidth={1.35} aria-hidden data-waiting={shown || undefined} />
       )}
-      {shown && !waiting && (
+      {shown && (!waiting || ready === image) && (
         <img
           key={image}
           // A cached logo can be complete before React listens for it.
@@ -85,8 +85,6 @@ const Plate = memo(function Plate({ item, kind, waiting, stop }) {
     </OrganizationLink>
   )
 })
-
-const same = (a, b) => a.length === b.length && a.every((value, i) => value === b[i])
 
 // Tell a display when it is near, on screen, and first properly in view. The
 // entrance runs once, so a plate added by a resize later does not repeat it.
@@ -168,6 +166,17 @@ function useGauge(stage, shape) {
   return [made, size]
 }
 
+// A turn across one seat only changes the edges and the keyboard stop.
+// Keep the entry delay fixed instead of invalidating every label on every step.
+const Seat = memo(function Seat({ seat, shape, item, kind, away, waiting, stop }) {
+  const late = Math.min(Math.abs(placeOf(seat, shape.seats, 0)), shape.reach)
+  return (
+    <li className="seat" data-away={away ? '' : undefined} style={{ '--seat': seat, '--late': late }}>
+      <Plate item={item} kind={kind} waiting={waiting} stop={stop} />
+    </li>
+  )
+})
+
 const Ring = memo(function Ring({ items, roster, front, shape, latitude, kind, near, stop }) {
   return (
     <ul className="dome-ring" style={{ '--latitude': latitude + 'deg' }}>
@@ -177,14 +186,16 @@ const Ring = memo(function Ring({ items, roster, front, shape, latitude, kind, n
         const item = items[roster[wrap(place, roster.length)]]
         // Entries behind the reader are not drawn, reachable or announced.
         return (
-          <li
+          <Seat
             key={seat}
-            className="seat"
-            data-away={away > shape.reach ? '' : undefined}
-            style={{ '--seat': seat, '--late': Math.min(away, shape.reach) }}
-          >
-            <Plate item={item} kind={kind} waiting={!near || away > shape.reach + 1} stop={stop && !away} />
-          </li>
+            seat={seat}
+            shape={shape}
+            item={item}
+            kind={kind}
+            away={away > shape.reach}
+            waiting={!near || away > shape.reach + 2}
+            stop={stop && !away}
+          />
         )
       })}
     </ul>
@@ -212,12 +223,7 @@ export function Dome({ items, kind, label, paused, control }) {
 
   useLayoutEffect(() => {
     if (!shape) return
-    const dome = mountDome(
-      stage.current,
-      shape,
-      (next) => setFronts((old) => (same(old, next) ? old : next)),
-      position.current,
-    )
+    const dome = mountDome(stage.current, shape, setFronts, position.current)
     engine.current = control.current = dome
     return () => {
       position.current = dome.position()
@@ -251,7 +257,14 @@ export function Dome({ items, kind, label, paused, control }) {
         shape && { '--radius': shape.radius + 'px', '--eye': shape.eye + 'px', '--step': shape.step + 'deg' }
       }
       onPointerMove={(e) => {
-        if (e.pointerType !== 'mouse' || !engine.current) return
+        // Reading geometry here during a drag would force synchronous layout.
+        if (
+          e.pointerType !== 'mouse' ||
+          e.buttons ||
+          !engine.current ||
+          e.currentTarget.hasAttribute('data-dragging')
+        )
+          return
         const box = e.currentTarget.getBoundingClientRect()
         const x = (e.clientX - box.left) / box.width,
           y = (e.clientY - box.top) / box.height
@@ -332,14 +345,25 @@ export function Orbit({ items, kind, label, paused, control, onFront }) {
 
   useLayoutEffect(() => {
     if (!shape) return
-    const orbit = mountOrbit(stage.current, shape, setFront, position.current)
+    // Rebuild on resize at the selected sponsor, never between two seats.
+    const orbit = mountOrbit(
+      stage.current,
+      shape,
+      (next) => {
+        position.current = next
+        setFront(next)
+      },
+      position.current,
+    )
     engine.current = control.current = orbit
     return () => {
-      position.current = orbit.position()
       orbit.destroy()
       engine.current = control.current = null
     }
   }, [shape, control])
+  useEffect(() => {
+    if (!visible) engine.current?.freeze()
+  }, [visible, shape])
   useEffect(() => {
     if (!playing || !shape) return
     const timer = setInterval(() => {

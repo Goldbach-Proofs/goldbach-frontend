@@ -28,6 +28,12 @@ async function visit(t, path, width = 1440, configure, expected404 = () => false
     isMobile: touch,
     reducedMotion: 'reduce',
   })
+  // Motion tests should exercise the same rendering budget on small CI workers.
+  // The low-end device and cross-tab test creates its own context below.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true })
+    Object.defineProperty(navigator, 'deviceMemory', { value: 8, configurable: true })
+  })
   const requests = []
   const errors = []
   page.setDefaultTimeout(7000)
@@ -4774,6 +4780,41 @@ function mockOrganizations(page, logo_url = '/goldbach-icon.svg') {
   return page.route('**/api/frontend/site?*', (r) => r.fulfill({ json: { groups, walls, credits: {} } }))
 }
 
+test('V5 gallery: secondary pages keep the community band without mounting organization walls', async (t) => {
+  const logos = []
+  const paths = ['/?view=ratings&lang=zh', '/problems/', '/problems/legendre/', '/problems/twin/']
+  const { page } = await visit(t, paths[0], 390, async (p) => {
+    await mockOrganizations(p, '/goldbach-icon.svg?org-logo')
+    p.on('request', (r) => {
+      if (r.url().endsWith('?org-logo')) logos.push(r.url())
+    })
+    await p.route('**/api/frontend/desks/twin?*', (route) =>
+      route.fulfill({ json: { slug: 'twin', title: 'Twin primes', preview: true } }),
+    )
+  })
+  for (const path of paths) {
+    if (path !== paths[0]) await page.goto(base + path + '?lang=en')
+    const band = page.locator('.community-band')
+    await band.locator('.presence-widget').waitFor()
+    assert.equal(await band.locator('.band-qr').count(), 2)
+    assert.equal(await page.locator('.sponsor-wall').count(), 0, page.url())
+  }
+  await page.goto(base + '/?lang=en#library')
+  await page.locator('.footer-credit-line').waitFor()
+  for (const name of ['library', 'lemmas']) {
+    await openSection(page, name)
+    assert.equal(await page.locator('.sponsor-wall').count(), 0, name)
+    assert.equal(await page.locator('.workspace-foot .presence-widget').count(), 1)
+  }
+  assert.deepEqual(logos, [])
+  await openSection(page, 'partners')
+  await page.locator('.partner-page #participating img[data-ready]').first().waitFor()
+  assert.equal(await page.locator('.sponsor-wall').count(), 2)
+  assert.ok(logos.length > 0)
+  await page.goto(base + '/?lang=zh#funding')
+  await page.locator('.partner-page #funding').waitFor()
+})
+
 test('V5 gallery: home has a separate ranking row, shared counters and working organization search', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 390, mockOrganizations)
   const row = page.locator('.prelude + .home-contributors')
@@ -5055,4 +5096,123 @@ test('V5 atlas: each field sweep stops at the real fraction and disappears when 
   await group.hover()
   await settleLayout(page)
   assert.equal(await sweep.count(), 0)
+})
+
+// Use the sticky toolbar in place. Scrolling it to the centre first would
+// move the current chapter or the atlas and hide a lost-position regression.
+async function openEffects(page) {
+  const toggle = page.locator('[data-effects-toggle]')
+  await toggle.waitFor()
+  const box = await toggle.boundingBox()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  const dialog = page.locator('#effects-dialog[open]')
+  await dialog.waitFor()
+  return dialog
+}
+
+async function chooseEffects(page, choice, effective = choice) {
+  const dialog = await openEffects(page)
+  await dialog.locator('input[value="' + choice + '"]').check()
+  await page.locator('html[data-effects-mode="' + choice + '"][data-effects="' + effective + '"]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('[data-effects-toggle]:focus[aria-expanded=false]').waitFor()
+}
+
+test('effects: auto, overrides and reduced motion follow the reader across pages and tabs', async (t) => {
+  const context = await browser.newContext({ reducedMotion: 'no-preference' })
+  t.after(() => context.close())
+  context.setDefaultTimeout(7000)
+  await context.route('**/*', mockBackend(base, []))
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 2 })
+    Object.defineProperty(navigator, 'deviceMemory', { value: 8 })
+  })
+  const page = await context.newPage()
+  await mockOrganizations(page)
+  await page.goto(base + '/?lang=zh#try')
+  await page.locator('html[data-effects-mode=auto][data-effects=low] .prelude[data-still=true]').waitFor()
+  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+  const pick = await page.locator('.prelude-options button').last().boundingBox()
+  await page.mouse.click(pick.x + pick.width / 2, pick.y + pick.height / 2)
+  await page.locator('.prelude-options button:last-child[aria-pressed=true]').waitFor()
+  await page.locator('#participating[data-show=board]').waitFor()
+  await chooseEffects(page, 'high')
+  await page.locator('.prelude[data-still=false]').waitFor()
+  await page.locator('#participating[data-show=dome]').waitFor()
+  await page.locator('#funding[data-show=orbit]').waitFor()
+  await chooseEffects(page, 'balanced')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('html[data-effects-mode=balanced][data-effects=low] #funding[data-show=board]').waitFor()
+  assert.equal(await page.locator('.org-stage').count(), 0)
+  await settleLayout(page)
+  await page.locator('.prelude-sum').getByText('47 + 53 = 100').waitFor()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.locator('html[data-effects=balanced] .prelude-viewport[data-chapter="1"]').waitFor()
+  await settleLayout(page)
+  assert.equal(await page.locator('.prelude-sum').innerText(), '47 + 53 = 100')
+
+  const tab = await context.newPage()
+  await tab.goto(base + '/problems/legendre/?lang=en')
+  await tab.locator('html[data-effects=balanced] .masthead-inner [data-effects-toggle]').waitFor()
+  await chooseEffects(tab, 'low')
+  await page.locator('html[data-effects-mode=low] #participating[data-show=board]').waitFor()
+  await chooseEffects(page, 'auto', 'low')
+  await tab.locator('html[data-effects-mode=auto]').waitFor()
+  assert.equal(await page.evaluate(() => localStorage.getItem('goldbach-effects')), null)
+  await tab.close()
+})
+
+test('effects: mobile keyboard controls work without storage, even with system motion disabled', async (t) => {
+  const { page } = await visit(t, '/?lang=en', 320, (p) =>
+    p.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('Blocked', 'SecurityError')
+        },
+      })
+    }),
+  )
+  const trigger = page.getByRole('button', { name: 'Effects settings' })
+  await trigger.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Effects settings' })
+  await dialog.locator('input[value=auto]:focus').waitFor()
+  await page.keyboard.press('ArrowDown')
+  await dialog.locator('input[value=high]:checked').waitFor()
+  assert.match(await dialog.innerText(), /Storage unavailable/)
+  await page.locator('html[data-effects-mode=high][data-effects=low]').waitFor()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.locator('html[data-effects=high]').waitFor()
+  assert.equal(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await page.locator('[data-effects-toggle]:focus').waitFor()
+})
+
+test('effects: atlas retains its selection, zoom and pause while the rendering budget changes', async (t) => {
+  let rows
+  const { page } = await visit(t, '/?lang=zh#lemmas', 1440, async (p) => {
+    await p.emulateMedia({ reducedMotion: 'no-preference' })
+    await p.addInitScript(() => localStorage.setItem('goldbach-effects', 'high'))
+    rows = (await mockAtlas(p)).rows
+  })
+  const canvas = page.locator('.atlas-canvas')
+  await canvas.scrollIntoViewIfNeeded()
+  await page.waitForFunction(hasStreams)
+  const layout = await layoutForCanvas(canvas, rows)
+  const node = layout.graph.byId.get('L-extra-grh-0')
+  await chooseEffects(page, 'low')
+  await page.locator('.rm-visual[data-motion=false]').waitFor()
+  assert.equal(await page.evaluate(hasStreams), false)
+  const box = await canvas.boundingBox()
+  await page.mouse.click(box.x + node.x, box.y + node.y)
+  await page.locator('.atlas-detail code').getByText(node.id, { exact: true }).waitFor()
+  await page.getByRole('button', { name: '放大', exact: true }).click()
+  const zoom = await page.locator('.atlas-scale').innerText()
+  assert.notEqual(zoom, '100%')
+  await chooseEffects(page, 'balanced')
+  await page.locator('.rm-motion').click()
+  await chooseEffects(page, 'low')
+  await chooseEffects(page, 'high')
+  await page.getByRole('button', { name: '开启动效' }).waitFor()
+  assert.equal(await page.locator('.atlas-scale').innerText(), zoom)
+  assert.equal(await page.locator('.atlas-detail code').innerText(), node.id)
 })

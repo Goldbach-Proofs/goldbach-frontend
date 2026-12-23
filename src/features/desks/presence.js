@@ -32,6 +32,7 @@ export function place(el, put) {
 
 // Let parts of a panel arrive one after another.
 export function arrive(parts, { x = 0, y = 10, delay = 0 } = {}) {
+  if (!motionEnabled()) return
   parts
     .slice(0, 9)
     .forEach((el, i) =>
@@ -44,6 +45,7 @@ export function arrive(parts, { x = 0, y = 10, delay = 0 } = {}) {
 
 // Put an element that React has already replaced back over its successor.
 export function retire(el, parent, { x = 0, y = -8, duration = 150 } = {}) {
+  if (!motionEnabled()) return
   el.inert = true
   el.setAttribute('aria-hidden', 'true')
   el.classList.add('is-leaving')

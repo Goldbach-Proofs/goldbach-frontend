@@ -1423,7 +1423,11 @@ test('one preview follows the pointer between lemmas, opens into the pinned pane
   await canvas.dispatchEvent('dblclick', await page.evaluate(() => ({ clientX: 700, clientY: 500 })))
   await page.waitForFunction(() => document.querySelector('.atlas-scale').textContent !== '100%')
   await page.keyboard.press('Escape')
+  // Escape interrupts the zoom immediately, but the return starts on the next frame.
+  // Move during the return so the atlas rechecks the stationary pointer when it lands.
+  await page.locator('.atlas-preview').waitFor()
   await hover(right.id)
+  assert.equal(await page.locator('.atlas-scale').textContent(), '100%')
 
   // Without motion nothing lingers.
   await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -63,6 +63,23 @@ class StagingTests(unittest.TestCase):
         cdn.normalize(self.dist)
         self.assertEqual(release.inventory(self.dist, allow_recipe=True), self.record['files'])
 
+    def test_staging_keeps_headline_fonts_and_excludes_font_licenses(self):
+        (self.dist / 'font-licenses.txt').write_text('SIL Open Font License 1.1\n')
+        (self.dist / 'assets/goldbach-display-A_3.woff2').write_bytes(b'wOF2')
+        (self.dist / 'assets/site-A_3.css').write_text(
+            '@font-face{src:url("./goldbach-display-A_3.woff2") format("woff2")}')
+        (self.dist / '.vite').mkdir()
+        (self.dist / '.vite/manifest.json').write_text(json.dumps({
+            'index.html': {'file': 'assets/site-A_3.js'},
+            'src/css/math.css': {'file': 'assets/site-A_3.css'},
+            'admin/index.html': {'file': 'assets/admin-A_3.js'},
+        }))
+        cdn.normalize(self.dist)
+        self.assertFalse((self.dist / 'font-licenses.txt').exists())
+        record = upload.build_record(self.dist)
+        self.assertNotIn('font-licenses.txt', record['files'])
+        self.assertIn('assets/goldbach-display-A_3.woff2', record['cdn']['names'])
+
     def test_release_keeps_previous_assets_and_links_backend_badge(self):
         target = self.base / 'candidate'
         target.mkdir()

@@ -233,6 +233,33 @@ test('workspace routes fit 320px, preserve a usable mobile directory, and do not
   }
 })
 
+test('long lists keep the pager and footer below the screen while they load', async (t) => {
+  for (const [section, pager, row] of [
+    ['library', '.pagination', '#lemma-rows [data-task-row]'],
+    ['records', '#records .pager-bar', '#verification-log [data-run]'],
+  ]) {
+    let release
+    const held = new Promise((resolve) => {
+      release = resolve
+    })
+    const { page } = await visit(t, '/?lang=zh#' + section, 1440, (page) =>
+      page.route('**/api/**', async (route) => {
+        await held
+        await route.fallback()
+      }),
+    )
+    await page.locator('.loading-rows').waitFor()
+    for (const selector of [pager, '.workspace-foot'])
+      assert.ok(
+        (await page.locator(selector).first().boundingBox()).y >= 900,
+        section + ' shows ' + selector + ' before its rows',
+      )
+    release()
+    await page.locator(row).first().waitFor()
+    assert.equal(await page.locator('.loading-rows').count(), 0)
+  }
+})
+
 test('workspace home and proof instructions keep readable theme surfaces across views', async (t) => {
   const { page } = await visit(t, '/?lang=en', 1250)
   for (const [name, selectors] of [

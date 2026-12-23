@@ -27,7 +27,7 @@ export default function Changes() {
           </div>
         </div>
         {history.isLoading ? (
-          <Loading />
+          <Loading fill="rows" />
         ) : history.isError ? (
           <Failure query={history} />
         ) : (

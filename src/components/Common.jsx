@@ -20,9 +20,11 @@ export function Failure({ query, text = strings.failure }) {
   )
 }
 
-export function Loading() {
+// fill reserves a full screen for long content, so its arrival does not push
+// the pager and footer out of view: "rows" for lists, "space" for the rest.
+export function Loading({ fill }) {
   return (
-    <p className="empty-state is-loading" role="status">
+    <p className={'empty-state is-loading' + (fill ? ' loading-' + fill : '')} role="status">
       {tr('正在载入…', 'Loading…')}
     </p>
   )

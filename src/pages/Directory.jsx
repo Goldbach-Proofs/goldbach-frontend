@@ -32,7 +32,7 @@ export default function Directory() {
             {tr('GitHub 仓库', 'GitHub')} ↗
           </a>
         </div>
-        {problems.isLoading && <Loading />}
+        {problems.isLoading && <Loading fill="space" />}
         {problems.isError && <Failure query={problems} />}
         <div className="problem-list">
           {problems.data?.items.map((card) => {

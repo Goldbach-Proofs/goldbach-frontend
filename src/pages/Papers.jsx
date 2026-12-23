@@ -852,7 +852,7 @@ function Settings() {
 function PublicLibrary() {
   const list = useFrontend('papers')
   const account = useFrontend('account')
-  if (list.isPending) return <Loading />
+  if (list.isPending) return <Loading fill="rows" />
   if (list.isError)
     return <button onClick={() => list.refetch()}>{tr('加载失败，点击重试', 'Failed to load. Retry')}</button>
   return <Catalogue papers={list.data.papers} admin={account.data?.admin} />

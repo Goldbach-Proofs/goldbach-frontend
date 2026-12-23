@@ -34,6 +34,16 @@
 .finder-input:focus-within > svg, .status-form label:focus-within > svg { color: var(--blue) }
 
 .workspace-main .is-loading { min-height: 4.6rem }
+.workspace-head ~ main :is(.loading-rows,.loading-space) { min-height: 100svh }
+.workspace-head ~ main .loading-rows::before, .workspace-head ~ main .loading-rows::after {
+  inset-block: 0;
+  height: auto;
+  border-radius: 0;
+  mask: linear-gradient(#000 .62rem,transparent 0) 0 1.25rem / 100% 4.6rem repeat-y;
+}
+.workspace-head ~ main .loading-rows::after { mask-position: 0 2.55rem }
+/* About the height of the two group cards that replace it. */
+.workspace-main .group-page .is-loading { min-height: 25.75rem }
 .workspace-main .lemma-table .empty-state { text-align: start }
 .workspace-main .lemma-table tbody { min-height: 6rem }
 .workspace-main :is(.log,.lemma-table tbody,.status-block)[aria-busy=true] {

@@ -183,7 +183,7 @@ export function LemmaTable({ programs, routes, filters, update, openGap, disclos
             <tr>
               <td colSpan="3" className="empty-state">
                 {waiting || query.isPending ? (
-                  <Loading />
+                  <Loading fill="rows" />
                 ) : query.isError ? (
                   <Failure query={query} />
                 ) : (
@@ -395,7 +395,7 @@ export function Research({ profile, query, map, children }) {
         {profile.features.researchMap && (
           <ModuleBoundary version={overview?.tracks} retry={query.refetch}>
             {overview ? (
-              <Suspense fallback={<Loading />}>
+              <Suspense fallback={<Loading fill="space" />}>
                 <MapBoard
                   mode={mapMode}
                   setMode={setMapMode}
@@ -412,7 +412,7 @@ export function Research({ profile, query, map, children }) {
             ) : query.isError ? (
               <Failure query={query} />
             ) : (
-              <Loading />
+              <Loading fill="space" />
             )}
           </ModuleBoundary>
         )}

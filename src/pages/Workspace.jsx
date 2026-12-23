@@ -363,6 +363,7 @@ function DeskRankings({ query, profile }) {
 
 // Keep a destination visible on a cold chunk load. Never show speculative
 // numbers, editable controls or stale rows from a different section.
+const shortPages = ['status', 'groups', 'rankings', 'site-rankings', 'contribute', 'donations']
 function LoadingSection({ section }) {
   const panel = useRef(null)
   useEffect(() => {
@@ -371,7 +372,7 @@ function LoadingSection({ section }) {
   return (
     <div ref={panel} className="workspace-wait" data-view={section}>
       <strong>{pages[section].label}</strong>
-      <Loading />
+      <Loading fill={shortPages.includes(section) ? undefined : 'space'} />
     </div>
   )
 }
@@ -397,7 +398,7 @@ function DeskView({ section, hash, query, site, profile, graph }) {
     case 'research-story':
       return <About />
     case 'community':
-      return <Community desk={data?.desk} failed={query.isError} />
+      return <Community desk={data?.desk} failed={query.isError} waiting={query.isPending} />
     case 'records':
       return <Records latest={data?.results[0]} />
     case 'rankings':
@@ -409,7 +410,12 @@ function DeskView({ section, hash, query, site, profile, graph }) {
     case 'contribute':
       return <Submit />
   }
-  if (!site.data) return site.isError ? <Failure query={site} /> : <Loading />
+  if (!site.data)
+    return site.isError ? (
+      <Failure query={site} />
+    ) : (
+      <Loading fill={section === 'partners' ? 'space' : undefined} />
+    )
   if (section === 'partners')
     return (
       <div className="partner-page">

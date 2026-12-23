@@ -52,7 +52,7 @@ function Activity({ event }) {
   )
 }
 
-export function Community({ desk, failed }) {
+export function Community({ desk, failed, waiting }) {
   const [current, setPage] = useState(1)
   const events = desk?.activities ?? []
   const pages = Math.max(1, Math.ceil(events.length / ACTIVITY_PAGE_SIZE))
@@ -105,6 +105,10 @@ export function Community({ desk, failed }) {
                     event={event}
                   />
                 ))
+            ) : waiting ? (
+              <li>
+                <Loading fill="rows" />
+              </li>
             ) : (
               <li className="empty-state">{desk ? strings.noActivity : '—'}</li>
             )}
@@ -283,7 +287,7 @@ export function Records({ latest }) {
           aria-busy={query.isFetching}
         >
           {!data ? (
-            !query.isError && <Loading />
+            !query.isError && <Loading fill="rows" />
           ) : results.length ? (
             results.map((run) => <Record key={identity(run)} run={run} />)
           ) : (

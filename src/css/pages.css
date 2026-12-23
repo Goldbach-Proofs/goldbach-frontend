@@ -148,6 +148,8 @@
 .workspace-head ~ main .problem-card h2 { font: var(--page-heading); }
 .workspace-head ~ main .problem-card p { font-size: var(--text-base); }
 .workspace-head ~ main .problem-card .problem-formula { min-height: 6.4rem; background: var(--surface-inset); }
+/* Source text shown until the formula renders: small enough to keep the final height. */
+.workspace-head ~ main .problem-card .problem-formula:not(:has(.math-formula-wrap)) { font-size: var(--text-md); line-height: 1.5; }
 @media (hover: hover) {
   .workspace-head ~ main .problem-card:hover { box-shadow: var(--shadow-2); }
   .workspace-head ~ main .problem-card:hover .problem-formula { background: var(--green-pale); }

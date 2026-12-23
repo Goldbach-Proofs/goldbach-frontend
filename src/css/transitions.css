@@ -130,7 +130,7 @@
   border-radius: var(--r-sm);
   background: var(--sheet);
 }
-.workspace-main .workspace-wait[data-view=lemmas] .is-loading { min-height: min(28rem,55vh) }
+.workspace-main .workspace-wait .loading-space { min-height: 100svh }
 @media (prefers-reduced-motion:no-preference) {
   .workspace-main .workspace-wait .is-loading { animation: wait-in .12s .15s backwards }
   @keyframes wait-in { from {opacity:0} }

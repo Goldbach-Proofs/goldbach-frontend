@@ -308,7 +308,7 @@ export default function Ratings() {
           </select>
         </section>
 
-        {boardQuery.isLoading && !data && <Loading />}
+        {boardQuery.isLoading && !data && <Loading fill="rows" />}
         {boardQuery.isError && <Failure query={boardQuery} />}
 
         {data && (

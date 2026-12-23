@@ -42,6 +42,7 @@
 /* Scroll drives opacity and translation. Do not start another timed
    transition when the active chapter changes or the direction reverses. */
 .prelude-scene[aria-hidden="true"] { visibility:hidden; pointer-events:none }
+.prelude-scene[aria-hidden="false"] { will-change:opacity,translate }
 .prelude-copy { width:51%;max-width:54rem; }
 .prelude-eyebrow,.prelude-infinity p {
   display:flex;align-items:center;gap:.94rem;
@@ -149,7 +150,7 @@ html:lang(en) .prelude-copy p {max-width:35ch}
   border-block:1px solid rgb(var(--star-sub)/.19);
   background:rgb(var(--star-sea)/.035);
 }
-.prelude-rail::before {content:'';position:absolute;left:0;right:0;top:-1px;transform-origin:left;transform:scaleX(var(--journey,0));height:2px;background:var(--accent-brass)}
+.prelude-progress {position:absolute;left:0;right:0;top:-1px;transform-origin:left;transform:scaleX(var(--journey,0));will-change:transform;height:2px;background:var(--accent-brass)}
 .prelude-nav,.prelude-controls {display:flex;align-items:center}
 .prelude-nav {gap:clamp(.95rem,2vw,2.65rem)}
 .prelude-nav button {min-height:2.75rem;gap:.56rem;color:rgb(var(--star-sub));font-size:clamp(.84rem,1vw,1rem);white-space:nowrap}

@@ -15,8 +15,9 @@ function smooth(a, b, n) {
 // A single particle set forms the sphere, prime arcs, infinity symbol and research areas.
 // Motion is a function of scroll position, so reversing it needs no animation queue.
 export function createSky(canvas) {
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
+  const screen = canvas.getContext('2d')
+  if (!screen) return null
+  let ctx = screen
   let W = 0,
     H = 0,
     mobile = false,
@@ -30,7 +31,9 @@ export function createSky(canvas) {
     loopY = 0,
     loopW = 0,
     loopH = 0,
-    clusters = []
+    clusters = [],
+    dial,
+    dots
   let pairs = initialPairs,
     target = 100
   let dark = false,
@@ -73,7 +76,7 @@ export function createSky(canvas) {
     }
   })
   const dust = Array.from({ length: 156 }, () => [random(), random(), random()])
-  function resize(model, example) {
+  function resize(model, example, share = 1) {
     pairs = example.pairs
     target = example.n
     W = canvas.clientWidth
@@ -86,7 +89,7 @@ export function createSky(canvas) {
       colors[key] = 'rgb(' + rgb + ')'
       translucent[colors[key]] = 'rgb(' + rgb + ' / 0)'
     }
-    dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4200000 / (W * H)))
+    dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4200000 / (W * H))) * share
     if (canvas.width !== Math.round(W * dpr)) canvas.width = Math.round(W * dpr)
     if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -100,7 +103,7 @@ export function createSky(canvas) {
     loopY = H * (mobile ? 0.666 : 0.713)
     loopW = Math.min(W * (mobile ? 0.402 : 0.347), H * (mobile ? 0.47 : 0.62))
     loopH = Math.min(loopW * (mobile ? 0.425 : 0.333), H * 0.194)
-    orrery = createOrrery(ctx, W, H, mobile, model, { glow, disk, star, dust })
+    orrery = createOrrery(ctx, W, H, mobile, model, { glow, disk, star, path, dust })
     clusters = orrery.fields
     for (const link of canvas.parentElement.querySelectorAll('.prelude-field')) {
       const { x, y, r } = clusters[Number(link.dataset.field)]
@@ -116,6 +119,27 @@ export function createSky(canvas) {
       p.ax = cx - cos(angle) * (width + jitter)
       p.ay = base - sin(angle) * (0.95 * width + jitter)
     }
+    // What keeps its shape is drawn once and shown again in every frame.
+    const rim = R * 1.16 + 8
+    dial = picture(cx - rim, cy - rim, rim * 2, rim * 2, paintDial)
+    dots = picture(mobile ? 0 : W * 0.31, 0, W, H, paintDots)
+  }
+  // The edges fall on whole pixels, so at rest the copy is exact.
+  function picture(left, top, width, height, paint) {
+    const el = document.createElement('canvas')
+    const x = Math.floor(left * dpr),
+      y = Math.floor(top * dpr)
+    el.width = Math.min(canvas.width - x, Math.ceil(width * dpr) + 1)
+    el.height = Math.ceil(height * dpr) + 1
+    ctx = el.getContext('2d')
+    ctx.setTransform(dpr, 0, 0, dpr, -x, -y)
+    paint()
+    ctx = screen
+    return { el, x: x / dpr, y: y / dpr, w: el.width / dpr, h: el.height / dpr }
+  }
+  function show({ el, x, y, w, h }, a) {
+    ctx.globalAlpha = clamp(a)
+    ctx.drawImage(el, x, y, w, h)
   }
   function glow(x, y, r, c, a) {
     if (a < 0.003 || r <= 0) return
@@ -127,9 +151,15 @@ export function createSky(canvas) {
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
   }
   function path(c, w, a) {
+    // Up to one device pixel (also when rotated) the browser draws a hairline.
+    // Anything wider is filled as a shape, at many times the cost. A line that
+    // is just too wide for it looks the same slightly thinner and stronger.
+    const hair = 0.89 / dpr
+    const ink = (a * w) / hair
+    const fine = w > hair && w < hair * 1.6 && ink <= 1
     ctx.strokeStyle = c
-    ctx.globalAlpha = clamp(a)
-    ctx.lineWidth = w
+    ctx.globalAlpha = clamp(fine ? ink : a)
+    ctx.lineWidth = fine ? hair : w
     ctx.stroke()
   }
   function line(x, y, x1, y1, c, w, a) {
@@ -163,21 +193,47 @@ export function createSky(canvas) {
     ctx.fill()
     disk(x, y, r * 0.13, colors.ink, a)
   }
+  function paintDots() {
+    const step = mobile ? 25 : 33
+    ctx.fillStyle = colors.sub
+    for (let x = (W * 0.5) % step; x < W; x += step) {
+      ctx.globalAlpha = 0.16 * (mobile ? 1 : smooth(0.31, 0.58, x / W))
+      for (let y = (H * 0.5) % step; y < H; y += step) ctx.fillRect(x, y, 1, 1)
+    }
+  }
+  // Rings and 120 ticks around the globe.
+  function paintDial() {
+    const c = colors
+    ctx.translate(cx, cy)
+    ctx.rotate(-0.32)
+    ellipse(0, 0, R, R, 0, c.sea, 0.75, 0.57)
+    ellipse(0, 0, R * 1.026, R * 1.026, 0, c.sea, 0.65, 0.25)
+    ellipse(0, 0, R * 1.16, R * 1.16, 0, c.metal, 0.65, 0.26)
+    ctx.setLineDash([1, 6])
+    ellipse(0, 0, R * 1.1, R * 1.1, 0, c.sea, 1, 0.56)
+    ctx.setLineDash([])
+    for (let i = 0; i < 120; i++) {
+      const th = (i * tau) / 120,
+        big = i % 10 === 0,
+        l = R * 1.16 + (big ? 6 : 2)
+      line(
+        R * 1.16 * cos(th),
+        R * 1.16 * sin(th),
+        l * cos(th),
+        l * sin(th),
+        big ? c.metal : c.sub,
+        big ? 1 : 0.57,
+        big ? 0.78 : 0.42,
+      )
+    }
+  }
   function background(t, f, opening, pair, graph, flight) {
     const c = colors
     glow(cx, cy, R * 1.74, c.sea, (dark ? 0.147 : 0.099) * opening)
     glow(cx - R * 0.47, cy + R * 0.44, R * 1.11, c.metal, 0.078 * opening)
     glow(cx, base, span * 1.31, c.sea, 0.11 * pair)
     glow(W * 0.5, H * 0.5, W * 0.54, c.sea, 0.082 * (graph + flight))
-    {
-      const step = mobile ? 25 : 33
-      ctx.fillStyle = c.sub
-      for (let x = (W * 0.5) % step; x < W; x += step) {
-        const visiblePart = mobile ? 1 : smooth(0.31, 0.58, x / W)
-        ctx.globalAlpha = 0.16 * (visiblePart * (1 - graph) + graph) * (1 - flight)
-        for (let y = (H * 0.5) % step; y < H; y += step) ctx.fillRect(x, y, 1, 1)
-      }
-    }
+    if (flight < 1) show(dots, 1 - flight)
     for (let i = 0; i < dust.length; i++) {
       const [x, y, z] = dust[i]
       const mask = lerp(mobile ? smooth(0.41, 0.6, y) : smooth(0.33, 0.68, x), 1, f)
@@ -190,12 +246,19 @@ export function createSky(canvas) {
     }
   }
   function globe(t, alpha, split, pose) {
-    const c = colors
+    const c = colors,
+      swell = 1 + split * 0.1,
+      r = R * swell,
+      a = alpha
     ctx.save()
     ctx.translate(cx, cy)
-    ctx.rotate(-0.32 + split * 0.47 + pose.pitch * 0.21)
-    const r = R * (1 + split * 0.1),
-      a = alpha
+    ctx.rotate(split * 0.47 + pose.pitch * 0.21)
+    ctx.scale(swell, swell)
+    ctx.translate(-cx, -cy)
+    show(dial, a)
+    ctx.translate(cx, cy)
+    ctx.scale(1 / swell, 1 / swell)
+    ctx.rotate(-0.32)
     // Illuminate only the rim nearest the pointer, below the type.
     if (pose.light > 0.01) {
       const sun = Math.atan2(pose.pitch, pose.yaw) + 0.32
@@ -231,44 +294,29 @@ export function createSky(canvas) {
       )
       path(c.sea, 0.85, a * (0.14 + 0.13 * cos(i)))
     }
-    ellipse(0, 0, r, r, 0, c.sea, 0.75, 0.57 * a)
-    ellipse(0, 0, r * 1.026, r * 1.026, 0, c.sea, 0.65, 0.25 * a)
-    ellipse(0, 0, r * 1.16, r * 1.16, 0, c.metal, 0.65, 0.26 * a)
-    ctx.setLineDash([1, 6])
-    ellipse(0, 0, r * 1.1, r * 1.1, 0, c.sea, 1, 0.56 * a)
-    ctx.setLineDash([])
-    for (let i = 0; i < 120; i++) {
-      let th = (i * tau) / 120
-      const big = i % 10 === 0
-      const l = r * 1.16 + (big ? 6 : 2)
-      line(
-        r * 1.16 * cos(th),
-        r * 1.16 * sin(th),
-        l * cos(th),
-        l * sin(th),
-        big ? c.metal : c.sub,
-        big ? 1 : 0.57,
-        a * (big ? 0.78 : 0.42),
-      )
-    }
+    // Meridians and parallels in a single stroke.
+    ctx.beginPath()
     for (let i = 1; i <= 8; i++) {
-      const x = Math.abs(cos((i * pi) / 8 + t * 0.046 + split * 1.4 - pose.rotation * (1 - split)))
-      ellipse(0, 0, x * r, r, 0, c.sea, 0.65, 0.19 * a)
+      const x = r * Math.abs(cos((i * pi) / 8 + t * 0.046 + split * 1.4 - pose.rotation * (1 - split)))
+      ctx.moveTo(x, 0)
+      ctx.ellipse(0, 0, x, r, 0, 0, tau)
     }
     for (let i = -4; i <= 4; i++) {
-      const v = i * 0.192
-      const d = Math.sqrt(1 - v * v) * r
-      ellipse(0, v * r * 0.96, d, d * 0.27, 0, c.sea, 0.63, 0.21 * a)
+      const v = i * 0.192,
+        d = Math.sqrt(1 - v * v) * r
+      ctx.moveTo(d, v * r * 0.96)
+      ctx.ellipse(0, v * r * 0.96, d, d * 0.27, 0, 0, tau)
     }
+    path(c.sea, 0.64, 0.2 * a)
     ctx.rotate(-0.14)
     // Two bright ends of the orbit stay diametrically opposite.
     for (let i = 0; i < 2; i++) {
       const theta = -0.28 + i * pi + t * 0.093 + split * 1.76 + pose.rotation * 0.58 * (1 - split)
-      for (let j = 0; j < 32; j++) {
-        const end = theta - j * 0.021
+      for (let j = 0; j < 16; j++) {
+        const end = theta - j * 0.042
         ctx.beginPath()
-        ctx.ellipse(0, 0, r * 1.34, r * 0.52, 0, end - 0.021, end)
-        path(c.metal, 1.65, a * (1 - j / 32) * 0.8)
+        ctx.ellipse(0, 0, r * 1.34, r * 0.52, 0, end - 0.042, end)
+        path(c.metal, 1.65, a * (1 - j / 16) * 0.8)
       }
     }
     ellipse(0, 0, r * 1.34, r * 0.52, 0, c.metal, 0.98, 0.75 * a)
@@ -427,7 +475,43 @@ export function createSky(canvas) {
     }
     star(x, traceY(0), (mobile ? 6 : 9) + 2 * cos(2 * t), c.metal, 0.83 * alpha)
   }
+  // Particles in flight draw a tail. Collect tails of about the same strength
+  // and draw them in one stroke. The same goes for the turned squares of the last scene.
+  const tails = new Map()
+  const gems = new Float32Array(count * 4)
+  function tail(x, y, x1, y1, c, a) {
+    let steps = tails.get(c)
+    if (!steps) tails.set(c, (steps = Array.from({ length: 12 }, () => [])))
+    steps[Math.min(11, Math.floor(a * 12))].push(x, y, x1, y1)
+  }
+  function drawTails() {
+    for (const [c, steps] of tails)
+      for (const [i, ends] of steps.entries()) {
+        if (!ends.length) continue
+        ctx.beginPath()
+        for (let k = 0; k < ends.length; k += 4) {
+          ctx.moveTo(ends[k], ends[k + 1])
+          ctx.lineTo(ends[k + 2], ends[k + 3])
+        }
+        path(c, 0.76, (i + 0.5) / 12)
+        ends.length = 0
+      }
+  }
+  function drawGems(length) {
+    ctx.save()
+    ctx.rotate(pi / 4)
+    ctx.fillStyle = '#ffda9b'
+    for (let k = 0; k < length; k += 4) {
+      const x = gems[k],
+        y = gems[k + 1],
+        side = gems[k + 2] * 1.188
+      ctx.globalAlpha = gems[k + 3]
+      ctx.fillRect((x + y) * Math.SQRT1_2 - side / 2, (y - x) * Math.SQRT1_2 - side / 2, side, side)
+    }
+    ctx.restore()
+  }
   function particles(t, split, enter, exit, flight, pose) {
+    let found = 0
     const zoom = (enter + exit) * 0.5
     const onLoop = enter * (1 - exit)
     const loopTurn = t * 0.23,
@@ -518,22 +602,23 @@ export function createSky(canvas) {
         flight * p.e * 1.4 +
         night * (0.46 + 0.35 * frontSide)
       if (flight > 0.09 && i % 4 === 0) {
-        const tail = flight * depth * (6 + p.a * 31)
-        line(px - p.vx * tail, py - p.vy * tail, px, py, color, 0.76, opacity * 0.58)
+        const length = flight * depth * (6 + p.a * 31)
+        tail(px - p.vx * length, py - p.vy * length, px, py, color, opacity * 0.58)
       }
-      ctx.fillStyle = color
-      ctx.globalAlpha = opacity
       if (exit > 0.7 && gold) {
-        ctx.beginPath()
-        ctx.moveTo(px - radius * 0.84, py)
-        ctx.lineTo(px, py - radius * 0.84)
-        ctx.lineTo(px + radius * 0.84, py)
-        ctx.lineTo(px, py + radius * 0.84)
-        ctx.closePath()
-        ctx.fill()
-      } else ctx.fillRect(px - radius * 0.5, py - radius * 0.5, radius, radius)
+        gems[found++] = px
+        gems[found++] = py
+        gems[found++] = radius
+        gems[found++] = opacity
+      } else {
+        ctx.fillStyle = color
+        ctx.globalAlpha = opacity
+        ctx.fillRect(px - radius * 0.5, py - radius * 0.5, radius, radius)
+      }
       if (i % 113 === 0 && opacity > 0.24 && a < 0.9) star(px, py, 2.4 + p.b * 3, c.metal, opacity)
     }
+    if (flight > 0.09) drawTails()
+    if (found) drawGems(found)
   }
   let lastTime = 0
   function draw(p, t, selection, pose, hovered, animate) {

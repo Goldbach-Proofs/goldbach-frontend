@@ -116,7 +116,6 @@ export function bindOrbit(button, enabled) {
       pose.rotation = angle + pose.yaw * 0.36
       return pose
     },
-    busy: () => !!pointer || Math.abs(speed) > 0.09,
     destroy() {
       finish()
       listeners.abort()

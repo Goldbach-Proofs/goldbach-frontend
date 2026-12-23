@@ -23,6 +23,7 @@ import { enterAction, leaveAction } from './accents'
 import { restoringPosition } from './location'
 import { bindOrbit } from './orbit.mjs'
 import { useMovingLine } from './useMovingLine'
+import { pacer, sharpness } from '../../js/frames.mjs'
 import { createSky } from './prelude-sky.mjs'
 import {
   pairPage,
@@ -173,8 +174,11 @@ export function GoldbachPrelude({ data, hash }) {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     const stage = canvas.parentElement
     const scenes = stage.querySelectorAll('.prelude-scene')
+    const bar = sticky.querySelector('.prelude-progress')
     const sky = createSky(canvas)
     stage.toggleAttribute('data-no-sky', !sky)
+    const due = pacer(),
+      detail = sharpness()
     const orbit = bindOrbit(planet.current, () => !!sky && !media.matches && !renderState.current.paused)
     let frame = 0,
       active = true,
@@ -182,11 +186,11 @@ export function GoldbachPrelude({ data, hash }) {
       moved = true,
       clock = 0,
       last = 0,
+      share = 1,
       step = 0,
       progress = 0,
       position = 0,
-      jump = true,
-      movedAt = 0
+      jump = true
     let top = 0,
       travel = 0,
       previousExample,
@@ -212,15 +216,16 @@ export function GoldbachPrelude({ data, hash }) {
       if (!active || document.hidden) return
       const { model, selected, paused, example } = renderState.current
       const animate = !media.matches && !paused
-      const interacting = orbit.busy() || time - movedAt < 520
-      if (!moved && !resized && animate && time - last < (interacting ? 15 : 32)) {
+      if (!due(time) && !moved && !resized) {
         wake()
         return
       }
-      if (resized || model !== previousModel || example !== previousExample) {
+      const wanted = animate ? detail(time) : share
+      if (resized || wanted !== share || model !== previousModel || example !== previousExample) {
+        share = wanted
         top = parseFloat(getComputedStyle(sticky).top) || 0
         travel = block.offsetHeight - sticky.offsetHeight
-        sky?.resize(model, example)
+        sky?.resize(model, example, share)
         previousExample = example
         previousModel = model
         resized = false
@@ -230,10 +235,7 @@ export function GoldbachPrelude({ data, hash }) {
         : travel > 1
           ? Math.max(0, Math.min(1, (top - block.getBoundingClientRect().top) / travel))
           : chapters[step]
-      if (next !== progress) {
-        progress = next
-        movedAt = time
-      }
+      progress = next
       const elapsed = Math.min(time - last, 70)
       // The sky, caption and progress rail use a single reversible playhead.
       // Pausing freezes the sky's clock but still allows manual scrubbing.
@@ -250,7 +252,8 @@ export function GoldbachPrelude({ data, hash }) {
         scene.style.translate = caption.y ? '0 ' + caption.y + 'px' : ''
         // Keep faded controls out of the tab order. The rail stays usable.
         stage.toggleAttribute('inert', caption.opacity < 0.15)
-        sticky.style.setProperty('--journey', String(position))
+        // Set on the bar itself. Any higher and everything below is restyled.
+        bar.style.setProperty('--journey', String(position))
       }
       if (animate) clock += elapsed * 0.001
       last = time
@@ -538,6 +541,7 @@ export function GoldbachPrelude({ data, hash }) {
           </div>
         </div>
         <div className="prelude-rail">
+          <i className="prelude-progress" aria-hidden />
           <div
             ref={line}
             className="prelude-nav"

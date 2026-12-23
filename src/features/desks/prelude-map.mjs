@@ -37,7 +37,7 @@ export function fieldLayout(w, h, mobile) {
   ].map(([x, y, r, tilt]) => ({ x: x * w, y: y * h, r, tilt }))
 }
 
-export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, dust }) {
+export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, path: stroke, dust }) {
   const fields = fieldLayout(w, h, mobile)
   const paths = fieldPaths(model?.links ?? [])
   const core = fields[1]
@@ -76,12 +76,6 @@ export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, dust 
     path.width = 0.6 + Math.min(0.8, Math.log1p(path.forward + path.backward) * 0.18)
   }
 
-  function stroke(color, width, alpha) {
-    ctx.globalAlpha = Math.min(alpha, 1)
-    ctx.strokeStyle = color
-    ctx.lineWidth = width
-    ctx.stroke()
-  }
   function stream(path, t, light, alpha, focus) {
     const { a, b, cx, cy, radial } = path
     const src = fields[a],

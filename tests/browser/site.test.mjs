@@ -3421,7 +3421,7 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
         return (scrollY - start) / distance
       }, fraction)
       await page.waitForFunction((p) => {
-        const value = document.querySelector('.prelude-viewport').style.getPropertyValue('--journey')
+        const value = document.querySelector('.prelude-progress').style.getPropertyValue('--journey')
         return value && Math.abs(Number(value) - p) < 0.00001
       }, target)
       const read = () =>
@@ -3433,7 +3433,7 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
             Number(style.opacity),
             style.translate,
             scrollY,
-            el.style.getPropertyValue('--journey'),
+            el.querySelector('.prelude-progress').style.getPropertyValue('--journey'),
           ]
         })
       const frame = await read()

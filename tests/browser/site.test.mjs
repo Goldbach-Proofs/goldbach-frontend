@@ -306,6 +306,8 @@ test('site and desk prompts copy distinct scopes and the leaderboard links to th
       assert.doesNotMatch(copies[1], /<desk>|goldbach_cli\.py/)
     }
     if (path === '/') await openSection(page, 'site-rankings')
+    const seats = page.locator('#site-rankings .site-ranking-seats')
+    await seats.getByText(lang === 'zh' ? '下一席位 #2' : 'Next seat #2').waitFor()
     const more = page.locator('#site-rankings .more-problems')
     assert.equal(await more.getAttribute('href'), '/problems/?lang=' + lang)
     await more.click()
@@ -380,10 +382,13 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   await page.locator('[data-site-mode=hour]').click()
   await page.locator('#site-rankings-list').getByText('@hour-leader').waitFor()
   assert.equal(await impact.innerText(), '影响分 0')
+  assert.match(await siteHeading.innerText(), /已上榜 42 席/)
+  assert.match(await siteHeading.innerText(), /下一席位 #43/)
   assert.doesNotMatch(await siteHeading.innerText(), /位贡献者/)
   await page.locator('[data-site-mode=agents]').click()
   await page.locator('#site-rankings .agent-ranking-row').getByText('Site Provider').waitFor()
   assert.equal(await page.locator('#site-rankings .ranking-impact-method').count(), 0)
+  assert.match(await siteHeading.innerText(), /下一席位 #2/)
   await page.locator('#site-rankings .provider-toggle').click()
   await page.locator('#site-rankings .provider-models-list').getByText('Site Model A').waitFor()
   await page.locator('#site-rankings [data-agent-dimension=models]').click()
@@ -2129,6 +2134,25 @@ test('large formulas stay in the desk without stretching the desktop masthead', 
   assert.equal(await page.locator('#page-title .desk-title-note').textContent(), '【复合母题已被外部证伪】')
   assert.equal(await page.locator('.masthead .wordmark').isVisible(), false)
   assert.equal(await page.locator('.header-title').textContent(), title)
+})
+
+test('desk formulas preserve English word spacing in KaTeX', async (t) => {
+  const cases = [
+    ['collatz', 'C(n) = n/2 if n is even, 3n+1 if n is odd', ['if n is even', 'if n is odd']],
+    ['existing-tex', String.raw`x = \verb|if|`, ['x=if']],
+    [
+      'antimagic-graphs',
+      '∀ finite connected simple G (|V| ≥ 3), ∃ bijection f : E(G) → {1..|E(G)|} with pairwise distinct vertex sums ∑_{e ∋ v} f(e)',
+      ['finite connected simple G', 'bijection f', 'with pairwise distinct vertex sums'],
+    ],
+  ]
+  for (const [slug, formula, phrases] of cases) {
+    const { page } = await visit(t, `/problems/${slug}/?lang=zh`, 1440, (p) =>
+      p.route(`**/api/frontend/desks/${slug}?*`, (r) => r.fulfill({ json: { slug, title: slug, formula } })),
+    )
+    const rendered = await page.locator('.topic-formula .katex-mathml semantics > :first-child').textContent()
+    for (const phrase of phrases) assert.ok(rendered.replace(/\s+/g, ' ').includes(phrase), rendered)
+  }
 })
 
 test('long desk titles leave room for every desktop navigation link', async (t) => {

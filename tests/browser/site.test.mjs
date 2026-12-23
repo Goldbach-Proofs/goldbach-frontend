@@ -100,6 +100,7 @@ test('workspace remembers a filtered library, supports browser history and keeps
   await q.fill('prime + q')
   await ready
   await state.selectOption('available')
+  await page.locator('#lemma-rarity').selectOption('SSR')
   await page.locator('.statement-link').click()
   await page.locator('#lemma-detail[open] h3').waitFor()
   const detailURL = page.url()
@@ -108,10 +109,11 @@ test('workspace remembers a filtered library, supports browser history and keeps
   await page.locator('#lemma-detail').waitFor({ state: 'hidden' })
   assert.equal(await q.inputValue(), 'prime + q')
   assert.equal(await state.inputValue(), 'available')
+  assert.equal(await page.locator('#lemma-rarity').inputValue(), 'SSR')
   await page.goForward()
   await page.locator('#lemma-detail[open]').waitFor()
   await page.keyboard.press('Escape')
-  await page.waitForURL((url) => !url.hash.includes('lemma='))
+  await page.waitForURL((url) => url.hash.endsWith('&rarity=SSR'))
   await page.locator('#lemma-next').click()
   await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
   const listURL = page.url()
@@ -128,7 +130,9 @@ test('workspace remembers a filtered library, supports browser history and keeps
   await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
   assert.equal(await q.inputValue(), 'prime + q')
   assert.equal(await state.inputValue(), 'available')
+  assert.equal(await page.locator('#lemma-rarity').inputValue(), 'SSR')
   await page.getByRole('button', { name: '清除筛选' }).click()
+  assert.equal(await page.locator('#lemma-rarity').inputValue(), 'all')
   await page.waitForURL((url) => url.hash === '#library')
   await page.locator('.workspace-tabs a[href="#lemmas"]').click()
   await page.locator('[data-track=prime]').waitFor()
@@ -631,20 +635,23 @@ test('scrolling reveals the prelude in both directions and the map shortcut skip
 
 test('reports are opened on demand and retain the read state and update links in both languages', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 1440, (page) =>
-    page.addInitScript(() => localStorage.setItem('goldbach.stage-news.corradi-katai-2026-12-08', '1')),
+    page.addInitScript(() => localStorage.setItem('goldbach.stage-news.zhihu-2115910517739082842', '1')),
   )
   const dialog = page.locator('#stage-news-dialog')
   const latest = page.locator('#stage-results-news')
   const gallery = page.locator('.story-news-heading a')
   await page.locator('.prelude').waitFor()
   assert.equal(await page.locator('#story-title, #story-news-title, #rankings, #community-title').count(), 0)
-  const report = 'https://zhuanlan.zhihu.com/p/2115910517739082842'
+  const report = 'https://zhuanlan.zhihu.com/p/2118501979664274789'
   assert.equal(await dialog.isVisible(), false)
   await page.locator('.prelude-news i').waitFor()
   await page.locator('.prelude-news').click()
   await dialog.waitFor()
-  assert.equal(await dialog.locator('time').getAttribute('datetime'), '2026-12-14')
+  assert.equal(await dialog.locator('time').getAttribute('datetime'), '2026-12-22')
   const title = await dialog.locator('h2').textContent()
+  const summary = await dialog.locator('p').textContent()
+  assert.equal(title, '一起来证明哥德巴赫猜想活动 2026.12.22 进展汇报')
+  assert.match(summary, /11 天内公布了 17 项数学研究成果/)
   for (const [section, placement] of [
     [dialog, 'news_dialog'],
     [latest, 'story_discussion'],
@@ -654,27 +661,87 @@ test('reports are opened on demand and retain the read state and update links in
       await page.waitForURL((url) => url.hash === '#stage-results-news')
       await page.waitForFunction(() => document.activeElement.id === 'stage-results-news')
       assert.equal(await gallery.getAttribute('href'), '/?view=papers&lang=zh')
+      assert.equal(await page.locator('.story-news > li').first().getAttribute('id'), 'stage-results-news')
+      assert.equal(await latest.locator('time').getAttribute('datetime'), '2026-12-22')
       assert.equal(await latest.locator('h4').textContent(), title)
+      assert.equal(await latest.locator('p').textContent(), summary)
     }
     const link = section.locator('[data-partner-id="zhihu"]')
     assert.equal(await link.getAttribute('href'), report)
     assert.equal(await link.getAttribute('data-placement-id'), placement)
-    assert.equal(await link.getAttribute('data-destination-id'), 'p2115910517739082842')
+    assert.equal(await link.getAttribute('data-destination-id'), 'p2118501979664274789')
   }
   await page.waitForFunction(
-    () => localStorage.getItem('goldbach.stage-news.zhihu-2115910517739082842') === '1',
+    () => localStorage.getItem('goldbach.stage-news.zhihu-2118501979664274789') === '1',
   )
   await page.goto(base + '/?lang=en')
   await page.locator('.prelude-news').waitFor()
   assert.equal(await page.locator('.prelude-news i').count(), 0)
+  assert.equal(await dialog.isVisible(), false)
   await page.locator('.prelude-news').click()
   await dialog.waitFor()
+  assert.match(await dialog.locator('h2').innerText(), /Goldbach/)
+  assert.match(await dialog.locator('p').innerText(), /17 research results in 11 days/)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   assert.equal(await page.locator('.prelude-news').evaluate((el) => document.activeElement === el), true)
   await page.locator('.workspace-primary a[href="#updates"]').click()
-  assert.equal(await latest.locator('h4').getAttribute('lang'), 'zh-CN')
-  assert.match(await latest.locator('p').innerText(), /integer Skolem problem/)
+  assert.match(await latest.locator('h4').innerText(), /Goldbach/)
+  assert.match(await latest.locator('p').innerText(), /17 research results in 11 days/)
+  assert.equal(await latest.getByRole('link').getAttribute('href'), report)
+  const previous = page.locator('.story-news > li').nth(1)
+  assert.equal(await previous.locator('time').getAttribute('datetime'), '2026-12-14')
+  assert.equal(
+    await previous.getByRole('link').getAttribute('href'),
+    'https://zhuanlan.zhihu.com/p/2115910517739082842',
+  )
+  assert.equal(await previous.locator('h4').getAttribute('lang'), 'zh-CN')
+  assert.match(await previous.locator('p').innerText(), /integer Skolem problem/)
+})
+
+test('recent results keep a compact, content-sized layout in both languages', async (t) => {
+  for (const lang of ['en', 'zh']) {
+    for (const width of [1440, 390]) {
+      const { page } = await visit(t, `/?lang=${lang}#stage-results-news`, width)
+      const items = page.locator('.story-news > li')
+      await items.first().waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const rows = await items.evaluateAll((items) =>
+        items.map((item) => {
+          const box = (selector) => item.querySelector(selector).getBoundingClientRect().toJSON()
+          return {
+            row: item.getBoundingClientRect().toJSON(),
+            date: box('time'),
+            title: box('h4'),
+            summary: box('p'),
+            sources: box('.story-sources'),
+          }
+        }),
+      )
+      const context = `${lang} at ${width}px`
+      for (const [index, { row, date, title, summary, sources }] of rows.entries()) {
+        if (width === 1440) {
+          assert.ok(
+            date.right <= title.left && date.bottom > title.top,
+            `date and title share a line: ${context}`,
+          )
+        } else {
+          assert.ok(date.bottom <= title.top, `date stacks above the title: ${context}`)
+        }
+        assert.ok(
+          title.bottom <= summary.top && summary.bottom <= sources.top,
+          `content does not overlap: ${context}`,
+        )
+        assert.ok(sources.top - summary.bottom <= 8, `no excess space above actions: ${context}`)
+        assert.ok(Math.min(date.top, title.top) - row.top <= 14, `compact top padding: ${context}`)
+        assert.ok(row.bottom - sources.bottom <= 14, `compact bottom padding: ${context}`)
+        if (index > 0) {
+          assert.ok(row.top - rows[index - 1].row.bottom <= 1, `no card gaps: ${context}`)
+        }
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
+    }
+  }
 })
 
 test('recent results keep supplemental sources accessible on a narrow screen', async (t) => {
@@ -686,14 +753,11 @@ test('recent results keep supplemental sources accessible on a narrow screen', a
   assert.equal(await page.locator('#stage-news-dialog').isVisible(), false)
   assert.deepEqual(
     await items.evaluateAll((rows) => rows.map((row) => row.querySelectorAll('[popover] a').length)),
-    [2, 9, 0, 2, 2, 1, 1],
+    [0, 2, 9, 0, 2, 2, 1, 1],
   )
-  const heights = await items.evaluateAll((rows) => rows.map((row) => row.offsetHeight))
-  assert.ok(Math.max(...heights) - Math.min(...heights) <= 1)
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
-  const sources = items.first().locator('[popover]')
+  const sources = items.nth(1).locator('[popover]')
   assert.equal(await sources.isVisible(), false)
-  await items.first().getByRole('button', { name: 'More sources (2)' }).click()
+  await items.nth(1).getByRole('button', { name: 'More sources (2)' }).click()
   await sources.waitFor()
   assert.equal(
     await sources.getByText('Independent reproduction report').getAttribute('href'),
@@ -701,10 +765,10 @@ test('recent results keep supplemental sources accessible on a narrow screen', a
   )
   await sources.getByRole('button', { name: 'Close' }).click()
   await sources.waitFor({ state: 'hidden' })
-  await items.nth(1).getByRole('button', { name: 'More sources (9)' }).click()
-  await items.nth(1).locator('[popover]').waitFor()
+  await items.nth(2).getByRole('button', { name: 'More sources (9)' }).click()
+  await items.nth(2).locator('[popover]').waitFor()
   await page.keyboard.press('Escape')
-  await items.nth(1).locator('[popover]').waitFor({ state: 'hidden' })
+  await items.nth(2).locator('[popover]').waitFor({ state: 'hidden' })
 })
 
 test('map drill-down, lemma filters, pagination, detail and flag refresh', async (t) => {
@@ -716,7 +780,7 @@ test('map drill-down, lemma filters, pagination, detail and flag refresh', async
   assert.equal(new URL(page.url()).hash, '#route=prime')
   await page.locator('#back-overview').click()
   await page.locator('#rm-search').fill('prime')
-  await page.locator('[data-result-gap]').waitFor()
+  await page.locator('[data-result-gap] .battle-tier-SSR.is-compact').waitFor()
   await page.locator('.workspace-tabs a[href="#library"]').click()
   await page.locator('#lemma-next').click()
   await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
@@ -3185,6 +3249,145 @@ test('admins grant exact Zhihu UIDs and resolve unmatched profile invitations', 
       ['invite', '42', url, 'test'],
     ],
   )
+})
+
+test('tasks display battle-rating card tiers, 5D breakdown panel, and filter by rarity', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#library')
+  const chip = page.locator('#lemma-rows .battle-tier-SSR').first()
+  await chip.waitFor()
+  assert.match(await chip.innerText(), /SSR/)
+  assert.match(await chip.innerText(), /64/)
+
+  await page.locator('#lemma-rarity').selectOption('UR')
+  await page.locator('#lemma-rows').getByText('没有匹配的引理。').waitFor()
+  await page.locator('#lemma-rarity').selectOption('SSR')
+  await page.locator('#lemma-rows .battle-tier-SSR').first().waitFor()
+  await page.waitForURL((url) => url.hash === '#library?rarity=SSR')
+
+  await page.locator('.statement-link').first().click()
+  const panel = page.locator('#lemma-detail-content .battle-panel-SSR')
+  await panel.waitFor()
+  const panelText = await panel.innerText()
+  assert.match(panelText, /综合战力 64/)
+  assert.match(panelText, /攻克即解锁此卡/)
+  assert.equal(await panel.locator('.battle-dim-cell').count(), 5)
+  await page.keyboard.press('Escape')
+
+  await page.goto(new URL('/ratings/?lang=zh', page.url()).href)
+  await page.locator('.ratings-table .battle-tier-SSR').first().waitFor()
+  await page.locator('.ratings-table .battle-tier-R').first().waitFor()
+  await page.getByLabel('筛选卡牌等级').selectOption('SSR')
+  await page.locator('.ratings-table .battle-tier-R').waitFor({ state: 'detached' })
+  await page.locator('.ratings-table .battle-tier-SSR').waitFor()
+  assert.equal(await page.locator('.ratings-table tbody tr').count(), 1)
+})
+
+test('map keeps card tiers and rating labels when the average is unavailable', async (t) => {
+  const gap = { ...task, rating_summary: { rating_count: 1, avg_stars: null, label_key: 'mixed' } }
+  const { page } = await visit(t, '/?lang=en#route=prime', 1280, (p) =>
+    p.route('**/api/task-page?*', (route) =>
+      route.fulfill({ json: { gaps: [gap], page: 1, total: 1, has_edges: false } }),
+    ),
+  )
+  const row = page.locator('[data-row]')
+  await row.locator('.battle-tier-SSR').waitFor()
+  assert.equal(await row.locator('.rating-chip-mixed').innerText(), 'Mixed')
+  assert.equal(await row.locator('.rating-chip-score').count(), 0)
+  await row.click()
+  await page.locator('.detail-inline .battle-tier-SSR').waitFor()
+})
+
+test('a missing average is not presented as zero stars on the ratings board', async (t) => {
+  const item = {
+    desk: 'goldbach',
+    task_id: task.id,
+    rating_summary: { rating_count: 1, avg_stars: null, label_key: 'mixed' },
+    battle_rating: task.battle_rating,
+  }
+  const { page } = await visit(t, '/?view=ratings&lang=en', 390, (p) =>
+    p.route('**/api/v1/task-ratings/board?*', (route) =>
+      route.fulfill({ json: { total: 1, items: [item] } }),
+    ),
+  )
+  const row = page.locator('.ratings-table tbody tr')
+  await row.locator('.battle-tier-SSR').waitFor()
+  assert.equal(await row.locator('.rating-stars-meta').innerText(), '—')
+  assert.equal(await row.locator('.rating-stars-row').getAttribute('aria-label'), 'Average unavailable')
+  assert.equal(await row.locator('.rating-chip-mixed').innerText(), 'Mixed')
+})
+
+test('ratings never offer stale tasks while a tier or power order is loading', async (t) => {
+  let release
+  const delay = new Promise((resolve) => {
+    release = resolve
+  })
+  const { page, requests } = await visit(t, '/?view=ratings&lang=en', 390, async (p) => {
+    await p.route('**/api/v1/task-ratings/board?*', async (route) => {
+      if (new URL(route.request().url()).searchParams.has('rarity')) await delay
+      return route.fallback()
+    })
+  })
+  const rows = page.locator('.ratings-table tbody tr')
+  await rows.nth(1).waitFor()
+  await page.getByLabel('Filter by card tier').selectOption('SSR')
+  await page.locator('.ratings-page .is-loading').waitFor()
+  assert.equal(await rows.count(), 0)
+  assert.equal(await page.getByLabel('Filter by card tier').inputValue(), 'SSR')
+  release()
+  await rows.locator('.battle-tier-SSR').waitFor()
+  const ordered = page.waitForResponse((r) => new URL(r.url()).searchParams.get('sort') === 'power_desc')
+  await page.getByLabel('Sort order').selectOption('power_desc')
+  await ordered
+  await rows.locator('.battle-tier-SSR').waitFor()
+  const board = requests.filter((r) => r.pathname.endsWith('/task-ratings/board')).at(-1)
+  assert.equal(board.searchParams.get('rarity'), 'SSR')
+  assert.equal(board.searchParams.get('offset'), '0')
+  await rows.locator('button').click()
+  const dialog = page.locator('#task-rating-dialog[open]')
+  await dialog.locator('.battle-panel-SSR').waitFor()
+  assert.equal(await dialog.locator('.battle-dim-cell').count(), 5)
+  assert.match(await dialog.locator('.rating-dist-split').innerText(), /^1 rating ·/)
+})
+
+test('card dimensions stay legible on mobile and only animate with motion enabled', async (t) => {
+  for (const [lang, width, colorScheme, reducedMotion] of [
+    ['en', 320, 'dark', 'no-preference'],
+    ['zh', 390, 'light', 'reduce'],
+    ['en', 1280, 'light', 'no-preference'],
+  ]) {
+    const { page, requests } = await visit(
+      t,
+      '/?lang=' + lang + '#library?route=foundation&rarity=SSR',
+      width,
+      (p) => p.emulateMedia({ colorScheme, reducedMotion }),
+    )
+    await page.locator('.statement-link').click()
+    const params = requests.find((r) => r.pathname === '/api/task-page').searchParams
+    assert.equal(params.get('program'), 'foundation')
+    assert.equal(params.get('rarity'), 'SSR')
+    assert.equal(params.has('sort') || params.has('order'), false)
+    const panel = page.locator('#lemma-detail[open] .battle-panel')
+    await panel.waitFor()
+    await settleMotion(page)
+    const state = await panel.evaluate((el) => ({
+      clipped: [...el.querySelectorAll('.battle-dim-name, .battle-dim-cell')].some(
+        (label) => label.scrollWidth > label.clientWidth + 1,
+      ),
+      widths: [...el.querySelectorAll('.battle-dim-fill')].map((fill) =>
+        Math.round(
+          (fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width) * 100,
+        ),
+      ),
+      motion: getComputedStyle(el.querySelector('.battle-dim-fill')).animationName,
+      origin: el.closest('dialog').style.getPropertyValue('--at'),
+    }))
+    assert.ok(state.origin)
+    assert.equal(state.clipped, false)
+    assert.deepEqual(state.widths, [54, 35, 74, 20, 67])
+    assert.equal(state.motion, reducedMotion === 'reduce' ? 'none' : 'battle-fill')
+    await page.keyboard.press('Escape')
+    await page.waitForURL((url) => url.hash === '#library?route=foundation&rarity=SSR')
+  }
 })
 
 test('community counterexample verifier runs a ~3-minute pure-frontend 1,000-tool pipeline and issues a definitive verdict', async (t) => {

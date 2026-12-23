@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react'
 import { PAGE_SIZE, lang, locale, repository, strings, topic, tr } from '../js/config.mjs'
-import { assigned, canClaim, gapStatus, hardFlagSummary, programOf } from '../js/tasks.mjs'
+import { assigned, BATTLE_RARITIES, canClaim, gapStatus, hardFlagSummary, programOf } from '../js/tasks.mjs'
 import { taskHref, reportLabel } from '../js/dom.mjs'
 import { ModuleBoundary } from './ModuleBoundary'
 import { libraryHash } from '../features/desks/workspace.mjs'
@@ -8,6 +8,7 @@ import { mainPrograms } from '../features/desks/profile'
 import { localize } from '../js/overview.mjs'
 import { useDebounced, useTaskPage } from '../hooks'
 import { useListChange, useRetainedPage, useChangeMark } from '../features/desks/feedback'
+import { BattleRatingChip } from './BattleRatingWidgets'
 import { Badges, Verdict, TaskDialog } from './TaskDialog'
 import { Failure, Formula, Loading, RunLink } from './Common'
 
@@ -90,13 +91,20 @@ export function LemmaTable({ programs, routes, filters, update, openGap, disclos
   const waiting = q !== filters.q.trim()
   // Topic desks send an empty value to clear the filter. The library leaves it out.
   const program = routes ? filters.route || undefined : filters.program
+  const rarity = filters.rarity
   const query = useTaskPage(
-    { q, state: filters.state, page: filters.page, ...(program !== undefined && { program }) },
+    {
+      q,
+      state: filters.state,
+      page: filters.page,
+      ...(program !== undefined && { program }),
+      ...(rarity !== 'all' && { rarity }),
+    },
     expanded && !waiting,
   )
   const data = useRetainedPage(
     waiting ? null : query.data,
-    JSON.stringify([filters.state, program, filters.q]),
+    JSON.stringify([filters.state, program, rarity, filters.q]),
   )
   const list = useListChange(data?.page)
   const pendingPage = data && data.page !== filters.page
@@ -116,7 +124,7 @@ export function LemmaTable({ programs, routes, filters, update, openGap, disclos
             value={filters.q}
             onChange={(e) => update({ q: e.target.value })}
             maxLength={500}
-            placeholder={tr('引理编号、关键字或 Lean 命题', 'Lemma ID, keyword or Lean statement')}
+            placeholder={tr('引理编号、关键字或 Lean 命题', 'ID, keyword or Lean')}
           />
         </label>
         {routes && (
@@ -133,6 +141,21 @@ export function LemmaTable({ programs, routes, filters, update, openGap, disclos
             {Object.entries(states).map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="rarity-field" htmlFor="lemma-rarity">
+          <span>{tr('卡牌等级', 'Card tier')}</span>
+          <select
+            id="lemma-rarity"
+            value={filters.rarity}
+            onChange={(e) => update({ rarity: e.target.value })}
+          >
+            <option value="all">{tr('全部等级', 'All tiers')}</option>
+            {BATTLE_RARITIES.map((tier) => (
+              <option key={tier} value={tier}>
+                {tier}
               </option>
             ))}
           </select>
@@ -301,6 +324,7 @@ function RoutePanel({ id, title, panel, counts, openGap }) {
                       }
                     }}
                   >
+                    <BattleRatingChip rating={gap.battle_rating} compact showPower={false} />{' '}
                     <Formula>{localize(gap.plain_statement, lang)}</Formula>
                     {flag && ' [' + flag.title + ' · ' + flag.reason + ']'}
                   </a>
@@ -333,7 +357,7 @@ export function Research({ profile, query, map, children }) {
   const [selected, setSelected] = useState(() =>
     topic ? new URLSearchParams(location.search).get('lemma') : null,
   )
-  const [filters, setFilters] = useState({ q: '', state: 'all', program: '', page: 1 })
+  const [filters, setFilters] = useState({ q: '', state: 'all', rarity: 'all', program: '', page: 1 })
   const disclosure = useRef(null)
   const programs = useMemo(() => {
     if (!topic) return mainPrograms
@@ -350,7 +374,7 @@ export function Research({ profile, query, map, children }) {
         location.hash = libraryHash({ q })
         return
       }
-      update({ program: '', q, state: 'all' })
+      update({ program: '', q, state: 'all', rarity: 'all' })
       if (!disclosure.current) return
       disclosure.current.open = true
       disclosure.current.scrollIntoView({ block: 'start' })

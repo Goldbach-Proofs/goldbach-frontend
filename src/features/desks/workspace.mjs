@@ -1,3 +1,5 @@
+import { BATTLE_RARITIES } from '../../js/tasks.mjs'
+
 // The public gateway already serves the desk at /. Keep existing fragments
 // addressable, including the map renderer’s #route= links.
 const aliases = {
@@ -52,20 +54,23 @@ export function libraryParams(hash) {
   const params = new URLSearchParams(hash.startsWith('#library?') ? hash.slice(9) : '')
   const state = params.get('state')
   const page = Number(params.get('page'))
+  const rarity = params.get('rarity')
   return {
     q: (params.get('q') || '').slice(0, 500),
     state: states.has(state) ? state : 'all',
+    rarity: BATTLE_RARITIES.includes(rarity) ? rarity : 'all',
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     route: (params.get('route') || '').slice(0, 120),
     lemma: params.get('lemma') || null,
   }
 }
 
-export function libraryHash({ q, state, page, route, lemma } = {}) {
+export function libraryHash({ q, state, page, route, rarity, lemma } = {}) {
   const params = new URLSearchParams()
   if (q) params.set('q', q.slice(0, 500))
   if (state && state !== 'all') params.set('state', state)
   if (route) params.set('route', route)
+  if (BATTLE_RARITIES.includes(rarity)) params.set('rarity', rarity)
   if (page > 1) params.set('page', String(page))
   if (lemma) params.set('lemma', lemma)
   return '#library' + (params.size ? '?' + params : '')

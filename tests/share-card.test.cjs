@@ -69,6 +69,7 @@ function makeCanvas() {
       const size = parseFloat(String(this.font).match(/([\d.]+)px/)[1])
       draws.push({
         text: String(str),
+        align: this.textAlign,
         x,
         y,
         size,
@@ -162,4 +163,112 @@ test('proofs and both progress articles expand the image without overflowing', a
   })
   assert.ok(enCanvas.draws.some((d) => d.text === 'My top proofs'))
   assert.ok(enCanvas.draws.some((d) => d.text === '+1,250 pts'))
+})
+
+test('card collection strip and per-proof rarity badges render cleanly without overflow', async () => {
+  const card = loadShareCard()
+  const zhCanvas = makeCanvas()
+  await card.render(zhCanvas, {
+    ...basePayload([]),
+    lang: 'zh',
+    card_summary: {
+      counts: { UR: 1, SSR: 2, SR: 5, R: 12, N: 0 },
+      total: 20,
+      highest_rarity: 'UR',
+      highest_power: 69,
+    },
+    lemmas: [
+      { desk: '强哥德巴赫猜想', brief: '对所有偶数 4≤n≤X 计数。公开基准为 Pintz。', points: 1587, rarity: 'SSR', power: 62 },
+      { desk: 'Erdős 问题集', brief: '乘积空间算术化归链', points: 480, rarity: 'UR', power: 69 },
+    ],
+  })
+  for (const expected of ['开卡战绩', 'UR', '×1', 'SSR', '×2', 'SR', '×5', 'R', '×12', '最高 UR', '+1,587 分']) {
+    assert.ok(
+      zhCanvas.draws.some((d) => d.text === expected),
+      expected,
+    )
+  }
+  for (const d of zhCanvas.draws) {
+    assert.ok(d.y < zhCanvas.height / 2)
+  }
+
+  const enCanvas = makeCanvas()
+  await card.render(enCanvas, {
+    ...basePayload([]),
+    lang: 'en',
+    card_summary: {
+      counts: { UR: 12, SSR: 34, SR: 56, R: 178, N: 9 },
+      total: 289,
+      highest_rarity: 'UR',
+      highest_power: 72,
+    },
+    lemmas: [{ desk: 'Goldbach', brief: 'Major arc bound', points: 920, rarity: 'UR', power: 72 }],
+  })
+  for (const expected of ['Card deck', 'UR', '×12', 'SSR', '×34', 'SR', '×56', 'R', '×178', 'N', '×9']) {
+    assert.ok(
+      enCanvas.draws.some((d) => d.text === expected),
+      expected,
+    )
+  }
+})
+
+test('large decks wrap all five tiers above the following section', async () => {
+  const counts = { UR: 12345, SSR: 23456, SR: 34567, R: 45678, N: 56789 }
+  for (const lang of ['zh', 'en']) {
+    const canvas = makeCanvas()
+    await loadShareCard().render(canvas, {
+      ...basePayload([]),
+      lang,
+      card_summary: { counts },
+      lemmas: lang === 'zh' ? [{ desk: '数论', brief: '命题', points: 10 }] : [],
+    })
+    const badges = canvas.draws.filter((d) => Object.hasOwn(counts, d.text))
+    const totals = canvas.draws.filter((d) => d.text.startsWith('×'))
+    assert.deepEqual(
+      badges.map((d) => d.text),
+      ['UR', 'SSR', 'SR', 'R', 'N'],
+    )
+    assert.deepEqual(
+      totals.map((d) => d.text),
+      ['×12,345', '×23,456', '×34,567', '×45,678', '×56,789'],
+    )
+    totals.forEach((total, i) => {
+      const badge = badges[i]
+      assert.ok(Math.abs(total.y - badge.y) < 5)
+      assert.ok(badge.x + badge.width / 2 < total.x)
+      assert.ok(total.x + total.width <= 828)
+      const prev = totals[i - 1]
+      if (prev && prev.y === total.y) assert.ok(prev.x + prev.width < badge.x - badge.width / 2)
+    })
+    const crown = canvas.draws.find((d) => d.text === (lang === 'zh' ? '最高 UR' : 'Best UR'))
+    const heading = canvas.draws.find((d) => d.text === (lang === 'zh' ? '我的最佳战绩' : 'Community highlights'))
+    const last = totals.at(-1)
+    assert.ok(last.y > totals[0].y)
+    assert.ok(Math.abs(crown.y - last.y) < 5)
+    assert.ok(last.x + last.width < crown.x - crown.width / 2)
+    assert.ok(last.y + 18 < heading.y - heading.size)
+    assert.ok(canvas.draws.every((d) => d.y < canvas.height / 2))
+  }
+})
+
+test('long proof titles leave room for the full score with and without a rarity badge', async () => {
+  const canvas = makeCanvas()
+  await loadShareCard().render(canvas, {
+    ...basePayload([]),
+    lang: 'en',
+    lemmas: [
+      { desk: 'Goldbach', brief: 'Bound '.repeat(20), points: 1234567890.25, rarity: 'SSR' },
+      { desk: 'Goldbach', id: 'Lemma'.repeat(20), points: -1234567890.25 },
+    ],
+  })
+  for (const [prefix, value] of [
+    ['Bound', '+1,234,567,890.25 pts'],
+    ['Lemma', '-1,234,567,890.25 pts'],
+  ]) {
+    const title = canvas.draws.find((d) => d.text.startsWith(prefix))
+    const score = canvas.draws.find((d) => d.text === value)
+    assert.ok(score, value)
+    assert.equal(score.align, 'right')
+    assert.ok(title.x + title.width + 12 <= score.x - score.width)
+  }
 })

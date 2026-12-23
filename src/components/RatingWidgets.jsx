@@ -47,24 +47,26 @@ export function RatingLabelChip({ summary, showScore = false, alwaysShow = false
 
 export function StarDisplay({ summary, compact = false }) {
   const info = ratingSummaryBadge(summary)
-  const avg = info.avgStars ?? 0
+  const avg = info.avgStars
   return (
     <div className={'rating-stars-display' + (compact ? ' is-compact' : '')} title={info.title}>
       <span
         className="rating-stars-row"
         aria-label={
-          info.hasRatings
+          avg !== null
             ? tr(`平均 ${avg.toFixed(2)} 星（满分 5 星）`, `Average ${avg.toFixed(2)} out of 5 stars`)
-            : tr('暂无评价', 'No ratings yet')
+            : info.hasRatings
+              ? tr('均分暂不可用', 'Average unavailable')
+              : tr('暂无评价', 'No ratings yet')
         }
       >
         {[1, 2, 3, 4, 5].map((n) => {
-          const fill = avg >= n - 0.25 ? 'full' : avg >= n - 0.75 ? 'half' : 'empty'
+          const fill = avg === null ? 'empty' : avg >= n - 0.25 ? 'full' : avg >= n - 0.75 ? 'half' : 'empty'
           return <StarIcon key={n} fill={fill} />
         })}
       </span>
       <span className="rating-stars-meta">
-        {info.hasRatings ? (
+        {avg !== null ? (
           <>
             <strong>{avg.toFixed(2)}</strong>
             <span className="rating-stars-count">{tr(`(${info.count} 条)`, `(${info.count})`)}</span>
@@ -93,7 +95,7 @@ export function StarDistribution({ summary }) {
           <p className="rating-dist-split">
             {tr(
               `共 ${total} 条评价 · 人类 ${info.humanCount}${info.humanAvg !== null ? ` (${info.humanAvg.toFixed(1)}★)` : ''} · AI ${info.aiCount}${info.aiAvg !== null ? ` (${info.aiAvg.toFixed(1)}★)` : ''}`,
-              `${total} ratings · Human ${info.humanCount}${info.humanAvg !== null ? ` (${info.humanAvg.toFixed(1)}★)` : ''} · AI ${info.aiCount}${info.aiAvg !== null ? ` (${info.aiAvg.toFixed(1)}★)` : ''}`,
+              `${total} ${total === 1 ? 'rating' : 'ratings'} · Human ${info.humanCount}${info.humanAvg !== null ? ` (${info.humanAvg.toFixed(1)}★)` : ''} · AI ${info.aiCount}${info.aiAvg !== null ? ` (${info.aiAvg.toFixed(1)}★)` : ''}`,
             )}
           </p>
         </div>

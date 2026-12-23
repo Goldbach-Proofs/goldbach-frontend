@@ -348,7 +348,7 @@ body:has(.workspace-panel[open]) { overflow: hidden; }
 .workspace-view > .story-papers, .join-page, .group-page, .partner-page { max-width: 74rem; margin: auto; }
 .workspace-view > .story-papers { gap: 1.5rem; padding: 0; border: none; }
 .workspace-view > .story-papers .story-news { max-height: none; overflow: visible; }
-.workspace-view > .story-papers .story-sources { display: flex; flex-wrap: wrap; gap: .45rem 1rem; margin-top: .58rem; font-size: var(--text-base); }
+.workspace-view > .story-papers .story-sources { display: flex; flex-wrap: wrap; font-size: var(--text-base); }
 .workspace-main .story-page { max-width: 69rem; margin-inline: auto; }
 .story-page .goldbach-story .story-lead { position: static; }
 .story-page .goldbach-story { grid-template-columns: minmax(0,1fr); }
@@ -385,12 +385,12 @@ body:has(.workspace-panel[open]) { overflow: hidden; }
     gap: .15rem 1.8rem;
     grid-template-columns: 9.2rem minmax(0,1fr);
     grid-template-rows: auto auto auto;
-    padding: 1.65rem 0;
+    padding: .6rem 0;
     background: transparent;
     border: 0;
-    border-top: 1px solid var(--line);
     border-radius: 0;
   }
+  .workspace-view > .story-papers .story-news > li + li { border-top: 1px solid var(--line); }
   .workspace-view > .story-papers .story-news > li::before {
     content: "";
     position: absolute;
@@ -404,14 +404,15 @@ body:has(.workspace-panel[open]) { overflow: hidden; }
     content: "";
     position: absolute;
     left: calc(9.15rem - .23rem);
-    top: 2.19rem;
+    top: 1.15rem;
     width: .48rem;
     height: .48rem;
     border-radius: 50%;
     background: var(--gold-text);
     box-shadow: 0 0 0 5px var(--paper);
   }
-  .workspace-view > .story-papers .story-news time { font-size: var(--text-base); padding-top: .22rem; grid-row: 1/4; }
+  .workspace-view > .story-papers .story-news time { font-size: var(--text-base); grid-row: 1/4; }
+  .workspace-view > .story-papers .story-news :is(p, .story-sources) { grid-column: 2; }
   .workspace-view > .story-papers .story-news h4 { font-size: var(--text-lg); line-height: 1.45; }
   .workspace-view > .story-papers .story-news p { font-size: var(--text-base); }
 }

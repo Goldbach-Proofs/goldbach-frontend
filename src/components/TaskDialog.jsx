@@ -5,6 +5,7 @@ import { invalidateTasks, taskQuery } from '../api/tasks.mjs'
 import { fetchPublicJson } from '../api/http.mjs'
 import { fetchHardFlagPermission, submitHardFlag } from '../js/api.mjs'
 import {
+  battleRatingSummary,
   canClaim,
   canHardFlag,
   challengeOnlySummary,
@@ -26,6 +27,7 @@ import { Failure, Formula, Loading, RunLink } from './Common'
 import { markReturn, useExitValue, useGrowth } from '../features/desks/feedback'
 import { openDialog } from '../js/origin.mjs'
 import { SaveTask } from '../features/desks/SavedTasks'
+import { BattleRatingChip, BattleRatingPanel } from './BattleRatingWidgets'
 import { RatingLabelChip, TaskRatingPanel } from './RatingWidgets'
 
 export function Verdict({ gap }) {
@@ -34,12 +36,14 @@ export function Verdict({ gap }) {
 }
 
 export function Badges({ gap, inline, showNoRatings = false }) {
+  const battle = battleRatingSummary(gap)
   const flag = hardFlagSummary(gap)
   const challenge = challengeOnlySummary(gap)
   const hasRating = Number(gap?.rating_summary?.rating_count || 0) > 0
-  if (!flag && !challenge && !hasRating && !showNoRatings) return null
+  if (!battle && !flag && !challenge && !hasRating && !showNoRatings) return null
   return (
     <span className="hard-flag-inline">
+      {battle && <BattleRatingChip rating={gap?.battle_rating} showPower />}
       {(hasRating || showNoRatings) && (
         <RatingLabelChip summary={gap?.rating_summary} showScore={hasRating} alwaysShow={showNoRatings} />
       )}
@@ -238,6 +242,7 @@ function Detail({ gap, programs, unavailable, stale }) {
       <Formula as="p" className="detail-context">
         {context}
       </Formula>
+      <BattleRatingPanel rating={gap.battle_rating} />
       {flag && (
         <div className={'hard-flag-banner' + (flag.pending ? ' is-pending' : '')}>
           <strong className="hard-flag-banner-title">{flag.title}</strong>
@@ -416,6 +421,7 @@ export function TaskDialog({ id, onClose, programs }) {
   const ref = useRef(null)
   const trigger = useRef(null)
   const opened = useRef(false)
+  const closeRequested = useRef(false)
   const visible = useExitValue(id)
   const query = useQuery({ ...taskQuery(visible), enabled: !!id })
   const [missing, setMissing] = useState(false)
@@ -424,6 +430,7 @@ export function TaskDialog({ id, onClose, programs }) {
     if (id) {
       setMissing(false)
       opened.current = true
+      closeRequested.current = false
       if (!dialog.open) {
         const source = document.activeElement
         trigger.current = source?.matches('button,a,input,[tabindex="0"]') ? source : null
@@ -475,7 +482,11 @@ export function TaskDialog({ id, onClose, programs }) {
         id="lemma-detail"
         ref={ref}
         onClose={(e) => {
-          if (id && !e.currentTarget.open) onClose()
+          // A queued close from Back can arrive after Forward and Escape.
+          // Only one event may request history.back() for this opening.
+          if (!id || e.currentTarget.open || closeRequested.current) return
+          closeRequested.current = true
+          onClose()
         }}
         aria-labelledby="lemma-detail-title"
       >

@@ -50,7 +50,18 @@
 .rm-matches { gap: 1.25rem; font-size: .85rem; margin-bottom: .9rem; }
 .rm-matches strong { white-space: nowrap; }
 .research-map-v4 .rm-matches button, .research-map-v4 .rm-empty button { color: var(--blue); text-decoration: underline; text-underline-offset: .22rem; }
-.rm-matches [data-result-gap] { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+/* Clamp the preview at a word or formula boundary, keeping exponents with their base. */
+.rm-matches [data-result-gap] {
+  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+.rm-matches [data-result-gap] .katex { display: inline-block; white-space: nowrap; }
 .rm-empty { justify-content: center; min-height: 12rem; color: var(--muted); flex-wrap: wrap; }
 
 /* The page of routes follows the selection, including jumps from adjacent nodes. */

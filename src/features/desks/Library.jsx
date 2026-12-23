@@ -19,8 +19,9 @@ function routeTitle(id, track) {
 }
 
 export function Library({ hash, overview }) {
-  const { q, state, page, route, lemma } = libraryParams(hash)
-  const filters = { q, state, page, route }
+  const { lemma, ...filters } = libraryParams(hash)
+  const { q, state, page, route, rarity } = filters
+  const narrowed = q.trim() || route || rarity !== 'all'
   const routes = useMemo(() => routeOptions(overview, routeTitle), [overview])
   const selected = lemma || new URLSearchParams(location.search).get('lemma')
   function open(id) {
@@ -48,8 +49,8 @@ export function Library({ hash, overview }) {
           </p>
         </div>
         <div className="library-presets">
-          {(q || route || state !== 'all' || page > 1) && (
-            <button type="button" onClick={() => update({ q: '', state: 'all', route: '' })}>
+          {(q || route || rarity !== 'all' || state !== 'all' || page > 1) && (
+            <button type="button" onClick={() => update({ q: '', state: 'all', route: '', rarity: 'all' })}>
               <X size={14} />
               {tr('清除筛选', 'Reset')}
             </button>
@@ -60,11 +61,8 @@ export function Library({ hash, overview }) {
             onClick={() => update({ state: state === 'available' ? 'all' : 'available' })}
           >
             <i className="live-light" aria-hidden />
-            {q.trim() || route ? tr('仅看可领取', 'Available only') : tr('可领取', 'Available')}
-            {!q.trim() &&
-              !route &&
-              overview?.available != null &&
-              ' · ' + overview.available.toLocaleString(locale)}
+            {narrowed ? tr('仅看可领取', 'Available only') : tr('可领取', 'Available')}
+            {!narrowed && overview?.available != null && ' · ' + overview.available.toLocaleString(locale)}
           </button>
         </div>
       </div>

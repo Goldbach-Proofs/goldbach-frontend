@@ -18,6 +18,14 @@ export function initShareCard(host = window) {
   const SANS = 'system-ui,-apple-system,"Segoe UI","Noto Sans CJK SC","Microsoft YaHei",sans-serif'
   const MONO = '"SFMono-Regular",Consolas,"Liberation Mono",monospace'
   const NO_LINE_START = '，。、！？；：）】》”’%…'
+  const RARITY_ORDER = ['UR', 'SSR', 'SR', 'R', 'N']
+  const RARITY_STYLES = {
+    UR: { bg1: '#7e1938', bg2: '#c13853', stroke: '#f3cb72', ink: '#fff6d6', softBg: '#f9e6ea', softInk: '#8d1f40' },
+    SSR: { bg1: '#9f5d10', bg2: '#d49022', stroke: '#f6d984', ink: '#fffdf2', softBg: '#fbf1d7', softInk: '#8c510a' },
+    SR: { bg1: '#3f2e78', bg2: '#6449ad', stroke: '#cbb8f5', ink: '#f8f4ff', softBg: '#efeafd', softInk: '#473387' },
+    R: { bg1: '#155c51', bg2: '#227c6e', stroke: '#8fd5c4', ink: '#edfcf8', softBg: '#e1f2ee', softInk: '#155c51' },
+    N: { bg1: '#526261', bg2: '#6b7c7a', stroke: '#b9c6c4', ink: '#f7faf9', softBg: '#eaece9', softInk: '#4d5c5b' },
+  }
 
   const font = (size, family, weight, style) => `${style || 'normal'} ${weight || 400} ${size}px ${family}`
 
@@ -313,6 +321,26 @@ export function initShareCard(host = window) {
     }
   }
 
+  function drawRarityBadge(ctx, rarity, x, y, w, h, radius) {
+    const style = RARITY_STYLES[rarity]
+    if (!style) return
+    const grad = ctx.createLinearGradient(x, y, x + w, y + h)
+    grad.addColorStop(0, style.bg1)
+    grad.addColorStop(1, style.bg2)
+    roundRect(ctx, x, y, w, h, radius === undefined ? 7 : radius)
+    ctx.fillStyle = grad
+    ctx.fill()
+    ctx.lineWidth = 1.4
+    ctx.strokeStyle = style.stroke
+    ctx.stroke()
+    if (rarity === 'UR' || rarity === 'SSR') {
+      ctx.fillStyle = '#fff8d655'
+      ctx.fillRect(x + 6, y + 2, Math.max(0, w - 12), 2)
+    }
+    const size = h >= 36 ? 18 : 16
+    text(ctx, rarity, x + w / 2, y + Math.round((h - size) / 2) + 1, font(size, SANS, 800), style.ink, 'center')
+  }
+
   async function render(canvas, data, options = {}) {
     const opts = options
     const ctx = canvas.getContext('2d')
@@ -334,7 +362,44 @@ export function initShareCard(host = window) {
       }
     })
     const lemmas = data.lemmas
-    const newsY = 638 + (lemmas.length ? 92 + lemmas.length * 63 : 0)
+    const isRarity = (value) => typeof value === 'string' && Object.prototype.hasOwnProperty.call(RARITY_STYLES, value)
+    const cardCounts = (data.card_summary && data.card_summary.counts) || {}
+    const cardTiers = RARITY_ORDER.filter((tier) => {
+      const count = Number(cardCounts[tier] || 0)
+      return Number.isFinite(count) && count > 0
+    })
+    const hasCards = cardTiers.length > 0
+    const highestCard =
+      data.card_summary && isRarity(data.card_summary.highest_rarity)
+        ? data.card_summary.highest_rarity
+        : cardTiers[0] || null
+    const cardStripY = 620
+    const deckHeading = tr('开卡战绩', 'Card deck')
+    const maxRight = 828
+    function layoutDeck(badgeW, countSize, gap) {
+      const startX = Math.max(198, Math.round(98 + width(ctx, deckHeading, sans(20, 700)) + 22))
+      const countFont = font(countSize, MONO, 700)
+      let cursor = startX
+      let offset = 0
+      const pills = cardTiers.map((tier) => {
+        const value = '×' + Number(cardCounts[tier]).toLocaleString('en-US')
+        const countStr = fit(ctx, value, countFont, maxRight - startX - badgeW - 20)
+        const pw = badgeW + Math.ceil(width(ctx, countStr, countFont)) + 20
+        if (cursor + pw > maxRight) {
+          cursor = startX
+          offset += 36 + gap
+        }
+        const pill = { tier, countStr, pw, x: cursor, y: cardStripY + 18 + offset }
+        cursor += pw + gap
+        return pill
+      })
+      return { pills, badgeW, countSize, countFont, cursor, height: 72 + offset }
+    }
+    // Reserve space for every row before sizing the canvas and positioning the sections below.
+    let deck = hasCards ? layoutDeck(54, 19, 12) : null
+    if (deck && deck.height > 72) deck = layoutDeck(46, 16, 8)
+    const lemmasY = deck ? cardStripY + deck.height + 28 : 638
+    const newsY = lemmasY + (lemmas.length ? 92 + lemmas.length * 63 : 0)
     const overviewY =
       newsY + 62 + news.reduce((sum, item) => sum + item.title.length * 35 + item.detail.length * 34 + 35, 0)
     const footerY = overviewY + 105
@@ -425,6 +490,30 @@ export function initShareCard(host = window) {
       ctx.stroke()
       text(ctx, value, 101, y, sans(30, 700), ink)
     }
+    if (deck) {
+      const { pills, badgeW, countSize, countFont, cursor, height } = deck
+      panel(ctx, 54, cardStripY, 792, height, '#f3eee0', '#dec996', 12)
+      const headY = cardStripY + height / 2 - 12
+      text(ctx, '✦', 74, headY, sans(20, 700), '#c08620')
+      text(ctx, deckHeading, 98, headY, sans(20, 700), '#8f5610')
+      for (const { tier, countStr, pw, x, y } of pills) {
+        const style = RARITY_STYLES[tier]
+        panel(ctx, x, y, pw, 36, style.softBg, style.stroke, 8)
+        drawRarityBadge(ctx, tier, x + 2, y + 2, badgeW, 32, 6)
+        text(ctx, countStr, x + badgeW + 10, y + 8 + (19 - countSize) * 0.4, countFont, style.softInk)
+      }
+      if (highestCard === 'UR' || highestCard === 'SSR') {
+        const crownText = tr('最高 ' + highestCard, 'Best ' + highestCard)
+        const crownW = Math.ceil(width(ctx, crownText, sans(17, 700))) + 24
+        if (cursor + crownW + 8 <= maxRight) {
+          const style = RARITY_STYLES[highestCard]
+          const cx = maxRight - crownW
+          const cy = pills[pills.length - 1].y + 2
+          panel(ctx, cx, cy, crownW, 32, '#fffaf0', style.stroke, 16)
+          text(ctx, crownText, cx + crownW / 2, cy + 7, sans(17, 700), style.softInk, 'center')
+        }
+      }
+    }
     if (lemmas.length) {
       const formatPoints = (value) => {
         const num = Number(value)
@@ -432,17 +521,26 @@ export function initShareCard(host = window) {
         const formatted = num.toLocaleString('en-US', { maximumFractionDigits: 2 })
         return (num > 0 ? '+' : '') + formatted + tr(' 分', ' pts')
       }
-      heading(tr('我的最佳战绩', 'My top proofs'), 638)
-      text(ctx, tr('获得积分', 'Points'), 846, 642, sans(19), '#506564', 'right')
+      heading(tr('我的最佳战绩', 'My top proofs'), lemmasY)
+      text(ctx, tr('获得积分', 'Points'), 846, lemmasY + 4, sans(19), '#506564', 'right')
       lemmas.forEach((item, i) => {
-        const y = 703 + i * 63
-        panel(ctx, 54, y, 150, 38, '#e2eee6', null, 6)
-        label(item.desk, 129, y + 8, sans(18), ink, 142, 'center')
-        label(item.brief || item.id, 222, y + 5, sans(23), ink, 460)
+        const y = lemmasY + 65 + i * 63
+        const rarity = isRarity(item.rarity) ? item.rarity : null
+        if (rarity) {
+          drawRarityBadge(ctx, rarity, 54, y, 64, 38, 7)
+          panel(ctx, 126, y, 136, 38, '#e2eee6', null, 6)
+          label(item.desk, 194, y + 8, sans(18), ink, 128, 'center')
+        } else {
+          panel(ctx, 54, y, 150, 38, '#e2eee6', null, 6)
+          label(item.desk, 129, y + 8, sans(18), ink, 142, 'center')
+        }
         const score = formatPoints(item.points)
         let scoreSize = 25
         while (scoreSize > 16 && width(ctx, score, serif(scoreSize)) > 148) scoreSize -= 1
-        label(score, 846, y + 4 + (25 - scoreSize) * 0.6, serif(scoreSize), '#007368', 148, 'right')
+        const scoreWidth = Math.min(300, Math.max(148, width(ctx, score, serif(scoreSize))))
+        const titleX = rarity ? 276 : 222
+        label(item.brief || item.id, titleX, y + 5, sans(23), ink, 846 - scoreWidth - 12 - titleX)
+        label(score, 846, y + 4 + (25 - scoreSize) * 0.6, serif(scoreSize), '#007368', scoreWidth, 'right')
         ctx.fillStyle = '#deded2'
         ctx.fillRect(54, y + 50, 792, 1)
       })

@@ -138,10 +138,10 @@
     transition-duration:80ms;
   }
   .prelude .home-tools a { transition:scale var(--t-1) var(--ease-out) }
-  .finder-input,.workspace-main :is(.search-field input,.state-field select,.route-field select,.status-form label,.prelude input) {
+  .finder-input,.workspace-main :is(.search-field input,.state-field select,.route-field select,.rarity-field select,.status-form label,.prelude input) {
     transition:box-shadow .17s,border-color .15s;
   }
-  .workspace-main :is(.search-field input,.state-field select,.route-field select):focus {
+  .workspace-main :is(.search-field input,.state-field select,.route-field select,.rarity-field select):focus {
     box-shadow:0 0 0 3px var(--blue-pale);
     border-color:var(--blue);
   }

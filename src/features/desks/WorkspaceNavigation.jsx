@@ -1,0 +1,402 @@
+import { useEffect, useRef, useState, useLayoutEffect } from 'react'
+import {
+  Activity,
+  ArrowUpRight,
+  BookOpen,
+  ChartNoAxesColumn,
+  Compass,
+  Grid2X2,
+  Menu,
+  Orbit,
+  Search,
+  X,
+  Globe,
+  UsersRound,
+} from 'lucide-react'
+import { Account } from '../../components/WebContent'
+import { lang, tr } from '../../js/config.mjs'
+import { languageLink, route } from '../../js/routes.mjs'
+import { groupOf, groups, libraryHash, libraryParams, navigation, primary } from './workspace.mjs'
+import { useLocation } from './location'
+import { motionEnabled, setDialogOrigin, useExitValue } from './feedback'
+import { useMovingLine } from './useMovingLine'
+import { Finder } from './Finder'
+import '../../css/workspace.css'
+import '../../css/entry.css'
+import '../../css/motion.css'
+import '../../css/transitions.css'
+import '../../css/interactions.css'
+import { enterAction, leaveAction } from './accents'
+
+const inDesk = route.page === 'desk'
+const pages = navigation(lang, inDesk)
+const labels = {
+  lemmas: tr('研究台', 'Research'),
+  updates: tr('研究进展', 'Progress'),
+  rankings: tr('贡献榜', 'Rankings'),
+  more: tr('全部功能', 'Explore'),
+  join: pages.join.label,
+}
+function Destination({ id, active, label, to, guide = false, children }) {
+  const page = pages[id]
+  const target = to || page.href
+  return (
+    <a
+      href={target}
+      aria-label={guide ? page.label : undefined}
+      title={page.hint}
+      aria-current={id === active ? 'page' : undefined}
+      onClick={(event) => {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+        if (location.hash === target) {
+          event.preventDefault()
+          if (target === '#try' || target === '#top') window.dispatchEvent(new Event('goldbach:revisit'))
+          else window.scrollTo({ top: 0, behavior: 'instant' })
+        }
+      }}
+    >
+      {guide ? (
+        <span>
+          <strong>{page.label}</strong>
+          <small>{page.hint}</small>
+        </span>
+      ) : (
+        label || page.label
+      )}
+      {children}
+    </a>
+  )
+}
+
+// A repeated library click returns to the list header without losing filters.
+// The map tab always zooms out to the overview from a selected route.
+function rememberedLink(id, current, recent) {
+  return id === 'lemmas' && current === 'lemmas' ? undefined : recent[id]
+}
+
+function Directory({ current, locale, showcase, recent }) {
+  const sections = [
+    ['join', UsersRound, tr('从这里开始', 'Getting started')],
+    ['lemmas', Orbit, labels.lemmas],
+    ['updates', BookOpen, labels.updates],
+    ['rankings', ChartNoAxesColumn, tr('贡献与支持', 'Contributions')],
+    ['more', Compass, tr('平台与工具', 'Platforms & tools')],
+  ]
+  return (
+    <div className="workspace-directory">
+      <div className="workspace-directory-top">
+        <Destination id="top" active={current} />
+        <Destination id="papers" active={current} />
+        <span className="directory-utility">
+          {locale}
+          {!showcase && <Account />}
+        </span>
+      </div>
+      <div className="workspace-directory-groups">
+        {sections.map(([key, Icon, heading]) => (
+          <section key={key}>
+            <h3>
+              <Icon size={17} aria-hidden />
+              {heading}
+            </h3>
+            {groups[key].map((id) => (
+              <Destination key={id} id={id} active={current} guide to={rememberedLink(id, current, recent)}>
+                {pages[id].href.startsWith('https:') && <ArrowUpRight size={14} aria-hidden />}
+              </Destination>
+            ))}
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function WorkspaceNavigation({ section, theme, showcase }) {
+  const href = useLocation()
+  const current = section ?? (route.page === 'community' ? 'workshop' : route.page)
+  const active = groupOf(current)
+  const tabs = groups[active]
+  const dialog = useRef(null)
+  const [panel, setPanel] = useState('')
+  const [searchSession, nextSearch] = useState(0)
+  const menu = panel === 'menu'
+  const visiblePanel = useExitValue(panel)
+  const showMenu = visiblePanel === 'menu'
+  const previousPanel = useRef(null)
+  const panelAnimation = useRef(null)
+  const primaryLine = useMovingLine(active + '-' + menu)
+  const secondaryLine = useMovingLine(current)
+  // Remember only this tab's research context. Never persist searches or
+  // reopen a detail dialog when the reader just wants the list.
+  const [recent, setRecent] = useState({})
+  useEffect(() => {
+    if (!inDesk) return
+    // Read the section and parameters from the same navigation snapshot.
+    const hash = new URL(href).hash
+    if (hash === '#library' || hash.startsWith('#library?')) {
+      const { q, state, page } = libraryParams(hash)
+      const library = libraryHash({ q, state, page })
+      setRecent((previous) =>
+        previous.research === library ? previous : { ...previous, research: library, library },
+      )
+    } else if (hash === '#lemmas' || hash.startsWith('#route=')) {
+      setRecent((previous) =>
+        previous.research === hash ? previous : { ...previous, research: hash, lemmas: hash },
+      )
+    }
+  }, [href])
+  const locale = (
+    <a
+      className="locale util-ghost"
+      lang={tr('en', 'zh')}
+      href={languageLink(href, tr('en', 'zh'))}
+      aria-label={tr('改用英文', 'Switch to Chinese')}
+      title={tr('English', '简体中文')}
+    >
+      <Globe size={16} aria-hidden />
+      {tr('EN', '中文')}
+    </a>
+  )
+  function close() {
+    panelAnimation.current?.cancel()
+    previousPanel.current = null
+    dialog.current?.close()
+    setPanel('')
+  }
+
+  function showSearch() {
+    // The previous Finder can still be visible in its short exit transition.
+    // A fresh opening gets fresh input without repeating the previous lookup.
+    nextSearch((n) => n + 1)
+    setPanel('search')
+  }
+  function findFromMenu() {
+    previousPanel.current = dialog.current.getBoundingClientRect()
+    showSearch()
+  }
+  useEffect(() => {
+    function shortcut(event) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.key.toLowerCase() !== 'k' ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return
+      if (document.querySelector('dialog[open]') && !dialog.current?.open) return
+      event.preventDefault()
+      if (dialog.current?.open && dialog.current.classList.contains('is-menu')) findFromMenu()
+      else if (dialog.current?.open) close()
+      else showSearch()
+    }
+    document.addEventListener('keydown', shortcut)
+    window.addEventListener('hashchange', close)
+    return () => {
+      document.removeEventListener('keydown', shortcut)
+      window.removeEventListener('hashchange', close)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!panel) return
+    const el = dialog.current
+    if (!el.open) {
+      setDialogOrigin(el, document.activeElement)
+      el.showModal()
+    }
+    el.scrollTop = 0
+    el.querySelector('input')?.focus({ preventScroll: true })
+    // The same native dialog keeps its backdrop and focus trap. Match its
+    // previous outline while the new input is already usable.
+    const from = previousPanel.current
+    previousPanel.current = null
+    if (from && motionEnabled()) {
+      const to = el.getBoundingClientRect()
+      const size = (box) => ({
+        width: box.width + 'px',
+        height: box.height + 'px',
+        marginTop: box.top + 'px',
+      })
+      panelAnimation.current = el.animate([size(from), size(to)], {
+        duration: 216,
+        easing: 'cubic-bezier(.2,.75,.24,1)',
+      })
+    }
+    return () => panelAnimation.current?.cancel()
+  }, [panel])
+  const link = (id) => (
+    <Destination
+      key={id}
+      id={id}
+      label={labels[id]}
+      active={active}
+      to={id === 'lemmas' && current !== 'lemmas' ? recent.research : undefined}
+    />
+  )
+  return (
+    <>
+      <a
+        className="skip"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault()
+          const main = document.getElementById('main')
+          if (!main) return
+          main.tabIndex = -1
+          main.focus({ preventScroll: true })
+          main.scrollIntoView({ behavior: 'instant' })
+        }}
+      >
+        {tr('跳到正文', 'Skip to content')}
+      </a>
+      <header className="masthead workspace-head">
+        <div className="shell workspace-bar">
+          <a className="brand" href={pages.top.href}>
+            <span className="wordmark" aria-hidden="true">
+              p + q ?
+            </span>
+            <span className="header-title">{tr('哥德巴赫研究台', 'Goldbach Research')}</span>
+          </a>
+          <nav
+            ref={primaryLine}
+            className="workspace-primary"
+            id="site-nav"
+            aria-label={tr('主导航', 'Main navigation')}
+          >
+            {primary.map(link)}
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={menu}
+              aria-controls="site-panel"
+              onClick={() => setPanel('menu')}
+              className={active === 'more' ? 'is-current' : ''}
+            >
+              <Grid2X2 size={15} aria-hidden /> {labels.more}
+            </button>
+          </nav>
+          <div className="masthead-actions workspace-actions">
+            <button
+              className="find-trigger"
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="site-panel"
+              aria-keyshortcuts="Control+k Meta+k"
+              aria-expanded={panel === 'search'}
+              title={tr('搜索引理与页面', 'Search lemmas and pages')}
+              aria-label={tr('搜索引理与页面', 'Search lemmas and pages')}
+              onClick={() => showSearch()}
+            >
+              <Search size={17} aria-hidden />
+              <kbd>Ctrl K</kbd>
+            </button>
+            <a
+              className="watch-link"
+              href={pages.status.href}
+              title={pages.status.hint}
+              aria-current={current === 'status' ? 'page' : undefined}
+            >
+              <Activity size={16} aria-hidden />
+              {tr('查状态', 'Status')}
+            </a>
+            {locale}
+            {theme}
+            {!showcase && <Account />}
+            <a
+              className="workspace-join"
+              onPointerEnter={enterAction}
+              onPointerLeave={leaveAction}
+              aria-current={active === 'join' ? 'page' : undefined}
+              href={pages.join.href}
+            >
+              {pages.join.label}
+            </a>
+            <button
+              type="button"
+              className="workspace-menu"
+              aria-label={tr('菜单', 'Menu')}
+              aria-expanded={menu}
+              aria-controls="site-panel"
+              aria-haspopup="dialog"
+              onClick={() => setPanel('menu')}
+            >
+              <Menu size={21} aria-hidden />
+              <span>{labels.more}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <dialog
+        className={'workspace-panel ' + (showMenu ? 'is-menu' : 'is-finder')}
+        id="site-panel"
+        inert={!panel}
+        onCancel={(e) => {
+          e.preventDefault()
+          close()
+        }}
+        aria-labelledby="panel-title"
+        ref={dialog}
+        onClose={(e) => {
+          if (!e.currentTarget.open) setPanel('')
+        }}
+        onClick={(e) => {
+          const link = e.target.closest('a[href]')
+          if (link && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+            close()
+            // A same-pane result won't remount the main region to focus it.
+            if (link.getAttribute('href').startsWith('#') && link.target !== '_blank')
+              document.getElementById('main')?.focus({ preventScroll: true })
+          } else if (e.target === dialog.current) {
+            const b = e.currentTarget.getBoundingClientRect()
+            if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)
+              close()
+          }
+        }}
+      >
+        {visiblePanel && (
+          <>
+            <div className="workspace-panel-bar">
+              <h2 id="panel-title">
+                {showMenu ? tr('全部功能', 'Explore Goldbach') : tr('快速查找', 'Quick search')}
+              </h2>
+              {showMenu && (
+                <button type="button" className="switch-find" onClick={findFromMenu}>
+                  <Search size={16} aria-hidden />
+                  {tr('搜索', 'Search')}
+                </button>
+              )}
+              <button
+                className="workspace-close"
+                aria-label={tr('关闭', 'Close')}
+                type="button"
+                onClick={close}
+              >
+                <X size={20} aria-hidden />
+              </button>
+            </div>
+            {showMenu ? (
+              <Directory current={current} locale={locale} showcase={showcase} recent={recent} />
+            ) : (
+              <Finder
+                key={searchSession}
+                activePanel={!!panel}
+                pages={pages}
+                root={inDesk ? '' : '/?lang=' + lang}
+              />
+            )}
+          </>
+        )}
+      </dialog>
+      {tabs && active !== 'more' && (
+        <nav className="workspace-tabs" aria-label={labels[active]}>
+          <div ref={secondaryLine} className="shell">
+            {tabs.map((id) => (
+              <Destination key={id} id={id} active={current} to={rememberedLink(id, current, recent)} />
+            ))}
+          </div>
+        </nav>
+      )}
+    </>
+  )
+}

@@ -111,8 +111,6 @@
 .story-timeline::before { background: var(--line); }
 .story-timeline > li::before { background: var(--nav-accent); box-shadow: 0 0 0 3px var(--paper); }
 .story-papers { border-left-color: var(--nav-accent); }
-.sponsor-grid figure { background: var(--sheet); border-color: var(--line); }
-.sponsor-grid img { background: var(--logo-plate); border-radius: var(--r-xs); padding: 3px 6px; }
 dialog[open]::backdrop, .stage-news::backdrop { background: var(--backdrop); }
 .is-loading::before, .is-loading::after {
   background: linear-gradient(90deg, var(--shimmer-a) 30%, var(--shimmer-b) 50%, var(--shimmer-a) 70%) 0 0 / 300% 100%;

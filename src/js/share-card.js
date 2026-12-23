@@ -3,8 +3,8 @@
  * The server only returns data from GET api/share-card (identity-gated); nothing is
  * rendered server-side. The QR matrices come from deploy/qr.py matrix_payload().
  */
-;(function () {
-  'use strict'
+export function initShareCard(host = window) {
+  const { document, location } = host
 
   const BASE = '/'
   const W = 900,
@@ -494,7 +494,7 @@
   }
 
   // Exposed for the page glue below and for rendering checks.
-  window.ShareCard = { render, toBlob }
+  host.ShareCard = { render, toBlob }
 
   // ---- page glue -------------------------------------------------------------
   const STRINGS = {
@@ -631,6 +631,7 @@
       showGate('unavailable', payload)
       return
     }
+    if (!dialog.isConnected) return
     if (downloadUrl) URL.revokeObjectURL(downloadUrl)
     downloadUrl = URL.createObjectURL(blob)
     downloadLink.href = downloadUrl
@@ -645,7 +646,7 @@
   copyButton.addEventListener('click', async () => {
     if (!blob) return
     try {
-      if (!navigator.clipboard || !window.ClipboardItem) throw new Error('unsupported')
+      if (!navigator.clipboard || !host.ClipboardItem) throw new Error('unsupported')
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
       status.textContent = T.copied
     } catch (error) {
@@ -664,4 +665,8 @@
     }
   })
   if (location.hash === '#share-card') open()
-})()
+  return () => {
+    button.removeEventListener('click', open)
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl)
+  }
+}

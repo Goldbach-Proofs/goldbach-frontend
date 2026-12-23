@@ -1,0 +1,151 @@
+/* Shared directory, onboarding and public status. Use the desk's existing theme tokens. */
+.workspace-actions .watch-link{color:var(--blue);background:var(--surface-tint);border-color:var(--line-soft)}
+.workspace-actions .watch-link:is([aria-current],:hover){border-color:var(--blue)}
+.workspace-panel.is-menu{width:min(70rem,calc(100% - 2rem));margin-top:6dvh;max-height:88dvh}
+.workspace-directory-groups h3{display:flex;align-items:center;gap:.48rem;font-size:.87rem}
+.workspace-directory-groups a{align-items:start;padding-block:.44rem}
+.workspace-directory-groups a svg{margin-top:.2rem}
+.workspace-directory-groups strong,.watch-aside strong{font-weight:600;color:var(--ink)}
+.workspace-directory-groups small,.watch-aside small{display:block;color:var(--muted);font-size:.78rem;line-height:1.48;margin-top:.16rem}
+.workspace-directory-groups{row-gap:.72rem}
+.workspace-actions .workspace-menu span{font-weight:600}
+.ce-demo-note{line-height:1.65;margin:.6rem 0 .9rem;font-size:.9rem}
+.ce-demo-note a{color:var(--blue);font-weight:580}
+.watch-page{max-width:74rem;margin:auto}
+.watch-layout,.join-guide,.community-hub{
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(16rem,25vw,21rem);
+  gap:clamp(1.8rem,4.5vw,5rem);align-items:start;
+}
+.watch-page .workspace-title,.join-page .workspace-title,.group-page .workspace-title{margin-bottom:clamp(1.65rem,2.6vw,2.5rem)}
+.watch-page h2,.join-guide>section>h2,.watch-aside h2,.group-door h2{margin:0;font:630 1.18rem/1.45 var(--serif);color:var(--ink)}
+.watch-page :is(button,a),.group-door :is(button,a),.join-guide li a{cursor:pointer}
+.watch-page :is(a,button),.group-actions :is(a,button),.join-guide li a{color:var(--blue)}
+.watch-aside{padding:.3rem 0 1rem;min-width:0}
+.watch-aside h2{margin-bottom:.85rem}
+.watch-aside>a:not(.button),.watch-aside summary{display:flex;align-items:center;gap:.9rem;padding:1rem .2rem;border-top:1px solid var(--line);text-decoration:none;color:var(--body);font-size:.94rem}
+.watch-aside>a svg:first-child{color:var(--gold-text)}
+.watch-aside>a svg:last-child{margin-left:auto;flex:none}
+.watch-aside>a:is(:focus-visible,:hover) strong,.watch-aside>a:hover svg:last-child,.watch-aside summary:hover{color:var(--blue)}
+.watch-aside summary{display:list-item;cursor:pointer;font-weight:600}
+.watch-aside details p,.saved-hint,.status-empty,.community-list>p{
+  font-size:.9rem;line-height:1.8;color:var(--muted);margin:0 0 .6rem;
+}
+.status-form,.status-form label,.status-form button,.status-caption,.status-caption h2,.status-top,.status-statement,.status-facts,.task-save button,.group-actions,.group-actions :is(a,button),.status-suggestions{display:flex;align-items:center;gap:.75rem}
+.status-form label{
+  min-width:0;flex:1;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--sheet);
+  padding:0 1rem;height:3.3rem;color:var(--muted);
+}
+.status-form label:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-pale)}
+.status-form input{font:inherit;color:var(--ink);border:0;background:none;width:100%;min-width:0;height:100%;padding:0;outline:none}
+.status-form button,.group-actions button{border:0;padding:.7rem 1.5rem;border-radius:var(--r-sm);background:var(--blue);color:var(--btn-primary-ink);font-weight:600;min-height:3.3rem}
+.status-form button:disabled{cursor:default;opacity:.7}
+.status-form button:enabled:hover,.group-actions button:hover{background:var(--blue-strong)}
+.status-suggestions,.status-facts{font-size:.82rem;color:var(--muted);margin-top:.82rem;flex-wrap:wrap;gap:.52rem .9rem}
+.status-suggestions code,.status-row code{overflow-wrap:anywhere;white-space:normal;font-size:.84rem}
+.status-suggestions a,.status-caption a,.status-empty a,.group-actions a{font-size:.86rem;text-decoration:none}
+.status-suggestions a:hover,.status-caption a:hover,.status-empty a:hover,.group-actions a:hover{text-decoration:underline}
+.status-block{margin-top:2.45rem}
+.status-caption{flex-wrap:wrap;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:.82rem;gap:.6rem}
+.status-caption h2{margin-right:auto;gap:.52rem}
+.status-caption h2 svg,.parallel-note{color:var(--gold-text)}
+.status-caption small{color:var(--muted);font:500 .85rem var(--sans);font-variant-numeric:tabular-nums}
+.status-caption button,.task-save button{
+  padding:.4rem .6rem;border-radius:var(--r-sm);background:transparent;border:1px solid var(--line);
+  gap:.35rem;color:var(--body);font:550 .82rem/1.5 var(--sans);cursor:pointer;
+}
+.status-caption button{display:grid;place-items:center;min-height:2.1rem}
+.status-caption button:hover,.task-save button:hover,.task-save button[aria-pressed=true]{background:var(--surface-note);color:var(--gold-text);border-color:currentColor}
+.task-save{display:inline-flex;align-items:center;gap:.7rem;flex-wrap:wrap;max-width:100%}
+.task-save small{font-size:.77rem;font-weight:400;color:var(--muted)}
+.status-facts .task-save{margin-left:auto}
+.saved-hint,.status-empty{padding:.96rem 0;margin:0}
+.status-row{padding:1.22rem 0;border-bottom:1px solid var(--line)}
+.status-top{flex-wrap:wrap;row-gap:.3rem;font-size:.82rem;color:var(--muted)}
+.status-statement{width:100%;border:0;text-align:left;background:none;padding:.65rem 0 0;font:500 1rem/1.7 var(--sans);overflow-wrap:anywhere}
+.watch-page .status-statement{color:var(--ink)}
+.status-statement>:first-child{min-width:0;display:-webkit-box;overflow:clip;-webkit-box-orient:vertical;-webkit-line-clamp:3;padding-block:.13em}
+.status-caption button:disabled{opacity:.62;cursor:default}
+.finder-choices .result-status{display:inline-flex;gap:.42rem;align-items:center;font-size:.79rem;color:var(--gold-text)}
+.finder-choices a>small{max-width:52%;line-height:1.45}
+@media(min-width:801px) and (max-height:780px){
+  .workspace-panel.is-menu .workspace-panel-bar{padding-block:.59rem}
+  .workspace-directory{padding-block:.35rem 1.15rem}
+  .workspace-directory-groups a{padding-block:.38rem}
+}
+@media(max-width:520px){
+  .workspace-directory-groups small{text-wrap:pretty}
+  .finder-choices a:has(>small:not(.result-status)){display:grid;grid-template-columns:auto minmax(0,1fr);gap:.12rem .65rem}
+  .finder-choices a>small:not(.result-status){grid-column:2;max-width:none}
+}
+.status-statement svg{margin-left:auto;flex:none;color:var(--muted)}
+.status-statement:hover,.status-statement:hover svg{color:var(--blue)}
+.status-facts b{color:var(--body)}
+.join-guide>section>ol{list-style:none;counter-reset:steps;padding:0;display:grid;gap:1rem;margin:1.35rem 0 1.8rem}
+.join-guide>section>ol>li{display:block;position:relative;counter-increment:steps;padding-left:2.5rem;color:var(--body);line-height:1.7;font-size:.96rem}
+.join-guide>section>ol>li::before{content:counter(steps,decimal-leading-zero);font:italic 1.08rem/1.5 var(--serif);position:absolute;left:0;top:0;color:var(--gold-text)}
+.join-page .join-notes{margin-top:1rem}
+.group-door{display:flex;justify-content:space-between;align-items:center;gap:1.2rem;border-top:1px solid var(--line);padding:1.15rem 0;color:var(--body);overflow-wrap:anywhere}
+.group-door p{margin:.5rem 0;font-size:.94rem}
+.group-door strong{font-weight:620;letter-spacing:.03em;user-select:all}
+.group-door :is(small,[role=status]){display:block;font-size:.85rem;color:var(--muted);line-height:1.65}
+.group-door [role=status]:not(:empty){margin-top:.45rem}
+.group-door img{width:min(31%,10.5rem);height:auto;object-fit:contain;flex:none;background:white;padding:.4rem;border-radius:var(--r-sm)}
+.group-actions{margin-top:1rem;gap:.8rem 1.15rem;flex-wrap:wrap}
+.group-actions :is(a,button){font-size:.87rem;gap:.4rem}
+.group-actions button{min-height:2.56rem;padding:.55rem 1rem}
+@media(min-width:1111px) and (max-width:1390px){
+  .workspace-actions{gap:.05rem}
+  .workspace-primary{gap:1.15rem}
+  .workspace-actions .find-trigger kbd{display:none}
+  .workspace-actions .find-trigger{border-color:transparent}
+}
+@media(min-width:1111px) and (max-width:1230px){
+  .workspace-bar{gap:.3rem}
+  .workspace-primary{gap:.85rem}
+  .workspace-actions .watch-link svg{display:none}
+  .workspace-actions .workspace-join{margin-left:.1rem;padding-inline:.6rem}
+}
+@media(min-width:801px) and (max-width:1110px){
+  .workspace-directory-groups,.workspace-directory-groups section:last-child{grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem 1.45rem}
+}
+@media(max-width:850px){
+  .watch-layout,.join-guide,.community-hub{grid-template-columns:minmax(0,1fr);gap:1.65rem}
+  .watch-aside{padding:0}
+  .workspace-actions .workspace-menu span{display:none}
+}
+@media(max-width:760px){
+  .workspace-actions .watch-link{padding:.35rem .5rem;gap:.35rem}
+  .workspace-panel.is-menu{margin-top:3dvh;max-height:94dvh;width:calc(100% - 1.1rem)}
+  .workspace-directory-groups small{font-size:.73rem}
+  .workspace-directory-groups a{padding-block:.51rem}
+  .status-form {gap:.4rem}
+  .status-form label{padding:0 .7rem;gap:.4rem;height:3rem}
+  .status-form button{min-height:3rem;padding:.7rem 1.1rem}
+  .status-form input{font-size:1rem}
+  .status-block{margin-top:1.65rem}
+  .status-caption h2,.watch-aside h2,.group-door h2,.join-guide>section>h2{font-size:1.08rem}
+  .status-caption a{font-size:.8rem}
+  .status-suggestions{gap:.17rem .52rem}
+  .status-suggestions code,.status-row code{font-size:.75rem}
+  .task-save button{min-height:2.5rem}
+  .group-door img{width:35%}
+  .group-door{gap:.7rem}
+  .group-actions{gap:.75rem}
+}
+@media(max-width:520px){
+  .workspace-actions .watch-link{font-size:.79rem}
+  .workspace-actions .theme-toggle.util-icon{margin-inline:.2rem}
+  .workspace-actions .watch-link svg,.status-form button svg{display:none}
+  .workspace-bar .brand .wordmark{display:none}
+  .workspace-tabs a{font-size:clamp(.74rem,3.36vw,.82rem)}
+  .workspace-tabs > div{gap:0 .26rem}
+  :lang(en) .workspace-tabs > div:has(:nth-child(5)){display:flex;justify-content:flex-start;column-gap:1rem}
+  .watch-page .workspace-title,.join-page .workspace-title,.group-page .workspace-title{margin-bottom:1.35rem}
+  .group-actions :is(a,button){font-size:.8rem}
+}
+@media(max-width:355px){
+  .workspace-tabs a{font-size:.7rem}
+  .workspace-actions :is(.find-trigger,.theme-toggle.util-icon,.workspace-menu){width:2.1rem}
+  .workspace-directory-groups small{font-size:.69rem}
+  .status-form button{font-size:.89rem;padding:.6rem .8rem}
+}

@@ -49,6 +49,216 @@ async function visit(t, path, width = 1440, configure, expected404 = () => false
   return { page, requests, response }
 }
 
+async function openSection(page, name) {
+  await page.evaluate((id) => {
+    location.hash = id
+  }, name)
+  await page.locator('main[data-section="' + name + '"]').waitFor()
+}
+
+test('workspace defers inactive tools and handles the legacy search link on first use', async (t) => {
+  const scripts = []
+  const { page } = await visit(t, '/?lang=zh', 1440, (p) => {
+    p.on('request', (r) => {
+      if (r.resourceType() === 'script') scripts.push(new URL(r.url()).pathname)
+    })
+  })
+  await page.locator('#proof-progress').waitFor()
+  const tool = /\/assets\/(?:Library|Research|ResearchMap|Records|Rankings|Donations|TaskStatus)-/
+  assert.deepEqual(
+    scripts.filter((name) => tool.test(name)),
+    [],
+  )
+  await page.goto(base + '/?lang=zh#lemma-search')
+  await page.locator('#lemma-search:focus').waitFor()
+  assert.ok(scripts.some((name) => name.includes('/Library-')))
+  assert.ok(!scripts.some((name) => name.includes('/ResearchMap-')))
+})
+
+test('workspace separates existing work from permission to join in parallel', async (t) => {
+  const gaps = [
+    { ...task, id: 'shared', assignment: 'working', parallel: true, proved: false },
+    { ...task, id: 'exclusive', assignment: 'working', parallel: false, proved: false },
+    { ...task, id: 'closed', assignment: 'working', parallel: true, claims_closed: true, proved: false },
+  ]
+  const { page } = await visit(t, '/?lang=zh#library?q=prime', 375, (p) =>
+    p.route('**/api/task-page?*', (route) => route.fulfill({ json: { gaps, page: 1, total: 3 } })),
+  )
+  await page.getByRole('button', { name: '仅看可领取', exact: true }).waitFor()
+  await page.getByText('共 3 条引理').waitFor()
+  const rows = page.locator('#lemma-rows tr')
+  assert.match(await rows.first().innerText(), /已领取\s*可并行领取/)
+  assert.equal(await rows.locator('.parallel-claim').count(), 1)
+  assert.ok((await rows.first().locator('td').first().boundingBox()).width > 280)
+})
+
+test('workspace remembers a filtered library, supports browser history and keeps tabs in view', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#library')
+  const q = page.locator('#lemma-search')
+  const state = page.locator('#lemma-state')
+  const ready = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === 'prime + q')
+  await q.fill('prime + q')
+  await ready
+  await state.selectOption('available')
+  await page.locator('.statement-link').click()
+  await page.locator('#lemma-detail[open] h3').waitFor()
+  const detailURL = page.url()
+  assert.equal(new URLSearchParams(new URL(detailURL).hash.split('?')[1]).get('lemma'), task.id)
+  await page.goBack()
+  await page.locator('#lemma-detail').waitFor({ state: 'hidden' })
+  assert.equal(await q.inputValue(), 'prime + q')
+  assert.equal(await state.inputValue(), 'available')
+  await page.goForward()
+  await page.locator('#lemma-detail[open]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.waitForURL((url) => !url.hash.includes('lemma='))
+  await page.locator('#lemma-next').click()
+  await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
+  const listURL = page.url()
+  await page.locator('.workspace-tabs').getByRole('link', { name: '引理库' }).click()
+  assert.equal(page.url(), listURL)
+  await page.locator('.workspace-primary').getByRole('link', { name: '研究台', exact: true }).click()
+  assert.equal(page.url(), listURL)
+  await page.locator('.workspace-primary a[href="#updates"]').click()
+  await page.locator('#story-news-title').waitFor()
+  assert.equal(await q.count(), 0)
+  await page.locator('.workspace-primary').getByRole('link', { name: '研究台', exact: true }).click()
+  await page.waitForURL(listURL)
+  await page.reload()
+  await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
+  assert.equal(await q.inputValue(), 'prime + q')
+  assert.equal(await state.inputValue(), 'available')
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await page.waitForURL((url) => url.hash === '#library')
+  await page.locator('.workspace-tabs a[href="#lemmas"]').click()
+  await page.locator('[data-track=prime]').waitFor()
+  for (const selector of [
+    '.workspace-tabs a[href="#library"]',
+    '.workspace-join',
+    '.workspace-primary a[href="#rankings"]',
+  ]) {
+    await page.locator(selector).click()
+    await settleLayout(page)
+    const nav = await page.locator('.workspace-tabs').boundingBox()
+    const header = await page.locator('.workspace-head').boundingBox()
+    assert.ok(nav.y >= header.height - 2, 'local navigation obscured by the header: ' + selector)
+  }
+})
+
+test('workspace finder takes keyboard and mobile visitors from nested pages to the main task', async (t) => {
+  const { page, requests } = await visit(t, '/problems/?lang=zh', 390)
+  const trigger = page.locator('.find-trigger')
+  await trigger.focus()
+  await page.keyboard.press('Control+k')
+  const input = page.getByRole('combobox', { name: '查找引理或页面' })
+  await input.waitFor()
+  await input.press('ArrowDown')
+  assert.equal(await page.locator('#find-results [aria-selected=true] strong').innerText(), '研究地图')
+  await input.press('Escape')
+  await page.locator('#site-panel').waitFor({ state: 'hidden' })
+  assert.ok(await trigger.evaluate((el) => el === document.activeElement))
+  await trigger.click()
+  await input.fill(task.id)
+  await page.locator('#find-results code').getByText(task.id).waitFor()
+  assert.ok(requests.some((u) => u.pathname === '/api/task-page' && u.searchParams.get('q') === task.id))
+  assert.ok(!requests.some((u) => u.pathname === '/problems/api/task-page'))
+  await input.press('Enter')
+  await page.locator('#lemma-detail[open] h3').waitFor()
+  await page.keyboard.press('Escape')
+  await page.waitForURL((url) => url.hash === '#library?q=' + task.id)
+  assert.equal(await page.locator('#lemma-search').inputValue(), task.id)
+  await trigger.click()
+  await input.fill('核验日志')
+  await input.press('Enter')
+  await page.locator('main[data-section="records"] #records').waitFor()
+  assert.equal(await page.locator('#site-panel[open]').count(), 0)
+})
+
+test('workspace opens old task URLs and can switch languages without losing the selected lemma', async (t) => {
+  const { page } = await visit(t, '/?lang=zh&lemma=' + task.id)
+  const detail = page.locator('#lemma-detail[open]')
+  await detail.locator('h3').waitFor()
+  await page.keyboard.press('Escape')
+  await page.waitForURL((u) => !u.searchParams.has('lemma'))
+  await page.locator('.statement-link').click()
+  await detail.locator('h3').waitFor()
+  const url = new URL(page.url())
+  url.searchParams.set('lang', 'en')
+  await page.goto(url.href)
+  await detail.locator('h3').waitFor()
+  await page.keyboard.press('Escape')
+  await page.waitForURL((u) => u.hash === '#library')
+  assert.equal(await page.locator('.workspace-tabs [aria-current]').innerText(), 'Lemma library')
+  await page.locator('.workspace-actions .locale').click()
+  await page.waitForURL((u) => u.hash === '#library' && u.searchParams.get('lang') === 'zh')
+  assert.equal(await page.locator('#lemma-detail[open]').count(), 0)
+})
+
+test('workspace routes fit 320px, preserve a usable mobile directory, and do not poll while reading a report', async (t) => {
+  const { page, requests } = await visit(t, '/?lang=en#updates', 320)
+  await page.locator('#story-news-title').waitFor()
+  assert.equal(requests.filter((r) => r.pathname === '/api/overview').length, 0)
+  for (const key of [
+    'research-story',
+    'groups',
+    'status',
+    'join',
+    'contribute',
+    'rankings',
+    'site-rankings',
+    'donations',
+    'partners',
+    'community',
+    'records',
+    'library',
+    'lemmas',
+    'updates',
+  ]) {
+    await page.locator('.workspace-menu').click()
+    const menu = page.locator('#site-panel[open]')
+    assert.ok(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await menu.locator('a[href="#' + key + '"]').click()
+    await page.locator('main[data-section="' + key + '"]').waitFor()
+    // Wait for the requested module, not just the updated address and navigation.
+    await page.locator('.workspace-view > .is-loading').waitFor({ state: 'detached' })
+    await page.locator('main h1').first().waitFor({ state: 'attached' })
+    await settleLayout(page)
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+      key + ' overflows',
+    )
+    assert.equal(await page.locator('main h1').count(), 1, key + ' needs a page title')
+    assert.equal(await page.locator('.workspace-tabs [aria-current=page]').count(), 1)
+    assert.equal(await page.locator('#site-panel[open]').count(), 0)
+  }
+})
+
+test('workspace home and proof instructions keep readable theme surfaces across views', async (t) => {
+  const { page } = await visit(t, '/?lang=en', 1250)
+  for (const [name, selectors] of [
+    ['top', ['.prelude-viewport']],
+    ['contribute', ['.contribute', '.prompt-box']],
+  ]) {
+    await openSection(page, name)
+    for (const scheme of ['dark', 'light']) {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.locator('html[data-theme="' + scheme + '"]').waitFor()
+      await settleLayout(page)
+      for (const selector of selectors) {
+        const difference = await page.locator(selector).evaluate((el) => {
+          const style = getComputedStyle(el)
+          const brightness = (color) => {
+            const [r, g, b] = color.match(/\d+/g).map(Number)
+            return 0.299 * r + 0.587 * g + 0.114 * b
+          }
+          return brightness(style.backgroundColor) - brightness(style.color)
+        })
+        assert.ok(scheme === 'light' ? difference > 100 : difference < -100, selector + ' ' + scheme)
+      }
+    }
+  }
+})
+
 test('site and desk prompts copy distinct scopes and the leaderboard links to the localized directory', async (t) => {
   for (const [path, lang, slug, width] of [
     ['/', 'zh', 'goldbach', 1440],
@@ -63,15 +273,18 @@ test('site and desk prompts copy distinct scopes and the leaderboard links to th
       }),
     )
     if (path === '/') {
-      await page.locator('#stage-news-dialog[open]').waitFor()
-      await page.keyboard.press('Escape')
+      await page.locator('.workspace-join').click()
+      assert.equal(await page.locator('#stage-news-dialog').isVisible(), false)
     }
     const site = page.locator('#copy-site-prompt')
     const desk = page.locator('#copy-prompt')
     await site.waitFor()
     const left = await site.boundingBox()
     const right = await desk.boundingBox()
-    assert.ok(left.x < right.x && right.x + right.width <= width)
+    assert.ok(
+      (path === '/' ? right.x < left.x : left.x < right.x) &&
+        Math.max(left.x + left.width, right.x + right.width) <= width,
+    )
     assert.ok(Math.abs(left.y - right.y) < 1)
     await site.click()
     await desk.click()
@@ -92,6 +305,7 @@ test('site and desk prompts copy distinct scopes and the leaderboard links to th
       assert.match(copies[1], /goldbach-cli status --gap ID --problem goldbach --wait/)
       assert.doesNotMatch(copies[1], /<desk>|goldbach_cli\.py/)
     }
+    if (path === '/') await openSection(page, 'site-rankings')
     const more = page.locator('#site-rankings .more-problems')
     assert.equal(await more.getAttribute('href'), '/problems/?lang=' + lang)
     await more.click()
@@ -135,13 +349,27 @@ test('task impact shows direct credits and keeps pending attribution private', a
 
 test('production build loads the bilingual desk, rankings, donation search, and log pages', async (t) => {
   const { page, requests } = await visit(t, '/?lang=zh')
-  await page.locator('#stage-news-dialog[open]').waitFor()
-  await page.keyboard.press('Escape')
-  await page.locator('[data-track=prime]').waitFor()
-  assert.equal(await page.locator('#count-published').textContent(), '25')
+  await page.locator('#count-published').getByText('25').waitFor()
   assert.equal(await page.locator('#proof-progress').getAttribute('value'), '10')
+  assert.equal(
+    await page.locator('#lemmas, #rankings, #site-rankings, #records, #donations, #desk-activity').count(),
+    0,
+  )
+  assert.ok(
+    !requests.some((u) =>
+      ['/api/task-page', '/api/rankings', '/api/records', '/api/frontend/donations'].includes(u.pathname),
+    ),
+  )
+  await page.locator('.workspace-primary a[href="#lemmas"]').click()
+  await page.locator('[data-track=prime]').waitFor()
+  assert.equal(await page.locator('.prelude').count(), 0)
   await page.locator('[data-theme-toggle]').click()
   assert.equal(await page.evaluate(() => localStorage.getItem('goldbach-theme')), 'light')
+  await page.locator('.workspace-primary a[href="#rankings"]').click()
+  await page.locator('.rankings-rules summary').click()
+  await page.locator('.rankings-rules .ranking-attribution').waitFor()
+  await page.locator('.rankings-rules summary').click()
+  await page.locator('.workspace-tabs a[href="#site-rankings"]').click()
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
   const impact = page.locator('#site-rankings-list .ranking-impact')
   assert.equal(await impact.innerText(), '影响分 12.5')
@@ -188,12 +416,14 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   )
   await page.locator('[data-site-mode=all_time]').click()
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
+  await page.locator('.workspace-tabs a[href="#rankings"]').click()
   await page.locator('[data-ranking-mode=agents]').click()
   await page.locator('.provider-toggle').click()
   await page.locator('.provider-models-list').getByText('Example Model').waitFor()
   await page.locator('[data-ranking-mode=all_time]').click()
   assert.match(await page.locator('#rankings-list').innerText(), /心跳保底/)
   assert.equal(await page.locator('#rankings-list .ranking-impact').innerText(), '影响分 0')
+  await page.locator('.workspace-tabs a[href="#donations"]').click()
   await page.locator('[data-donations-tab=all]').click()
   await page.locator('#donations-q').fill('Example')
   await page.getByText('Example match').waitFor()
@@ -204,8 +434,11 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   )
   await page.locator('[data-donations-panel=all] .amount.hidden').getByText('Not public').waitFor()
   assert.ok(!requests.some((url) => url.pathname.startsWith('/_web/')))
+  await page.locator('.workspace-primary a[href="#updates"]').click()
+  await page.locator('.workspace-tabs a[href="#community"]').click()
   await page.locator('#activity-next').click()
   assert.equal(await page.locator('#desk-activity .activity-item').count(), 3)
+  await page.locator('.workspace-tabs a[href="#records"]').click()
   await page.locator('#records').scrollIntoViewIfNeeded()
   const accepted = page.locator('[data-run="10/1"] a.evidence-link')
   assert.match(await accepted.getAttribute('href'), /\/actions\/runs\/10$/)
@@ -279,43 +512,135 @@ test('rejected activity never shows the diagnostic of a neighbouring run', async
   assert.ok(await view.evaluate((button) => button === document.activeElement))
 })
 
-test('a new report is shown once and links to the latest update in both languages', async (t) => {
+test('the prelude has a keyboard-accessible reduced-motion path and a working route on narrow screens', async (t) => {
+  for (const [lang, width] of [
+    ['zh', 320],
+    ['en', 390],
+  ]) {
+    const { page } = await visit(t, '/?lang=' + lang, width)
+    const hero = page.locator('.prelude')
+    await hero.locator('h1').waitFor()
+    assert.equal(await hero.evaluate((el) => el.offsetHeight === el.firstElementChild.offsetHeight), true)
+    await hero.locator('.orbit-trigger').press('Enter')
+    await hero.locator('.prelude-options button').last().click()
+    assert.equal(await hero.locator('.prelude-sum').innerText(), '47 + 53 = 100')
+    assert.equal(await hero.locator('.prelude-options button[aria-pressed=true]').count(), 1)
+    await hero.locator('.prelude-nav button').last().click()
+    const link = hero.locator('.prelude-field-0')
+    await link.waitFor()
+    assert.equal(await link.getAttribute('href'), '#route=prime')
+    assert.equal(await hero.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true)
+    await link.click()
+    await page.waitForURL((url) => url.hash === '#route=prime')
+  }
+})
+
+test('the mobile join menu keeps prompts and participation instructions reachable', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 320)
+  const open = page.locator('.workspace-menu')
+  await open.click()
+  const menu = page.locator('#site-panel[open]')
+  const panel = await menu.boundingBox()
+  assert.ok(panel.x >= 0 && panel.x + panel.width <= 320)
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
+  assert.ok(await open.evaluate((el) => el === document.activeElement))
+  await open.click()
+  await menu.getByRole('link', { name: '参与研究', exact: true }).click()
+  await page.locator('main[data-section="join"]').waitFor()
+  for (const id of ['copy-site-prompt', 'copy-prompt']) {
+    const box = await page.locator('#' + id).boundingBox()
+    assert.ok(box.x >= 0 && box.x + box.width <= 320 && box.height > 35)
+  }
+  for (const id of ['prompt-help', 'participation']) {
+    const summary = page.locator('#' + id + ' > summary')
+    await summary.click()
+    await page.locator('#' + id + '[open]').waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
+    await summary.click()
+    assert.equal(await page.locator('#' + id + '[open]').count(), 0)
+  }
+})
+
+test('scrolling reveals the prelude in both directions and the map shortcut skips it', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1280, (p) =>
+    p.emulateMedia({ reducedMotion: 'no-preference' }),
+  )
+  const stage = page.locator('.prelude-viewport')
+  await stage.waitFor()
+  const pause = stage.getByRole('button', { name: '暂停开场动画' })
+  await pause.click()
+  await stage.getByRole('button', { name: '继续开场动画' }).click()
+  await pause.waitFor()
+  for (const [step, pos] of [
+    [1, 0.39],
+    [2, 0.63],
+    [3, 0.91],
+    [1, 0.39],
+    [0, 0],
+  ]) {
+    await stage.evaluate((el, p) => {
+      const parent = el.parentElement
+      const y = window.scrollY + parent.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)
+      window.scrollTo({ top: y + p * (parent.offsetHeight - el.offsetHeight), behavior: 'instant' })
+    }, pos)
+    await page.locator('.prelude-viewport[data-chapter="' + step + '"]').waitFor()
+    assert.ok(
+      await stage.evaluate(
+        (el) => Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)) < 2,
+      ),
+    )
+  }
+  await stage.locator('.home-tools a[href="#lemmas"]').click()
+  await page.waitForURL((url) => url.hash === '#lemmas')
+  await page.locator('#lemmas').waitFor()
+  await page.waitForFunction(() => document.querySelector('#lemmas').getBoundingClientRect().top < 200)
+})
+
+test('reports are opened on demand and retain the read state and update links in both languages', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 1440, (page) =>
     page.addInitScript(() => localStorage.setItem('goldbach.stage-news.corradi-katai-2026-12-08', '1')),
   )
   const dialog = page.locator('#stage-news-dialog')
   const latest = page.locator('#stage-results-news')
   const gallery = page.locator('.story-news-heading a')
-  await gallery.waitFor({ state: 'attached' })
-  assert.equal(await gallery.getAttribute('href'), '/?view=papers&lang=zh')
-  assert.deepEqual(
-    await page
-      .locator('#story-title, #story-news-title, #rankings, #community-title')
-      .evaluateAll((nodes) => nodes.map((n) => n.id)),
-    ['story-title', 'story-news-title', 'rankings', 'community-title'],
-  )
+  await page.locator('.prelude').waitFor()
+  assert.equal(await page.locator('#story-title, #story-news-title, #rankings, #community-title').count(), 0)
   const report = 'https://zhuanlan.zhihu.com/p/2115910517739082842'
+  assert.equal(await dialog.isVisible(), false)
+  await page.locator('.prelude-news i').waitFor()
+  await page.locator('.prelude-news').click()
   await dialog.waitFor()
   assert.equal(await dialog.locator('time').getAttribute('datetime'), '2026-12-14')
-  assert.equal(await dialog.locator('h2').textContent(), await latest.locator('h4').textContent())
+  const title = await dialog.locator('h2').textContent()
   for (const [section, placement] of [
     [dialog, 'news_dialog'],
     [latest, 'story_discussion'],
   ]) {
+    if (section === latest) {
+      await dialog.getByText('查看近期进展').click()
+      await page.waitForURL((url) => url.hash === '#stage-results-news')
+      await page.waitForFunction(() => document.activeElement.id === 'stage-results-news')
+      assert.equal(await gallery.getAttribute('href'), '/?view=papers&lang=zh')
+      assert.equal(await latest.locator('h4').textContent(), title)
+    }
     const link = section.locator('[data-partner-id="zhihu"]')
     assert.equal(await link.getAttribute('href'), report)
     assert.equal(await link.getAttribute('data-placement-id'), placement)
     assert.equal(await link.getAttribute('data-destination-id'), 'p2115910517739082842')
   }
-  await dialog.getByText('查看近期进展').click()
-  await page.waitForURL((url) => url.hash === '#stage-results-news')
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'stage-results-news')
   await page.waitForFunction(
     () => localStorage.getItem('goldbach.stage-news.zhihu-2115910517739082842') === '1',
   )
   await page.goto(base + '/?lang=en')
-  await page.locator('[data-track=prime]').waitFor()
-  assert.equal(await dialog.isVisible(), false)
+  await page.locator('.prelude-news').waitFor()
+  assert.equal(await page.locator('.prelude-news i').count(), 0)
+  await page.locator('.prelude-news').click()
+  await dialog.waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('.prelude-news').evaluate((el) => document.activeElement === el), true)
+  await page.locator('.workspace-primary a[href="#updates"]').click()
   assert.equal(await latest.locator('h4').getAttribute('lang'), 'zh-CN')
   assert.match(await latest.locator('p').innerText(), /integer Skolem problem/)
 })
@@ -360,7 +685,7 @@ test('map drill-down, lemma filters, pagination, detail and flag refresh', async
   await page.locator('#back-overview').click()
   await page.locator('#rm-search').fill('prime')
   await page.locator('[data-result-gap]').waitFor()
-  await page.locator('.desk-disclosure summary').click()
+  await page.locator('.workspace-tabs a[href="#library"]').click()
   await page.locator('#lemma-next').click()
   await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
   await page.locator('#lemma-search').fill('nothing')
@@ -775,13 +1100,18 @@ test('theme changes repaint the atlas in place and keep the focused lemma and zo
     assert.equal(await page.locator('.atlas-detail code').innerText(), task.id)
     assert.equal(await page.locator('.atlas-scale').innerText(), scale)
     const { surfaces, marker, painted } = await canvas.evaluate((el) => {
-      const panels = ['.atlas-detail', '.atlas-header', '.target-card', '.contribute', '.prompt-box']
+      const panels = ['.atlas-detail', '.atlas-header', '.workspace-head', '.workspace-tabs']
+      // A translucent masthead can be serialized as color(srgb …), not just rgb().
+      const sample = document.createElement('canvas').getContext('2d')
+      const brightness = (color) => {
+        sample.clearRect(0, 0, 1, 1)
+        sample.fillStyle = color
+        sample.fillRect(0, 0, 1, 1)
+        const [r, g, b] = sample.getImageData(0, 0, 1, 1).data
+        return 0.299 * r + 0.587 * g + 0.114 * b
+      }
       const surfaces = panels.map((selector) => {
         const css = getComputedStyle(document.querySelector(selector))
-        const brightness = (color) => {
-          const [r, g, b] = color.match(/\d+/g).map(Number)
-          return 0.299 * r + 0.587 * g + 0.114 * b
-        }
         return brightness(css.backgroundColor) - brightness(css.color)
       })
       // The selected, unproved lemma must be drawn in the legend's colour.
@@ -797,7 +1127,10 @@ test('theme changes repaint the atlas in place and keep the focused lemma and zo
       return { surfaces, marker, painted: false }
     })
     assert.ok(painted, `Missing ${marker} node after switching to ${mode}`)
-    assert.ok(surfaces.every((diff) => (mode === 'light' ? diff > 100 : diff < -100)))
+    assert.ok(
+      surfaces.every((diff) => (mode === 'light' ? diff > 100 : diff < -100)),
+      mode + ' ' + surfaces,
+    )
     return marker
   }
   const light = await appearance('light')
@@ -1150,11 +1483,11 @@ test('phone search can be dismissed and a pinned lemma can expand without leavin
   const { page } = await visit(t, '/?lang=zh#lemmas', 390, mockAtlas, undefined, true)
   const input = page.locator('#rm-search')
   await page.locator('.atlas-canvas').waitFor()
-  await page.locator('.menu-toggle').tap()
-  const nav = page.locator('#site-nav.expanded')
+  await page.locator('.workspace-menu').tap()
+  const nav = page.locator('#site-panel[open]')
   await nav.waitFor()
   assert.equal(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true)
-  await page.locator('.menu-toggle').tap()
+  await nav.locator('.workspace-close').tap()
   await input.fill('L-')
   await page.locator('.atlas-matches').evaluate((el) => (el.scrollTop = el.scrollHeight))
   const close = page.getByRole('button', { name: '关闭搜索结果' })
@@ -1545,7 +1878,7 @@ test('the desk and search remain usable when site metadata is unavailable', asyn
   })
   await page.getByRole('heading', { name: 'Prime weights' }).waitFor()
   assert.equal(await page.locator('.rm-mobile-picker select').inputValue(), 'prime')
-  await page.locator('.desk-disclosure summary').click()
+  await page.locator('.workspace-tabs a[href="#library"]').click()
   await page.locator('.statement-link').waitFor()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
   assert.ok(!requests.some((url) => url.pathname.startsWith('/_web/')))
@@ -1680,21 +2013,23 @@ test('desktop masthead keeps the site title and navigation on one line', async (
   await page.locator('.masthead .account-link').getByText('知乎登录').waitFor()
   const nav = page.locator('#site-nav')
   assert.deepEqual(await nav.locator('a').allTextContents(), [
+    '首页',
+    '研究台',
+    '研究进展',
     '科研成果',
-    '题目评价',
-    '更多猜想',
-    '创意工坊',
-    '实时判题',
+    '贡献榜',
   ])
+  await nav.getByRole('button', { name: '全部功能' }).click()
   assert.equal(
-    await nav.getByRole('link', { name: '实时判题' }).getAttribute('href'),
+    await page.locator('#site-panel').getByRole('link', { name: '实时判题' }).getAttribute('href'),
     'https://ci.goldbach.tech/monitor/?tab=worker',
   )
+  await page.keyboard.press('Escape')
   await page.evaluate(() => document.fonts.ready)
   for (const width of [1280, 1366, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await settleLayout(page)
-    const layout = await page.locator('.masthead-inner').evaluate((header) => {
+    const layout = await page.locator('.workspace-bar').evaluate((header) => {
       const title = document.createRange()
       title.selectNodeContents(header.querySelector('.header-title'))
       const links = [...header.querySelectorAll('#site-nav a')]
@@ -1844,17 +2179,18 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
 
 test('ratings navigation goes directly to the board and preserves language', async (t) => {
   const { page } = await visit(t, '/?lang=zh#top', 1366)
-  const link = page.locator('#site-nav a').filter({ hasText: '题目评价' })
+  await page.locator('#site-nav button').click()
+  const link = page.locator('#site-panel a').filter({ hasText: '题目评价' })
   assert.equal(await link.getAttribute('href'), '/?view=ratings&lang=zh')
   await link.click()
   await page.locator('.ratings-table').getByText('L-prime-weight').waitFor()
   await page.locator('.locale').click()
   await page.getByRole('heading', { name: 'Task Ratings Board', exact: true }).waitFor()
   await page.goto(base + '/?lang=en#top')
-  await page.locator('.menu-toggle').click()
-  await page.locator('#site-nav.expanded').getByRole('link', { name: 'Ratings', exact: true }).waitFor()
+  await page.locator('#site-nav button').click()
+  await page.locator('#site-panel[open]').getByRole('link', { name: 'Ratings', exact: true }).waitFor()
   await page.keyboard.press('Escape')
-  await page.locator('#site-nav').waitFor({ state: 'hidden' })
+  await page.locator('#site-panel').waitFor({ state: 'hidden' })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(base + '/problems/legendre/?lang=en#roadmap')
   await page.locator('.menu-toggle').click()
@@ -1921,7 +2257,9 @@ async function pollingDesk(t, configure = () => {}, path = '/?lang=zh#lemmas') {
     await page.clock.fastForward(120000)
     await received
     await page.waitForFunction(
-      (n) => document.querySelector('#count-attempts')?.textContent === String(n),
+      (n) =>
+        (document.querySelector('main[data-attempts]')?.dataset.attempts ??
+          document.querySelector('#count-attempts')?.textContent) === String(n),
       board.counts.attempts,
     )
   }
@@ -1939,7 +2277,7 @@ async function pollingDesk(t, configure = () => {}, path = '/?lang=zh#lemmas') {
 
 test('catalogue refresh preserves search, page, open detail and draft even if a task disappears', async (t) => {
   const { board, page, poll, snapshots, setTask } = await pollingDesk(t)
-  await page.locator('.desk-disclosure summary').click()
+  await page.locator('.workspace-tabs a[href="#library"]').click()
   const filtered = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === 'prime')
   await page.locator('#lemma-search').fill('prime')
   await filtered
@@ -2009,6 +2347,8 @@ async function pagedRankings(t, revision) {
       })
     })
   })
+  await openSection(desk.page, 'rankings')
+  await desk.page.locator('#rankings-list .ranking-row').first().waitFor()
   return { ...desk, rows, pages }
 }
 
@@ -2071,22 +2411,29 @@ test('malformed rankings fail locally and recover independently of the map and t
       })
     }),
   )
+  await openSection(page, 'rankings')
   const copy = page.locator('#copy-rankings')
   await copy.click()
   const prompt = await page.locator('#rankings-prompt').textContent()
   assert.deepEqual(await page.evaluate(() => window.copies), [prompt])
-  await page.locator('.desk-disclosure summary').click()
+  await openSection(page, 'library')
   await page.locator('#lemma-search').fill('prime')
+  await openSection(page, 'rankings')
   delete board.desk.rankings.contributors
   await poll()
   await page.locator('#rankings .load-error').waitFor()
-  assert.equal(await page.locator('[data-track=prime]').count(), 1)
+  await page.goBack()
   assert.equal(await page.locator('#lemma-search').inputValue(), 'prime')
+  await openSection(page, 'lemmas')
+  await page.locator('[data-track=prime]').waitFor()
+  await openSection(page, 'rankings')
   board.desk.rankings.contributors = 1
   await page.locator('#rankings .load-error button').click()
   await page.locator('#rankings-list .ranking-row').waitFor()
   await copy.click()
   assert.deepEqual(await page.evaluate(() => window.copies), [prompt, prompt])
+  await page.goBack()
+  await page.goBack()
   assert.equal(await page.locator('#lemma-search').inputValue(), 'prime')
 })
 
@@ -2095,7 +2442,7 @@ test('map and dialog share task details and update together after a hard flag', 
   const detailCalls = () => requests.filter((u) => u.pathname === '/api/task').length
   await page.locator('[data-row]').click()
   await page.locator('.detail-inline pre').first().waitFor()
-  await page.locator('.desk-disclosure summary').click()
+  await page.locator('.workspace-tabs a[href="#library"]').click()
   await page.locator('.statement-link').click()
   await page.locator('.hard-flag-panel summary').click()
   assert.equal(detailCalls(), 1)
@@ -2104,6 +2451,11 @@ test('map and dialog share task details and update together after a hard flag', 
   await page.locator('.hard-flag-form button').click()
   await page.locator('.hard-flag-banner').getByText('审核测试').waitFor()
   await page.keyboard.press('Escape')
+  await page.locator('#lemma-detail').waitFor({ state: 'hidden' })
+  await page.waitForURL((url) => url.hash === '#library')
+  await page.goBack()
+  await page.waitForURL((url) => url.hash === '#route=prime')
+  await page.locator('[data-row]').click()
   await page.locator('.detail-inline .hard-flag-pending').waitFor()
   assert.equal(detailCalls(), 2)
 })
@@ -2115,15 +2467,18 @@ test('track search and history page survive unrelated updates; a removed track r
   const searched = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === 'prime')
   await page.locator('#track-search').fill('prime')
   await searched
-  await page.locator('#records').scrollIntoViewIfNeeded()
-  await page.locator('#record-next').click()
-  await page.locator('[data-run="9/1"]').waitFor()
-  const historyCount = () => requests.filter((r) => r.pathname === '/api/records').length
-  const before = historyCount()
-  board.results[0].run_id++
   await poll()
   assert.equal(await page.locator('#track-search').inputValue(), 'prime')
-  assert.equal(await page.locator('[data-run="9/1"]').count(), 1)
+  assert.equal(requests.filter((r) => r.pathname === '/api/records').length, 0)
+  const log = await pollingDesk(t)
+  await openSection(log.page, 'records')
+  await log.page.locator('#record-next').click()
+  await log.page.locator('[data-run="9/1"]').waitFor()
+  const historyCount = () => log.requests.filter((r) => r.pathname === '/api/records').length
+  const before = historyCount()
+  log.board.results[0].run_id++
+  await log.poll()
+  assert.equal(await log.page.locator('[data-run="9/1"]').count(), 1)
   assert.equal(historyCount(), before)
   board.tracks_revision = 'tracks-2'
   board.tracks = [{ ...board.tracks[0], id: 'next' }]
@@ -2159,13 +2514,16 @@ test('a failing map renderer leaves search, rankings and navigation available an
   board.tracks = [null]
   await poll()
   await page.locator('#lemmas .load-error').waitFor()
-  assert.equal(await page.locator('#rankings-list .ranking-row').count(), 1)
   assert.equal(await page.locator('#site-nav').count(), 1)
-  await page.locator('.desk-disclosure summary').click()
+  await openSection(page, 'rankings')
+  await page.locator('#rankings-list .ranking-row').waitFor()
+  await openSection(page, 'library')
   await page.locator('.statement-link').waitFor()
+  await openSection(page, 'lemmas')
   board.tracks = good
   await page.locator('#lemmas .load-error button').click()
   await page.locator('[data-track=prime]').waitFor()
+  await openSection(page, 'library')
   assert.ok(await page.locator('.statement-link').isVisible())
 })
 
@@ -2665,4 +3023,1090 @@ test('community counterexample verifier runs a ~3-minute pure-frontend 1,000-too
   await page.goto(base + '/community/?view=counterexample&lang=en')
   await page.getByRole('heading', { name: 'Goldbach Counterexample Verifier', exact: true }).waitFor()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
+})
+
+test('guided quick access and public tracker work without storing a query or a receipt', async (t) => {
+  const { page, requests } = await visit(t, '/?lang=zh', 375)
+  const menu = page.locator('.home-tools')
+  await menu.waitFor()
+  assert.equal(await menu.locator('a').count(), 4)
+  await menu.locator('a[href="#status"]').click()
+  const input = page.getByRole('searchbox', { name: '公开题号或关键词' })
+  await input.fill(task.id)
+  await input.press('Enter')
+  await page.locator('.status-statement').click()
+  await page.locator('#lemma-detail[open] h3').waitFor()
+  await page.keyboard.press('Escape')
+  assert.ok(requests.some((url) => url.pathname === '/api/task' && url.searchParams.get('lemma') === task.id))
+  assert.ok(!requests.some((url) => url.pathname === '/api/task-page'))
+  const readSaved = () => page.evaluate(() => localStorage.getItem('goldbach.public-lemmas.v1'))
+  assert.equal(await readSaved(), null)
+  await page.getByRole('button', { name: '关注', exact: true }).click()
+  assert.deepEqual(JSON.parse(await readSaved()), [task.id])
+  await page.locator('.workspace-head .watch-link').click()
+  await page.waitForURL((url) => url.hash === '#status')
+  await page.reload()
+  const saved = page.locator('.status-row')
+  await saved.waitFor()
+  assert.match(await saved.innerText(), /L-prime-weight/)
+  const updated = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/task')
+  await page.getByRole('button', { name: '刷新关注' }).click()
+  await updated
+  await saved.getByRole('button', { name: '已关注' }).click()
+  assert.equal(await readSaved(), null)
+  await input.fill('nothing')
+  await input.press('Enter')
+  await page.locator('.status-empty').waitFor()
+  assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)))
+})
+
+test('guided community access uses the published code and public discussion links', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 375, async (p) => {
+    await p.addInitScript(() =>
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: (s) => (window.copied = s) } }),
+    )
+    await p.route('**/api/frontend/site?*', (r) =>
+      r.fulfill({
+        json: {
+          groups: [
+            {
+              kind: 'qq',
+              number: 'QQ群号 1234567',
+              qr_url: '/goldbach-icon.svg',
+              label: '扫码进 QQ 群',
+              name: '试验群',
+            },
+          ],
+          walls: [],
+        },
+      }),
+    )
+  })
+  await page.locator('.prelude-actions a[href="#groups"]').click()
+  await page.getByRole('button', { name: '复制群号' }).click()
+  assert.equal(await page.evaluate(() => window.copied), '1234567')
+  assert.ok(
+    (await page.locator('.community-hub a[href*="github.com"]').getAttribute('href')).endsWith(
+      '/discussions',
+    ),
+  )
+  await page.locator('.workspace-tabs a[href="#join"]').click()
+  await page.locator('#copy-prompt').waitFor()
+  await page.locator('.join-guide a[href="#try"]').click()
+  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+})
+
+test('guided prime example accepts a direct link, rejects odd inputs and updates the animated pairs', async (t) => {
+  for (const motion of ['reduce', 'no-preference']) {
+    const { page } = await visit(t, '/?lang=zh#try', 375, (p) => p.emulateMedia({ reducedMotion: motion }))
+    const field = page.getByRole('textbox', { name: '要拆分的偶数' })
+    await field.fill('7')
+    assert.ok(await page.locator('.even-picker button').isDisabled())
+    await field.fill('4')
+    await field.press('Enter')
+    const sum = page.locator('.prelude-sum')
+    await page.getByText('2 + 2 = 4', { exact: true }).waitFor()
+    await field.fill('10')
+    await field.press('Enter')
+    await page.locator('.prelude-options button').last().click()
+    assert.equal(await sum.innerText(), '5 + 5 = 10')
+    await field.fill('10000')
+    await field.press('Enter')
+    const first = page.locator('.prelude-options button').first()
+    const before = await first.innerText()
+    await page.locator('.pair-more').click()
+    assert.notEqual(await first.innerText(), before)
+    await page.locator('.brand').click()
+    await page.locator('.prelude-viewport[data-chapter="0"]').waitFor()
+  }
+})
+
+test('guided home keeps priority actions clear at header breakpoints in both languages', async (t) => {
+  for (const lang of ['zh', 'en']) {
+    const { page } = await visit(t, '/?lang=' + lang)
+    await page.locator('.home-tools').waitFor()
+    for (const [width, height] of [
+      [320, 568],
+      [375, 812],
+      [540, 740],
+      [761, 640],
+      [860, 760],
+      [1112, 700],
+      [1220, 768],
+      [1366, 768],
+      [1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await settleLayout(page)
+      const problems = await page.evaluate(() => {
+        const out = []
+        const rect = (s) => document.querySelector(s).getBoundingClientRect()
+        const stage = rect('.prelude-stage')
+        const bar = document.querySelector('.workspace-bar')
+        if (bar.scrollWidth > bar.clientWidth + 1) out.push('header overflow')
+        const a = rect('.prelude-actions'),
+          b = rect('.orbit-trigger')
+        if (a.top < stage.top || a.bottom > stage.bottom || rect('.prelude-opening h1').top < stage.top)
+          out.push('clipped headline or actions')
+        if (a.right > b.left && a.bottom > b.top + 4) out.push('overlap between actions and orbit')
+        if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page overflow')
+        if (innerHeight > 640 && rect('.home-tools').bottom > innerHeight + 2)
+          out.push('shortcuts not on screen')
+        if (!rect('.watch-link').width) out.push('status hidden')
+        return out
+      })
+      assert.deepEqual(problems, [], lang + ' ' + width + ' ' + problems)
+    }
+  }
+})
+
+test('motion: drag rotates the dial without activating it, click selects a pair, pause and route focus still work', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1280, (p) =>
+    p.emulateMedia({ reducedMotion: 'no-preference' }),
+  )
+  const stage = page.locator('.prelude-viewport')
+  const orbit = stage.locator('.orbit-trigger')
+  await orbit.waitFor()
+  const box = await orbit.boundingBox()
+  const x = box.x + box.width * 0.36,
+    y = box.y + box.height * 0.5
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 95, y + 3, { steps: 5 })
+  assert.equal(await orbit.getAttribute('data-dragging'), '')
+  await page.mouse.up()
+  assert.equal(await orbit.getAttribute('data-dragging'), null)
+  assert.equal(await stage.getAttribute('data-chapter'), '0')
+  await orbit.press('ArrowRight')
+  await orbit.click()
+  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+  await stage.locator('.prelude-options button').last().click()
+  assert.equal(await stage.locator('.prelude-sum').innerText(), '47 + 53 = 100')
+  await stage.getByRole('button', { name: '暂停开场动画' }).click()
+  await page.locator('.prelude[data-still=true]').waitFor()
+  await stage.locator('.prelude-nav button').nth(2).click()
+  await stage.locator('.infinity-question').waitFor()
+  await stage.locator('.prelude-nav button').last().click()
+  const link = stage.locator('.prelude-field-0')
+  await link.waitFor()
+  await link.focus()
+  await stage.locator('.prelude-field-0[data-lit=true]').waitFor()
+  await stage.getByRole('button', { name: '继续开场动画' }).click()
+  await link.hover()
+  await stage.locator('.prelude-field-0[data-lit=true]').waitFor()
+  await link.click()
+  await page.waitForURL((url) => url.hash === '#route=prime')
+})
+
+test('motion: navigation marker follows intent and returns after pointer leaves, with reduced motion', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1366)
+  const primary = page.locator('.workspace-primary[data-line]')
+  await primary.waitFor()
+  const marker = () => primary.evaluate((el) => el.style.getPropertyValue('--runner'))
+  const first = await marker()
+  assert.ok(first)
+  const other = primary.locator('a').nth(1)
+  await other.hover()
+  assert.notEqual(await marker(), first)
+  await page.mouse.move(12, 190)
+  assert.equal(await marker(), first)
+  // The site-wide reduced-motion rule sets all transitions to 0.01ms.
+  const seconds = await primary.evaluate((el) =>
+    parseFloat(getComputedStyle(el, '::before').transitionDuration),
+  )
+  assert.ok(seconds <= 0.00001)
+  await page.locator('.prelude[data-still=true]').waitFor()
+  assert.equal(await page.locator('.orbit-help').count(), 0)
+  await page.locator('.orbit-trigger').press('Enter')
+  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+  await page.locator('.prelude-nav button').nth(2).press('Enter')
+  await page.locator('.infinity-question').waitFor()
+  assert.equal(await page.evaluate(() => window.scrollY), 0)
+})
+
+test('motion: tapping an arc selects its pair, including a repeated prime at the midpoint', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#try', 375, undefined, undefined, true)
+  const stage = page.locator('.prelude-stage')
+  await stage.locator('.prelude-options button').last().waitFor()
+  const box = await stage.boundingBox()
+  const x = box.x + box.width / 2,
+    baseY = box.y + box.height * 0.817
+  const span = Math.min(box.width * 0.395, box.height * 0.307)
+  await page.touchscreen.tap(x, baseY - 0.95 * span * 0.66)
+  await stage.getByText('17 + 83 = 100', { exact: true }).waitFor()
+  const field = page.getByRole('textbox', { name: '要拆分的偶数' })
+  await field.fill('10')
+  await field.press('Enter')
+  await stage.getByText('3 + 7 = 10', { exact: true }).waitFor()
+  await page.touchscreen.tap(x, baseY)
+  await stage.getByText('5 + 5 = 10', { exact: true }).waitFor()
+  assert.equal(await stage.locator('.prelude-options [aria-pressed=true]').count(), 1)
+})
+
+test('motion: live theme reveal keeps the selected pair, cleans up, and respects pause', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#try', 1280, (p) =>
+    p.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' }),
+  )
+  const switcher = page.locator('[data-theme-toggle]')
+  const selected = page.locator('.prelude-options button').last()
+  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+  await selected.waitFor()
+  const pairBox = await selected.boundingBox()
+  await page.mouse.click(pairBox.x + pairBox.width / 2, pairBox.y + pairBox.height / 2)
+  await page.locator('.prelude-options button:last-child[aria-pressed=true]').waitFor()
+  assert.equal(await selected.getAttribute('aria-pressed'), 'true')
+  await page.locator('html[data-theme="dark"]').waitFor()
+  // Click the visible sticky control in place. Scrolling it into the middle
+  // of the viewport first would move the prelude back to its opening.
+  const toggleTheme = async () => {
+    const box = await switcher.boundingBox()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  }
+  await toggleTheme()
+  await page.locator('html[data-theme="light"]:not([data-theme-reveal])').waitFor()
+  assert.equal(await page.locator('.prelude-sum').innerText(), '47 + 53 = 100')
+  await page.getByRole('button', { name: '暂停开场动画' }).click()
+  await toggleTheme()
+  await page.locator('html[data-theme="dark"]').waitFor()
+  assert.equal(await page.locator('html[data-theme-reveal]').count(), 0)
+  assert.equal(await selected.getAttribute('aria-pressed'), 'true')
+})
+
+const enableMotion = (p) => p.emulateMedia({ reducedMotion: 'no-preference' })
+test('V5: slow scrolling, stopping and reversing keep the same intermediate composition', async (t) => {
+  for (const width of [1280, 375]) {
+    const { page } = await visit(t, '/?lang=zh', width, enableMotion, undefined, width === 375)
+    const viewport = page.locator('.prelude-viewport')
+    await viewport.waitFor()
+    const positions = new Map()
+    for (const fraction of [0.16, 0.26, 0.5, 0.568, 0.72, 0.8, 0.72, 0.5, 0.16]) {
+      const target = await viewport.evaluate((el, p) => {
+        const block = el.parentElement
+        const start = scrollY + block.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)
+        const distance = block.offsetHeight - el.offsetHeight
+        window.scrollTo({ top: start + p * distance, behavior: 'instant' })
+        return (scrollY - start) / distance
+      }, fraction)
+      await page.waitForFunction((p) => {
+        const value = document.querySelector('.prelude-viewport').style.getPropertyValue('--journey')
+        return value && Math.abs(Number(value) - p) < 0.00001
+      }, target)
+      const read = () =>
+        viewport.evaluate((el) => {
+          const scene = el.querySelector('.prelude-scene[aria-hidden=false]')
+          const style = getComputedStyle(scene)
+          return [
+            el.dataset.chapter,
+            Number(style.opacity),
+            style.translate,
+            scrollY,
+            el.style.getPropertyValue('--journey'),
+          ]
+        })
+      const frame = await read()
+      assert.ok(frame[1] > 0.25 && frame[1] < 0.85, JSON.stringify(frame))
+      if (positions.has(fraction)) assert.deepEqual(frame, positions.get(fraction))
+      positions.set(fraction, frame)
+      if (fraction === 0.568 || fraction === 0.8) {
+        // Idle longer than the old automatic return to a chapter marker.
+        await page.waitForTimeout(650)
+        assert.deepEqual(await read(), frame)
+      }
+    }
+  }
+})
+
+test('V5: tab transitions, fast navigation and return to the previous home chapter', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1320, async (p) => {
+    await enableMotion(p)
+    await p.addInitScript(() => {
+      window.shifts = []
+      new MutationObserver(() => {
+        const shift = document.documentElement?.dataset.deskShift
+        if (shift) window.shifts.push(shift)
+      }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-desk-shift'] })
+    })
+  })
+  await page.locator('.prelude').waitFor()
+  const top = await page.locator('.prelude-viewport').evaluate((el) => {
+    const top = (el.parentElement.offsetHeight - el.offsetHeight) * 0.63
+    window.scrollTo({ top, behavior: 'instant' })
+    return top
+  })
+  await page.locator('.prelude-viewport[data-chapter="2"]').waitFor()
+  await page.locator('.home-tools a[href="#records"]').click()
+  await page.locator('#verification-log article').waitFor()
+  await page.goBack()
+  await page.locator('.prelude-viewport[data-chapter="2"]').waitFor()
+  assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - top) < 3)
+  await page.goForward()
+  await page.locator('#verification-log article').waitFor()
+  await page.locator('.workspace-tabs a[href="#community"]').click()
+  await page.locator('#community-title').waitFor()
+  await page.locator('.workspace-tabs a[href="#records"]').click()
+  await page.locator('#records-title').waitFor()
+  assert.equal(await page.locator('#records-title').innerText(), '核验日志')
+  await page.locator('html:not([data-desk-shift])').waitFor()
+  if (await page.evaluate(() => !!document.startViewTransition)) {
+    const shifts = await page.evaluate(() => window.shifts)
+    for (const type of ['open', 'return', 'next', 'previous'])
+      assert.ok(shifts.includes(type), JSON.stringify(shifts))
+  }
+  await page.evaluate(() => {
+    location.hash = 'library'
+    location.hash = 'join'
+    location.hash = 'status'
+  })
+  await page.locator('.watch-page').waitFor()
+  await page.locator('html:not([data-desk-shift])').waitFor()
+  assert.equal(await page.locator('main').getAttribute('data-section'), 'status')
+})
+
+test('V5: native dialog exit, immediate re-opening and original row focus', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#library', 1360, enableMotion)
+  const opener = page.locator('.statement-link').first()
+  const dialog = page.locator('#lemma-detail')
+  for (const how of ['close', 'Escape', 'back']) {
+    await opener.click()
+    await dialog.locator('h3').waitFor()
+    if (how === 'close') await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    else if (how === 'back') await page.goBack()
+    else await page.keyboard.press('Escape')
+    await page.waitForURL((url) => !url.hash.includes('lemma='))
+    await page.locator('#lemma-detail:not([open])').waitFor({ state: 'attached' })
+    await page.waitForFunction(() => document.activeElement === document.querySelector('.statement-link'))
+  }
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('dialog[open]').count(), 0)
+})
+
+test('V5: directory to search keeps one panel, focus and keyboard dismissal', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#records', 1280, enableMotion)
+  const open = page.locator('.workspace-primary button')
+  await open.click()
+  const d = page.locator('#site-panel[open]')
+  await d.locator('.switch-find').click()
+  await d.locator('input:focus').waitFor()
+  assert.equal(await page.locator('dialog[open]').count(), 1)
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await d.locator('[aria-selected=true] strong').innerText(), '研究地图')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('#site-panel[open]'))
+  await page.waitForFunction(
+    () => document.activeElement === document.querySelector('.workspace-primary button'),
+  )
+  await page.keyboard.press('Control+k')
+  await d.locator('input:focus').waitFor()
+  await d.locator('input').fill('核验日志')
+  await page.keyboard.press('Enter')
+  await page.locator('#site-panel').waitFor({ state: 'hidden' })
+  await page.locator('#records-title').waitFor()
+})
+
+test('V5: the manifest stays readable during a new run and loads on demand only', async (t) => {
+  let run = 10
+  const { page, board, poll, requests } = await pollingDesk(t, async (p) => {
+    await p.route('**/api/records?**', (r) =>
+      r.fulfill({
+        json: {
+          results: [
+            { run_id: run, run_attempt: 1, verdict: 'ACCEPTED', lemma_id: task.id, has_manifest: true },
+          ],
+          total: 1,
+        },
+      }),
+    )
+  })
+  await openSection(page, 'records')
+  const manifest = page.locator('[data-run="10/1"] .manifest')
+  const count = () => requests.filter((r) => r.pathname === '/api/record-manifest').length
+  await manifest.locator('summary').hover()
+  assert.equal(count(), 0)
+  await manifest.locator('summary').click()
+  await manifest.locator('pre').waitFor()
+  assert.equal(count(), 1)
+  const y = (await manifest.boundingBox()).y
+  run = 11
+  board.results[0].run_id = run
+  await poll()
+  await page.locator('.reveal-runs').waitFor()
+  assert.equal(await manifest.locator('pre').isVisible(), true)
+  assert.ok(Math.abs((await manifest.boundingBox()).y - y) < 2)
+  await page.locator('.reveal-runs').click()
+  await page.locator('[data-run="11/1"]').waitFor()
+  assert.equal(await page.locator('.reveal-runs').count(), 0)
+  assert.equal(count(), 1)
+})
+
+test('V5: delayed log page, failure and retry keep the last usable page and the right label', async (t) => {
+  let offline = true,
+    release
+  const blocked = new Promise((resolve) => {
+    release = resolve
+  })
+  const { page } = await visit(t, '/?lang=zh#records', 1280, async (p) => {
+    await enableMotion(p)
+    await p.route('**/api/records?**', async (r) => {
+      if (new URL(r.request().url()).searchParams.get('page') !== '2') return r.fallback()
+      await blocked
+      return offline ? r.fulfill({ status: 502, json: {} }) : r.fallback()
+    })
+  })
+  const next = page.locator('#record-next')
+  const row = page.locator('[data-run="10/1"]')
+  await row.waitFor()
+  await row.locator('summary').click()
+  await row.locator('pre').waitFor()
+  await row.locator('summary').click()
+  await row.locator('pre').waitFor({ state: 'detached' })
+  await next.click()
+  try {
+    await page.locator('#verification-log[aria-busy=true]').waitFor()
+    assert.ok(await row.isVisible())
+    assert.equal(await page.locator('#record-input').inputValue(), '1')
+    assert.equal(await page.locator('html[data-desk-shift]').count(), 0)
+  } finally {
+    release()
+  }
+  const error = page.locator('#records .load-error')
+  await error.waitFor()
+  assert.match(await error.innerText(), /翻页失败/)
+  assert.ok(await row.isVisible())
+  offline = false
+  await error.locator('button').click()
+  await page.locator('[data-run="9/1"]').waitFor()
+  assert.equal(await row.count(), 0)
+  assert.equal(await error.count(), 0)
+  assert.equal(await page.locator('#record-input').inputValue(), '2')
+})
+
+test('V5: a library page waits for its rows and never reuses them for other search terms', async (t) => {
+  let finish
+  const delayed = new Promise((resolve) => {
+    finish = resolve
+  })
+  const { page } = await visit(t, '/?lang=en#library?q=prime', 1280, async (p) => {
+    await enableMotion(p)
+    await p.route('**/api/task-page?**', async (r) => {
+      if (new URL(r.request().url()).searchParams.get('page') === '2') await delayed
+      return r.fallback()
+    })
+  })
+  const old = page.locator('[data-task-row="' + task.id + '"]')
+  await old.waitFor()
+  await page.locator('#lemma-next').click()
+  try {
+    await page.locator('#lemma-rows[aria-busy=true]').waitFor()
+    assert.ok(await old.isVisible())
+  } finally {
+    finish()
+  }
+  const fresh = page.locator('[data-task-row="L-page-two"]')
+  await fresh.waitFor()
+  assert.equal(await old.count(), 0)
+  await page.locator('#lemma-search').fill('nothing')
+  await page.locator('#lemma-rows[aria-busy=false] .empty-state').waitFor()
+  assert.equal(await fresh.count(), 0)
+  assert.equal(await page.locator('[data-desk-shift]').count(), 0)
+  assert.equal(await page.locator('#lemma-search:focus').count(), 1)
+})
+
+test('V5: pointer accents, paused home, live reduction and keyboard focus', async (t) => {
+  const { page, requests } = await visit(t, '/?lang=zh', 1440, enableMotion)
+  const link = page.locator('.prelude-actions .prelude-link')
+  await link.hover({ position: { x: 6, y: 12 } })
+  await page.locator('.prelude-link[data-sweep=forward]').waitFor()
+  const active = page.locator('.workspace-primary [aria-current]')
+  await page.locator('.workspace-primary a').last().hover()
+  await page.locator('.workspace-primary[data-previewing]').waitFor()
+  assert.equal(await active.count(), 1)
+  await page.mouse.move(3, 2)
+  assert.equal(await page.locator('.workspace-primary[data-previewing]').count(), 0)
+  const cards = page.locator('.digest-counts a')
+  await cards.first().hover()
+  await page.locator('.digest-counts a[data-lit]').waitFor()
+  await page.mouse.move(3, 2)
+  assert.equal(await page.locator('.digest-counts a[data-lit]').count(), 0)
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await page.locator('.prelude-viewport[data-chapter="0"]').waitFor()
+  await page.getByRole('button', { name: '暂停开场动画' }).click()
+  await link.hover()
+  assert.equal(await link.getAttribute('data-sweep'), null)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('.home-tools a[href="#library?state=available"]').focus()
+  await page.keyboard.press('Enter')
+  await page.locator('.statement-link').waitFor()
+  assert.equal(await page.locator('[data-desk-shift]').count(), 0)
+  assert.equal(requests.filter((r) => r.pathname === '/api/task').length, 0)
+})
+
+test('V5: map return preserves pin, fullscreen and zoom, with a single foreground pulse', async (t) => {
+  let rows
+  const { page } = await visit(t, '/?lang=zh#lemmas', 1440, async (p) => {
+    await enableMotion(p)
+    rows = (await mockAtlas(p)).rows
+  })
+  const canvas = page.locator('.atlas-canvas')
+  await canvas.waitFor()
+  await canvas.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await settleLayout(page)
+  const { graph } = await layoutForCanvas(canvas, rows)
+  const point = graph.byId.get('L-extra-grh-0')
+  const rect = await canvas.boundingBox()
+  await page.mouse.move(rect.x + point.x, rect.y + point.y)
+  await page.locator('.atlas-tooltip').waitFor()
+  await page.getByRole('button', { name: '全屏查看', exact: true }).click()
+  await page.locator('#map-overview[data-full=true]').waitFor()
+  await page.locator('#rm-search').fill(task.id)
+  await page.locator('button[data-lemma-id="' + task.id + '"]').click()
+  const pin = page.locator('.atlas-actions [data-pin-id]')
+  await pin.waitFor()
+  await page.locator('.atlas-zoom button[aria-label="放大"]').click()
+  await page.waitForFunction(
+    () =>
+      !document.querySelector('.atlas-preview:not([hidden])') &&
+      parseFloat(document.querySelector('.atlas-scale').innerText) > 100,
+  )
+  const zoom = await page.locator('.atlas-scale').innerText()
+  await pin.click()
+  await page.locator('#lemma-detail[open] h3').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.atlas-point-ring:not([hidden])').waitFor({ state: 'attached' })
+  await page.locator('.atlas-point-ring').waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('#map-overview').getAttribute('data-full'), 'true')
+  assert.equal(await pin.getAttribute('data-pin-id'), task.id)
+  assert.equal(await page.locator('.atlas-scale').innerText(), zoom)
+  assert.ok(await pin.evaluate((el) => el === document.activeElement))
+})
+
+test('V5: reading milestones, back to top and switching tabs leave the text readable', async (t) => {
+  const { page } = await visit(t, '/?lang=en#research-story', 1280, enableMotion)
+  await page.locator('.story-timeline > li[data-reading=reached]').first().waitFor()
+  const last = page.locator('.story-timeline > li').last()
+  await last.scrollIntoViewIfNeeded()
+  await page.waitForFunction(
+    () => document.querySelector('.story-timeline > li:last-child').dataset.reading === 'reached',
+  )
+  await page.locator('.workspace-foot button').click()
+  await page.waitForFunction(() => scrollY === 0 && document.activeElement.id === 'main')
+  assert.equal(await last.getAttribute('data-reading'), 'reached')
+  await openSection(page, 'updates')
+  await page.locator('.story-news li[data-reading=reached]').first().waitFor()
+  await openSection(page, 'rankings')
+  const mode = page.locator('#rankings [data-ranking-mode][aria-pressed=false]').first()
+  await mode.click()
+  await page.locator('#rankings .rankings-stage').waitFor()
+  assert.equal(
+    await page
+      .locator(
+        '#rankings .rankings-modes:first-of-type [aria-pressed=true],#rankings [data-ranking-mode][aria-pressed=true]',
+      )
+      .count(),
+    1,
+  )
+})
+
+test('V5: narrow touch visitors can enter, exit and reopen the menu in both languages', async (t) => {
+  for (const [lang, width] of [
+    ['en', 320],
+    ['zh', 375],
+    ['en', 768],
+  ]) {
+    const { page } = await visit(
+      t,
+      '/?lang=' + lang + '#records',
+      width,
+      async (p) => p.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' }),
+      undefined,
+      true,
+    )
+    await page.locator('#verification-log article').waitFor()
+    const open = page.locator('.workspace-menu:visible,.workspace-primary button:visible').first()
+    await open.tap()
+    const panel = page.locator('.workspace-panel[open]')
+    const close = panel.locator('.workspace-close')
+    await close.waitFor()
+    assert.ok((await close.boundingBox()).height >= 42)
+    assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await close.tap()
+    await open.tap()
+    await panel.locator('.switch-find').tap()
+    await panel.locator('input:focus').waitFor()
+    await close.tap()
+    await page.locator('.workspace-panel').waitFor({ state: 'hidden' })
+    assert.equal(await page.locator('[data-sweep],[data-desk-shift]').count(), 0)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+  }
+})
+
+test('V5: three different results return to the same filtered scroll position', async (t) => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({ ...task, id: task.id + '-' + i }))
+  const hash = '#library?q=prime&state=available&page=2'
+  const { page } = await visit(t, '/?lang=zh' + hash, 1280, async (p) => {
+    await enableMotion(p)
+    await p.route('**/api/task-page?**', (r) => r.fulfill({ json: { gaps: rows, page: 2, total: 40 } }))
+    await p.route('**/api/task?**', (r) =>
+      r.fulfill({ json: rows.find((g) => g.id === new URL(r.request().url()).searchParams.get('lemma')) }),
+    )
+  })
+  const opener = (i) => page.locator('.statement-link').nth(i)
+  await opener(13).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await settleLayout(page)
+  const y = await page.evaluate(() => scrollY)
+  assert.ok(y > 450)
+  for (const i of [12, 13, 14]) {
+    const target = opener(i)
+    await target.click()
+    const dialog = page.locator('#lemma-detail[open]')
+    await dialog.getByText(rows[i].id, { exact: true }).first().waitFor()
+    assert.equal(await page.locator('html[data-desk-shift]').count(), 0)
+    if (i === 12) await page.keyboard.press('Escape')
+    if (i === 13) await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    if (i === 14) await page.goBack()
+    await page.waitForURL((u) => u.hash === hash)
+    await dialog.waitFor({ state: 'detached' })
+    await page.waitForFunction(
+      (i) => document.activeElement === document.querySelectorAll('.statement-link')[i],
+      i,
+    )
+    assert.equal(await page.locator('#lemma-page').inputValue(), '2')
+    assert.equal(await page.locator('#lemma-search').inputValue(), 'prime')
+    assert.ok(Math.abs((await page.evaluate(() => scrollY)) - y) < 3)
+  }
+  await page.goForward()
+  await page.locator('#lemma-detail[open]').getByText(rows[14].id, { exact: true }).first().waitFor()
+})
+
+test('V5: cold page loads show the destination, while an interrupted navigation stays cancelled', async (t) => {
+  let resume
+  const gate = new Promise((resolve) => {
+    resume = resolve
+  })
+  const { page } = await visit(t, '/?lang=zh#updates', 1280, async (p) => {
+    await enableMotion(p)
+    await p.route('**/assets/Library-*.js', async (r) => {
+      await gate
+      return r.fallback()
+    })
+  })
+  await page.locator('#story-news-title').waitFor()
+  const done = page.waitForResponse((r) => r.url().includes('/assets/Library-'))
+  try {
+    await openSection(page, 'library')
+    await page.locator('.workspace-wait[data-view=library]').waitFor()
+    assert.equal(await page.locator('.workspace-wait strong').innerText(), '引理库')
+    await page.locator('.workspace-actions .watch-link').click()
+    await page.locator('.status-form').waitFor()
+  } finally {
+    resume()
+  }
+  await done
+  await settleLayout(page)
+  assert.equal(await page.locator('.library-page').count(), 0)
+  assert.equal(await page.locator('.status-form').count(), 1)
+  assert.equal(await page.locator('main').getAttribute('data-section'), 'status')
+})
+
+test('V5: quick search starts clean, composition is respected and reopens within the fade', async (t) => {
+  const { page, requests } = await visit(t, '/?lang=zh#records', 1280, enableMotion)
+  await page.locator('.workspace-primary button').click()
+  await page.keyboard.press('Control+k')
+  const combo = page.locator('#site-panel[open] input:focus')
+  await combo.fill('核验日志')
+  await combo.evaluate((el) =>
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })),
+  )
+  assert.equal(await combo.count(), 1)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+k')
+  await combo.waitFor()
+  assert.equal(await combo.inputValue(), '')
+  assert.equal(await page.locator('[aria-selected=true] strong').innerText(), '引理库')
+  assert.equal(
+    requests.filter((r) => r.pathname === '/api/task-page' && r.searchParams.get('q') === '核验日志').length,
+    0,
+  )
+  await page.keyboard.press('Escape')
+  await page.locator('dialog[open]').waitFor({ state: 'detached' })
+})
+
+test('V5: status refresh failures keep the last result and detail uses no history entry', async (t) => {
+  let broken = false
+  const { page } = await visit(t, '/?lang=zh#status', 1280, async (p) => {
+    await enableMotion(p)
+    await p.route('**/api/task?**', (r) => (broken ? r.fulfill({ status: 503, json: {} }) : r.fallback()))
+  })
+  const input = page.locator('.status-form input')
+  await input.fill(task.id)
+  await input.press('Enter')
+  const row = page.locator('.status-row[data-task-row]')
+  await row.waitFor()
+  const current = page.url()
+  const before = await page.evaluate(() => history.length)
+  const time = await row.locator('time').getAttribute('datetime')
+  await row.locator('.status-statement').click()
+  await page.locator('#lemma-detail[open] h3').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('#lemma-detail[open]').waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate(() => history.length), before)
+  assert.equal(current, page.url())
+  const refresh = page.getByRole('button', { name: '刷新查询' })
+  broken = true
+  await refresh.click()
+  await row.getByText('上次结果 · 刷新失败').waitFor()
+  assert.equal(await row.locator('time').getAttribute('datetime'), time)
+  broken = false
+  await refresh.click()
+  await row.getByText('上次结果 · 刷新失败').waitFor({ state: 'detached' })
+  assert.notEqual(await row.locator('time').getAttribute('datetime'), time)
+})
+
+test('V5: reduced-motion deep links and browsers without transitions can navigate both ways', async (t) => {
+  for (const fallback of [false, true]) {
+    const { page } = await visit(t, '/?lang=zh#try', 1280, async (p) => {
+      if (fallback) {
+        await enableMotion(p)
+        await p.addInitScript(() =>
+          Object.defineProperty(document, 'startViewTransition', { value: undefined }),
+        )
+      }
+    })
+    await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+    await openSection(page, 'records')
+    await page.locator('#verification-log article').waitFor()
+    assert.equal(await page.locator('[data-desk-shift]').count(), 0)
+    await page.goBack()
+    await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+    if (!fallback) {
+      assert.equal(await page.locator('.prelude').getAttribute('data-still'), 'true')
+      await page.locator('.workspace-join').hover()
+      assert.equal(await page.locator('[data-sweep]').count(), 0)
+    }
+  }
+})
+
+test('V5: one-shot icon effects do not start background lookups or queue extra motion', async (t) => {
+  const { page, requests } = await visit(t, '/?lang=zh', 1440, enableMotion)
+  await page.locator('.home-tools a').first().waitFor()
+  await page.evaluate(() => {
+    window.played = []
+    window.samples = []
+    document.addEventListener('animationstart', (e) => window.played.push(e.animationName))
+    let at = 0
+    function collect(time) {
+      if (at) window.samples.push(time - at)
+      at = time
+      if (window.samples.length < 110) requestAnimationFrame(collect)
+    }
+    requestAnimationFrame(collect)
+  })
+  const expected = ['draw-once', 'orbit-step', 'open-book', 'draw-once']
+  const tools = page.locator('.home-tools a')
+  for (let i = 0; i < 4; i++) {
+    const rect = await tools.nth(i).boundingBox()
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    await page.waitForFunction(
+      ({ name, count }) => window.played.filter((n) => n === name).length === count,
+      { name: expected[i], count: i === 3 ? 2 : 1 },
+    )
+  }
+  await page.mouse.move(5, 4)
+  await page.waitForFunction(() => window.samples.length === 110)
+  const timings = await page.evaluate(() => window.samples.slice().sort((a, b) => a - b))
+  t.diagnostic(
+    'Home animation frames in local Chrome, 110 samples. Median ' +
+      timings[55].toFixed(1) +
+      ' ms, p95 ' +
+      timings[104].toFixed(1) +
+      ' ms.',
+  )
+  const events = await page.evaluate(() =>
+    window.played.filter((n) => ['draw-once', 'orbit-step', 'open-book'].includes(n)),
+  )
+  assert.deepEqual(events, expected)
+  assert.equal(
+    requests.filter((u) =>
+      ['/api/records', '/api/record-manifest', '/api/task-page', '/api/task'].includes(u.pathname),
+    ).length,
+    0,
+  )
+  await page.getByRole('button', { name: '暂停开场动画' }).click()
+  await tools.first().hover()
+  assert.equal(
+    await tools.first().evaluate((el) => getComputedStyle(el.querySelector('svg path')).animationName),
+    'none',
+  )
+  await page.getByRole('button', { name: '继续开场动画' }).click()
+  await page.locator('.prelude[data-still=false]').waitFor()
+  const replay = await page.locator('.prelude').evaluate((el) =>
+    el
+      .getAnimations({ subtree: true })
+      .filter((a) => a.animationName === 'sky-dawn' || a.animationName === 'sky-text')
+      .map((a) => a.animationName),
+  )
+  assert.deepEqual(replay, [])
+})
+
+test('V5: clipboard success is never displayed before group copy succeeds or after it fails', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#groups', 375, async (p) => {
+    await p.addInitScript(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: (s) =>
+            new Promise((resolve, reject) => {
+              window.confirmCopy = resolve
+              window.rejectCopy = () => reject(new Error('unavailable'))
+            }),
+        },
+      }),
+    )
+    await p.route('**/api/frontend/site?*', (r) =>
+      r.fulfill({
+        json: {
+          groups: [
+            {
+              kind: 'qq',
+              number: 'QQ群号 1234567',
+              qr_url: '/goldbach-icon.svg',
+              label: '扫码进 QQ 群',
+              name: '试验群',
+            },
+          ],
+          walls: [],
+        },
+      }),
+    )
+  })
+  const copy = page.getByRole('button', { name: '复制群号' })
+  const check = copy.locator('.lucide-check')
+  await copy.click()
+  assert.equal(await copy.getAttribute('aria-busy'), 'true')
+  assert.equal(await check.count(), 0)
+  await page.evaluate(() => window.confirmCopy())
+  await check.waitFor()
+  await copy.click()
+  await page.evaluate(() => window.rejectCopy())
+  await page
+    .getByText(/手动复制/)
+    .first()
+    .waitFor()
+  assert.equal(await check.count(), 0)
+  assert.equal(await copy.isEnabled(), true)
+  assert.equal(await page.locator('.group-door strong').first().innerText(), 'QQ群号 1234567')
+})
+
+test('V5 sky: all five planets and labels open the right route after a resize', async (t) => {
+  const subjects = ['foundation', 'correlation', 'exceptions', 'grh', 'other']
+  const tracks = subjects.map((id, i) => ({
+    id,
+    title: { zh: '代表路线 ' + i, en: 'Example of a representative research direction ' + i },
+    feeds: i === 1 ? [] : ['correlation'],
+  }))
+  const route_counts = Object.fromEntries(
+    subjects.map((id) => [id, { [id]: { total: 5, open: 3, verified: 2 } }]),
+  )
+  for (const lang of ['zh', 'en']) {
+    const { page } = await visit(t, '/?lang=' + lang, 1440, (p) =>
+      p.route('**/api/overview?**', (r) => r.fulfill({ json: { ...overview, tracks, route_counts } })),
+    )
+    await page.locator('.prelude-nav button').last().click()
+    await page.locator('.prelude-field-4').waitFor()
+    for (const [width, height] of [
+      [1440, 1103],
+      [1024, 710],
+      [768, 590],
+      [740, 540],
+      [390, 844],
+      [320, 568],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await settleLayout(page)
+      const hits = await page.locator('.prelude-field').evaluateAll((links) =>
+        links.map((link) => {
+          const box = link.getBoundingClientRect(),
+            stage = link.closest('.prelude-stage').getBoundingClientRect()
+          const point = (x, y) => document.elementFromPoint(x, y)?.closest('a')?.hash
+          const text = link.querySelector('strong').getBoundingClientRect()
+          const x = box.left + box.width / 2,
+            y = box.top + parseFloat(link.style.getPropertyValue('--orbit-r'))
+          return [
+            point(x, y),
+            point(text.left + text.width / 2, text.top + text.height / 2),
+            box.top >= stage.top - 1 && box.bottom <= stage.bottom + 1,
+          ]
+        }),
+      )
+      assert.deepEqual(
+        hits,
+        subjects.map((id) => ['#route=' + id, '#route=' + id, true]),
+        lang + ' ' + width + ' ' + height,
+      )
+    }
+  }
+})
+
+function mockOrganizations(page) {
+  const items = Array.from({ length: 29 }, (_, i) => ({
+    id: 'school-' + i,
+    name: '研究单位' + String(i + 1).padStart(2, '0'),
+    website: 'https://example.org/' + i,
+    logo_url: '/goldbach-icon.svg',
+  }))
+  const groups = [
+    {
+      kind: 'qq',
+      number: 'QQ群号 1234567',
+      label: '扫码进 QQ 群',
+      name: '研究讨论',
+      qr_url: '/goldbach-icon.svg',
+    },
+    {
+      kind: 'core',
+      title: '中心组报名',
+      short_desc: '讨论方向',
+      intro: '加入中心组',
+      qr_url: '/goldbach-icon.svg',
+    },
+  ]
+  const walls = [
+    { id: 'participating', kind: 'participant', heading: '参与单位', items },
+    { id: 'funding', kind: 'sponsor', heading: '赞助单位', items: items.slice(0, 7) },
+  ]
+  return page.route('**/api/frontend/site?*', (r) => r.fulfill({ json: { groups, walls, credits: {} } }))
+}
+
+test('V5 gallery: home has a separate ranking row, shared counters and working organization search', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 390, mockOrganizations)
+  const row = page.locator('.prelude + .home-contributors')
+  await row.locator('.contributor-totals').waitFor()
+  assert.match(await row.innerText(), /1\s*位贡献者/)
+  assert.match(await row.innerText(), /3\s*条通过记录/)
+  const gap = await page.evaluate(
+    () =>
+      document.querySelector('.home-contributors').getBoundingClientRect().top -
+      document.querySelector('.home-tools').getBoundingClientRect().bottom,
+  )
+  assert.ok(Math.abs(gap) < 2)
+  assert.equal(await page.locator('.home-community .group-door a[href$="/goldbach-icon.svg"]').count(), 2)
+  assert.equal(await page.locator('.home-community .presence-items b').count(), 4)
+  const org = page.locator('#participating')
+  assert.equal(await org.locator('.emblem-spread a').count(), 4)
+  assert.equal(await org.locator('.emblem-controls button').count(), 2)
+  await org.getByRole('button', { name: '下一组' }).click()
+  assert.equal(await org.locator('.emblem-spread a').first().innerText(), '研究单位05')
+  assert.equal(await org.locator('[data-face]').count(), 0)
+  await org.getByRole('button', { name: '下一组' }).press('ArrowLeft')
+  assert.equal(await org.locator('.emblem-spread a').first().innerText(), '研究单位01')
+  await org.getByRole('button', { name: '查看全部' }).click()
+  await org.getByRole('searchbox').fill('单位29')
+  assert.equal(await org.locator('li a').getAttribute('href'), 'https://example.org/28')
+  await org.getByRole('searchbox').fill('缺失')
+  await org.getByText('没有匹配的单位。').waitFor()
+  await org.getByRole('button', { name: '收起' }).click()
+  await row.click()
+  await page.locator('#rankings-list').waitFor()
+  assert.equal(await page.locator('.presence-widget').count(), 1)
+  assert.equal(await page.locator('.sponsor-wall').count(), 0)
+  await openSection(page, 'partners')
+  assert.equal(await page.locator('#participating .emblem-spread li').count(), 29)
+  assert.equal(await page.locator('#funding .emblem-spread li').count(), 7)
+})
+
+test('V5 gallery: visible rows rotate, pointer and focus hold the group, retiring logos are inert', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1440, async (p) => {
+    await p.clock.install()
+    await p.emulateMedia({ reducedMotion: 'no-preference' })
+    await mockOrganizations(p)
+  })
+  const wall = page.locator('#participating')
+  const pageLabel = wall.locator('.emblem-controls span')
+  await wall.scrollIntoViewIfNeeded()
+  await wall.locator('[aria-live=off]').waitFor()
+  const before = await wall.boundingBox()
+  await page.clock.fastForward(8600)
+  const old = wall.locator('[data-face=outgoing]')
+  await old.waitFor({ state: 'attached' })
+  assert.ok(await old.evaluate((el) => el.inert && el.getAttribute('aria-hidden') === 'true'))
+  assert.ok((await pageLabel.innerText()).startsWith('2 /'))
+  await page.clock.fastForward(1200)
+  await old.waitFor({ state: 'detached' })
+  assert.equal((await wall.boundingBox()).height, before.height)
+  const logo = wall.locator('.emblem-spread a').first()
+  await logo.hover()
+  await page.clock.fastForward(11000)
+  assert.ok((await pageLabel.innerText()).startsWith('2 /'))
+  await logo.focus()
+  await page.mouse.move(0, 0)
+  await page.clock.fastForward(11000)
+  assert.ok((await pageLabel.innerText()).startsWith('2 /'))
+  await logo.blur()
+  await wall.locator('[aria-live=off]').waitFor()
+  await page.clock.fastForward(8700)
+  assert.ok((await pageLabel.innerText()).startsWith('3 /'))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await wall.locator('[data-face]').first().waitFor({ state: 'detached' })
+  await page.clock.fastForward(12000)
+  assert.ok((await pageLabel.innerText()).startsWith('3 /'))
+})
+
+test('V5 atlas: progress respects link filtering and changing the backdrop keeps the focused lemma', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#lemmas', 1440, mockAtlas)
+  const group = page.locator('.atlas-field[data-sector=foundation]')
+  await group.focus()
+  assert.match(await page.locator('.atlas-tip').innerText(), /6 \/ 12 · 50.0%/)
+  await page.locator('.atlas-linked').click()
+  await group.hover()
+  assert.match(await page.locator('.atlas-tip').innerText(), /1 \/ 2 · 50.0%/)
+  await page.locator('#rm-search').fill(task.id)
+  await page.locator('button[data-lemma-id="' + task.id + '"]').click()
+  await page.locator('.atlas-detail').waitFor()
+  const scale = await page.locator('.atlas-scale').innerText()
+  for (const sky of ['paper', 'night']) {
+    await page.locator('.atlas-theme').click()
+    await page.locator('.atlas[data-sky=' + sky + ']').waitFor()
+    assert.equal(await page.locator('.atlas-detail code').innerText(), task.id)
+    assert.equal(await page.locator('.atlas-scale').innerText(), scale)
+  }
+})
+
+test('V5 gallery: a lateral swipe turns one group without opening a site, vertical motion stays native', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 390, mockOrganizations, undefined, true)
+  const wall = page.locator('#participating')
+  const board = wall.locator('.emblem-board')
+  await board.scrollIntoViewIfNeeded()
+  const pointer = { pointerId: 9, pointerType: 'touch', isPrimary: true }
+  const first = () => wall.locator('li a').first().innerText()
+  await board.dispatchEvent('pointerdown', { ...pointer, clientX: 265, clientY: 210 })
+  await board.dispatchEvent('pointerup', { ...pointer, clientX: 185, clientY: 35 })
+  assert.equal(await first(), '研究单位01')
+  await board.dispatchEvent('pointerdown', { ...pointer, clientX: 265, clientY: 210 })
+  await board.dispatchEvent('pointerup', { ...pointer, clientX: 85, clientY: 200 })
+  assert.equal(await first(), '研究单位05')
+  const prevented = await wall
+    .locator('li a')
+    .first()
+    .evaluate((el) => {
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+      el.dispatchEvent(click)
+      return click.defaultPrevented
+    })
+  assert.ok(prevented)
+})
+
+test('V5 atlas: each field sweep stops at the real fraction and disappears when motion is paused', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#lemmas', 1440, async (p) => {
+    await p.emulateMedia({ reducedMotion: 'no-preference' })
+    await mockAtlas(p)
+  })
+  const group = page.locator('.atlas-field[data-sector=foundation]')
+  await group.hover()
+  const sweep = page.locator('.atlas-sweep circle')
+  await sweep.waitFor({ state: 'attached' })
+  assert.equal(await sweep.getAttribute('stroke-dashoffset'), '0.5')
+  await page.locator('.atlas-field[data-sector=external]').hover()
+  await sweep.waitFor({ state: 'detached' })
+  await page.locator('.rm-motion').click()
+  await group.hover()
+  await settleLayout(page)
+  assert.equal(await sweep.count(), 0)
 })

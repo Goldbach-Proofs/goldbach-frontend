@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useQuery, keepPreviousData } from '@tanstack/react-query'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   ACTIVITY_PAGE_SIZE,
   RECORD_PAGE_SIZE,
@@ -14,6 +14,13 @@ import { agentName } from '../js/dom.mjs'
 import { fetchPublicJson } from '../api/http.mjs'
 import { useNearScreen } from '../hooks'
 import { Failure, Loading, Pager, RunLink } from './Common'
+import {
+  useExitValue,
+  useRetainedPage,
+  useListChange,
+  markReturn,
+  useChangeMark,
+} from '../features/desks/feedback'
 import { RecordLinks } from '../content/Introduction'
 
 function Activity({ event }) {
@@ -50,6 +57,9 @@ export function Community({ desk, failed }) {
   const events = desk?.activities ?? []
   const pages = Math.max(1, Math.ceil(events.length / ACTIVITY_PAGE_SIZE))
   const page = Math.min(pages, current)
+  const list = useListChange(page)
+  const activeCount = useChangeMark(desk?.active)
+  const sessions = useChangeMark(desk?.sessions)
   return (
     <section className="section" id="community" aria-labelledby="community-title">
       <div className="section-heading">
@@ -65,11 +75,15 @@ export function Community({ desk, failed }) {
         <dl className="desk-counts">
           <div>
             <dt>{tr('活跃会话', 'Active sessions')}</dt>
-            <dd id="desk-active">{desk?.active?.toLocaleString(locale) ?? '—'}</dd>
+            <dd ref={activeCount} id="desk-active">
+              {desk?.active?.toLocaleString(locale) ?? '—'}
+            </dd>
           </div>
           <div>
             <dt>{tr('累计会话', 'Total sessions')}</dt>
-            <dd id="desk-sessions">{desk?.sessions?.toLocaleString(locale) ?? '—'}</dd>
+            <dd ref={sessions} id="desk-sessions">
+              {desk?.sessions?.toLocaleString(locale) ?? '—'}
+            </dd>
           </div>
         </dl>
       </div>
@@ -81,11 +95,16 @@ export function Community({ desk, failed }) {
       <div className="community-grid">
         <section className="community-card" aria-labelledby="activity-title">
           <h3 id="activity-title">{tr('最近动态', 'Recent activity')}</h3>
-          <ol className="community-list" id="desk-activity">
+          <ol ref={list} className="community-list" id="desk-activity">
             {events.length ? (
               events
                 .slice((page - 1) * ACTIVITY_PAGE_SIZE, page * ACTIVITY_PAGE_SIZE)
-                .map((event, i) => <Activity key={i} event={event} />)
+                .map((event, i) => (
+                  <Activity
+                    key={JSON.stringify([event.at, event.lemma_id, event.kind, event.run_id, i])}
+                    event={event}
+                  />
+                ))
             ) : (
               <li className="empty-state">{desk ? strings.noActivity : '—'}</li>
             )}
@@ -105,6 +124,7 @@ export function Community({ desk, failed }) {
 
 function Manifest({ run }) {
   const [open, setOpen] = useState(false)
+  const visible = useExitValue(open)
   const params = { run: run.run_id, attempt: run.run_attempt }
   const query = useQuery({
     queryKey: ['manifest', topic, params],
@@ -116,7 +136,7 @@ function Manifest({ run }) {
   return (
     <details className="manifest" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{strings.manifest}</summary>
-      {open &&
+      {visible &&
         (manifest ? (
           <pre>{JSON.stringify(manifest, null, 2)}</pre>
         ) : query.isError ? (
@@ -128,11 +148,13 @@ function Manifest({ run }) {
   )
 }
 
+const identity = (run) => run.run_id + '/' + run.run_attempt
+
 function Record({ run }) {
   const status = run.verdict === 'ACCEPTED' ? 'accepted' : 'rejected'
   const agent = run.agent
   return (
-    <article data-run={run.run_id + '/' + run.run_attempt}>
+    <article data-run={identity(run)}>
       <div className="log-entry">
         <div className="log-main">
           <code className="log-id">{run.lemma_id}</code>
@@ -164,21 +186,60 @@ export function Records({ latest }) {
   const [page, setPage] = useState(1)
   const query = useQuery({
     queryKey: ['records', topic, page, page === 1 ? latest?.run_id + '/' + latest?.run_attempt : null],
-    queryFn: ({ signal }) =>
-      fetchPublicJson(
+    queryFn: async ({ signal }) => {
+      const result = await fetchPublicJson(
         'api/records?' + new URLSearchParams({ view: 'summary', page, limit: RECORD_PAGE_SIZE }),
         signal,
-      ),
+      )
+      return { ...result, page: result.page ?? page }
+    },
     enabled: visible,
-    placeholderData: keepPreviousData,
   })
-  const { data } = query
+  const data = useRetainedPage(query.data, topic)
+  const list = useListChange(data?.page)
+  const previous = useRef(null)
+  const [reading, setReading] = useState(null)
+  // Preserve order, not stale verdicts, while someone reads a manifest.
+  // Explicit paging always wins. No extra request when revealing the new rows.
+  const pending =
+    reading &&
+    data &&
+    reading.page === data.page &&
+    (reading.results.length !== data.results.length ||
+      reading.results.some((run, i) => identity(run) !== identity(data.results[i])))
+  const results = pending
+    ? reading.results.map((old) => data.results.find((run) => identity(run) === identity(old)) ?? old)
+    : data?.results
+  function onToggle(event) {
+    if (!event.target.matches('details.manifest')) return
+    if (event.target.open) setReading((old) => old ?? data)
+    else if (!pending && !list.current?.querySelector('details[open]')) setReading(null)
+  }
+  useLayoutEffect(() => {
+    if (!data || !list.current) return
+    const before = previous.current
+    if (before && before.page === data.page) {
+      for (const row of list.current.querySelectorAll('[data-run]')) {
+        const key = row.dataset.run
+        const old = before.results.find((run) => identity(run) === key)
+        const now = results.find((run) => identity(run) === key)
+        if (!old || old.verdict !== now?.verdict) markReturn(row)
+      }
+    }
+    previous.current = { page: data.page, results }
+    if (reading && reading.page !== data.page) setReading(null)
+  }, [data, reading, pending])
+  function showLatest() {
+    const heading = document.getElementById('recent-runs')
+    heading.focus({ preventScroll: true })
+    setReading(null)
+  }
   const pages = Math.max(1, data?.pages || Math.ceil((data?.total || 0) / RECORD_PAGE_SIZE))
   return (
     <section className="section" id="records" aria-labelledby="records-title">
       <div className="section-heading">
         <div>
-          <h2 id="records-title">{tr('验证日志', 'Verification log')}</h2>
+          <h2 id="records-title">{tr(topic ? '验证日志' : '核验日志', 'Verification log')}</h2>
           <p>
             {tr(
               '按运行从新到旧。一次验证尝试只判定它对应的引理。',
@@ -189,24 +250,47 @@ export function Records({ latest }) {
         <RecordLinks topic={topic} />
       </div>
       <div className="records-card" ref={ref}>
-        <h3>{tr('最近核验', 'Recent checks')}</h3>
-        <div className="log" id="verification-log" aria-busy={query.isFetching}>
-          {query.isError ? (
-            <Failure query={query} />
-          ) : !data ? (
-            <Loading />
-          ) : data.results.length ? (
-            data.results.map((run) => <Record key={run.run_id + '/' + run.run_attempt} run={run} />)
+        <h3 id="recent-runs" tabIndex={-1}>
+          {tr('最近核验', 'Recent checks')}
+          {pending && (
+            <button className="reveal-runs" type="button" onClick={showLatest}>
+              {tr('有新记录 · 显示最新', 'Updates · Show latest')}
+            </button>
+          )}
+        </h3>
+        {query.isError && (
+          <Failure
+            query={query}
+            text={
+              !data
+                ? strings.failure
+                : page !== data.page
+                  ? tr('翻页失败，仍显示上一页内容。', 'Page unavailable. Showing the previous results.')
+                  : strings.stale
+            }
+          />
+        )}
+        <div
+          ref={list}
+          className="log"
+          id="verification-log"
+          onToggleCapture={onToggle}
+          aria-busy={query.isFetching}
+        >
+          {!data ? (
+            !query.isError && <Loading />
+          ) : results.length ? (
+            results.map((run) => <Record key={identity(run)} run={run} />)
           ) : (
             <p className="empty-state">{strings.noRecords}</p>
           )}
         </div>
         <Pager
           id="record"
-          label={tr('验证日志分页', 'Log pages')}
+          label={tr(topic ? '验证日志分页' : '核验日志分页', 'Log pages')}
           page={data?.page || page}
           pages={pages}
-          change={setPage}
+          change={(next) => (next === page && query.isError ? query.refetch() : setPage(next))}
           busy={query.isFetching}
         />
       </div>

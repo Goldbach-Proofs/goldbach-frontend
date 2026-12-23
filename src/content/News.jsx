@@ -1,4 +1,5 @@
-import { Children, useEffect, useId, useRef } from 'react'
+import { openReading } from '../features/desks/feedback'
+import { Children, useId, useRef, useState } from 'react'
 import { lang, tr } from '../js/config.mjs'
 
 const report = {
@@ -26,60 +27,73 @@ function ReportLink({ placement, ...props }) {
 
 export function Announcement() {
   const dialog = useRef(null)
-  useEffect(() => {
-    if (location.hash || new URLSearchParams(location.search).has('lemma')) return
+  const [unread, setUnread] = useState(() => {
     try {
-      if (localStorage.getItem(seenKey) === '1') return
-    } catch {}
-    dialog.current.showModal?.()
-  }, [])
+      return localStorage.getItem(seenKey) !== '1'
+    } catch {
+      return true
+    }
+  })
 
   function remember() {
+    setUnread(false)
     try {
       localStorage.setItem(seenKey, '1')
     } catch {}
   }
 
   function showUpdates() {
+    remember()
     dialog.current.close()
-    document.getElementById('stage-results-news')?.focus({ preventScroll: true })
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="rankings-dialog stage-news"
-      id="stage-news-dialog"
-      aria-labelledby="stage-news-title"
-      onClose={remember}
-    >
-      <div className="rankings-dialog-heading">
-        <time dateTime={report.date}>{report.date.replaceAll('-', '.')}</time>
-        <form method="dialog">
-          <button>{tr('关闭', 'Close')}</button>
-        </form>
-      </div>
-      <h2 id="stage-news-title" lang="zh-CN">
-        {report.title}
-      </h2>
-      <p>
-        {tr(
-          'OurGoldbachProofs 社区发布近期数学进展报告，介绍特征二有限域上的多项式孪生素数与强二元哥德巴赫问题、一般整数 Skolem 问题等研究进展。',
-          'The OurGoldbachProofs community reports on twin primes and strong binary Goldbach for polynomials over finite fields of characteristic two, the integer Skolem problem and other recent work.',
-        )}
-      </p>
-      <div className="stage-news-actions">
-        <ReportLink
-          placement="news_dialog"
-          className="button"
-          data-news-link=""
-          onClick={() => dialog.current.close()}
-        />
-        <a href="#stage-results-news" onClick={showUpdates}>
-          {tr('查看近期进展', 'See recent updates')}
-        </a>
-      </div>
-    </dialog>
+    <>
+      <button
+        type="button"
+        className="prelude-news"
+        aria-haspopup="dialog"
+        aria-controls="stage-news-dialog"
+        onClick={(e) => openReading(e, dialog)}
+      >
+        {unread && <i aria-label={tr('未读', 'Unread')} role="img" />}
+        {tr('进展公告', 'Updates')}
+      </button>
+      <dialog
+        ref={dialog}
+        className="rankings-dialog stage-news"
+        id="stage-news-dialog"
+        aria-labelledby="stage-news-title"
+        onClose={remember}
+      >
+        <div className="rankings-dialog-heading">
+          <time dateTime={report.date}>{report.date.replaceAll('-', '.')}</time>
+          <form method="dialog">
+            <button>{tr('关闭', 'Close')}</button>
+          </form>
+        </div>
+        <h2 id="stage-news-title" lang="zh-CN">
+          {report.title}
+        </h2>
+        <p>
+          {tr(
+            'OurGoldbachProofs 社区发布近期数学进展报告，介绍特征二有限域上的多项式孪生素数与强二元哥德巴赫问题、一般整数 Skolem 问题等研究进展。',
+            'The OurGoldbachProofs community reports on twin primes and strong binary Goldbach for polynomials over finite fields of characteristic two, the integer Skolem problem and other recent work.',
+          )}
+        </p>
+        <div className="stage-news-actions">
+          <ReportLink
+            placement="news_dialog"
+            className="button"
+            data-news-link=""
+            onClick={() => dialog.current.close()}
+          />
+          <a href="#stage-results-news" onClick={showUpdates}>
+            {tr('查看近期进展', 'See recent updates')}
+          </a>
+        </div>
+      </dialog>
+    </>
   )
 }
 

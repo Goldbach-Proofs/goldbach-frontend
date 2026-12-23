@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { openReading } from '../features/desks/feedback'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
 import { lang, tr } from '../js/config.mjs'
@@ -242,7 +243,7 @@ function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
       {p.abstract && (
         <>
           <CardExcerpt>{lang === 'zh' && p.abstract_zh ? p.abstract_zh : p.abstract}</CardExcerpt>
-          <button className="paper-expand" aria-haspopup="dialog" onClick={() => detail.current.showModal()}>
+          <button className="paper-expand" aria-haspopup="dialog" onClick={(e) => openReading(e, detail)}>
             {tr('展开摘要', 'Full abstract')}
           </button>
           <dialog ref={detail} className="paper-detail" aria-label={p.title}>

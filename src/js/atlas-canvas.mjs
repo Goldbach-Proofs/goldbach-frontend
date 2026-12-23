@@ -2,7 +2,7 @@ import { select, zoom, zoomIdentity, easeCubicInOut } from 'd3'
 import { cameraAt, constrainCamera, maxZoom, restoreCamera, saveCamera, zoomCamera } from './atlas-camera.mjs'
 import { tr } from './config.mjs'
 import { MAP_FLOW_SPEED } from './motion.mjs'
-import { findAtlasNode, previewTrace, routeAt, routeLabels } from './atlas-layout.mjs'
+import { findAtlasNode, previewTrace, routeAt, routeLabels, sectorRim, sectorTally } from './atlas-layout.mjs'
 import { backgroundPaths, flowPaths, isBridge } from './atlas-links.mjs'
 
 const tau = 2 * Math.PI
@@ -12,24 +12,24 @@ const tau = 2 * Math.PI
 function atlasPalette(canvas) {
   const style = getComputedStyle(canvas)
   const color = (name) => style.getPropertyValue(name).trim()
-  const dark = document.documentElement.dataset.theme === 'dark'
+  const dark = canvas.closest('.atlas').dataset.sky === 'night'
   return {
     dark,
-    proved: color('--jade'),
-    rest: color('--amber'),
-    external: color('--lilac'),
-    upstream: color('--upstream'),
-    downstream: color('--downstream'),
-    ink: color('--atlas-ink'),
-    paper: color('--atlas-surface'),
-    focus: color('--atlas-focus'),
-    glow: color('--atlas-glow'),
+    proved: color('--map-proved'),
+    rest: color('--map-rest'),
+    external: color('--map-external'),
+    upstream: dark ? '#76dbff' : '#176589',
+    downstream: dark ? '#ffc575' : '#98500a',
+    ink: dark ? '#f6f9ee' : '#193d32',
+    paper: dark ? '#082923' : '#fffdf6',
+    focus: dark ? '#fff1bc' : '#974706',
+    glow: dark ? '#ffcf73' : '#d19139',
     wash: dark ? '#031714' : '#fffdf6',
     edge: dark ? '#8ecbb8' : '#558676',
     sector: dark ? '#5bcba6' : '#3c9272',
     route: dark ? '#4ee1ac' : '#85bfa5',
-    isolatedSize: dark ? 0.76 : 0.93,
-    isolatedOpacity: dark ? 0.58 : 0.78,
+    isolatedSize: dark ? 0.88 : 0.93,
+    isolatedOpacity: dark ? 0.7 : 0.78,
     stream: dark
       ? { proved: '#52eac7', rest: '#ffd179', upstream: '#70dbff', downstream: '#ffc160' }
       : { proved: '#109e86', rest: '#ce8729', upstream: '#2999ca', downstream: '#e49929' },
@@ -116,24 +116,60 @@ function star(ctx, { x, y }, reach, color, opacity) {
   ctx.fill()
 }
 
-function background(ctx, sector, k, colors) {
+// Render the static field instruments once per view, never on the animation layer.
+function background(ctx, sector, k, colors, view) {
   const { x, y, radius, field } = sector
+  if (radius <= 0) return
+  const { fraction } = sectorTally(sector, view.linkedOnly)
   const color = field === 'external' ? colors.external : colors.sector
+  const lit = view.highlight === field
+  const muted = view.focus || (view.highlight && !lit) || view.searching
+  const strength = muted ? 0.17 : lit ? 1 : 0.64
+  const rim = sectorRim(radius, k)
   ctx.save()
   ctx.translate(x, y)
-  halo(ctx, 0, 0, radius * 1.4, color, 0.105)
-  ctx.lineWidth = 0.72 / k
+  halo(ctx, 0, 0, radius * 1.44, color, strength * (lit ? 0.19 : 0.11))
+  ctx.lineWidth = 1 / k
   ctx.strokeStyle = color
-  ctx.globalAlpha = 0.27
-  ctx.setLineDash([2 / k, 6 / k])
+  ctx.globalAlpha = strength * 0.42
+  if (fraction == null) ctx.setLineDash([3 / k, 5 / k])
   ctx.beginPath()
-  ctx.arc(0, 0, radius * 1.035, 0, tau)
+  ctx.arc(0, 0, rim, 0, tau)
   ctx.stroke()
-  ctx.setLineDash([])
-  ctx.globalAlpha = 0.14
-  ctx.beginPath()
-  ctx.arc(0, 0, radius * 1.12, -0.4, 3.8)
-  ctx.stroke()
+  if (fraction != null) {
+    const start = -tau / 4
+    const end = start + tau * fraction
+    if (radius * k > 59) {
+      const ticks = radius * k > 160 ? 100 : 50
+      ctx.globalAlpha = strength * 0.54
+      ctx.beginPath()
+      for (let i = 0; i < ticks; i++) {
+        const theta = start + (i * tau) / ticks
+        const dx = Math.cos(theta),
+          dy = Math.sin(theta)
+        const size = i % 5 ? 2.3 : 5.5
+        ctx.moveTo(dx * (rim + 2.5 / k), dy * (rim + 2.5 / k))
+        ctx.lineTo(dx * (rim + (size + 2.5) / k), dy * (rim + (size + 2.5) / k))
+      }
+      ctx.stroke()
+    }
+    if (fraction > 0) {
+      ctx.globalAlpha = strength * 0.84
+      ctx.lineCap = 'round'
+      ctx.lineWidth = (lit ? 2.4 : 1.4) / k
+      ctx.strokeStyle = colors.proved
+      ctx.beginPath()
+      ctx.arc(0, 0, rim, start, end)
+      ctx.stroke()
+      ctx.translate(Math.cos(end) * rim, Math.sin(end) * rim)
+      glow(ctx, 0, 0, (lit ? 13 : 8) / k, colors.proved, strength * 0.7)
+      ctx.fillStyle = colors.proved
+      ctx.globalAlpha = strength
+      ctx.beginPath()
+      ctx.arc(0, 0, (lit ? 3.25 : 2.25) / k, 0, tau)
+      ctx.fill()
+    }
+  }
   ctx.restore()
 }
 
@@ -173,12 +209,12 @@ function paint(ctx, layout, camera, view, colors, previewScale = 0) {
   const active = focus?.nodes || matches
   const emphasis = []
   let flowing = []
-  if (scale < 3) for (const sector of layout.sectors) background(ctx, sector, scale, colors)
+  if (scale < 3) for (const sector of layout.sectors) background(ctx, sector, scale, colors, view)
   for (const route of layout.routes) {
     const { cx, cy, radius, field, items } = route
     if (items.length < 6 || !inView({ x: cx, y: cy })) continue
     const dim = active || scale > 5 || (highlight && field !== highlight)
-    halo(ctx, cx, cy, radius * 1.6, colors.route, dim ? 0.026 : 0.13)
+    halo(ctx, cx, cy, radius * 1.54, colors.route, dim ? 0.021 : colors.dark ? 0.084 : 0.108)
   }
   if (focus) {
     const route = routeAt(layout, focus.node.x, focus.node.y)
@@ -205,8 +241,8 @@ function paint(ctx, layout, camera, view, colors, previewScale = 0) {
       flowing = backgroundPaths(flowing, width)
       ctx.strokeStyle = colors.edge
       // Batch each layer so overlapping paths don't pile up into dark knots.
-      const bridgeAlpha = width < 720 ? 0.22 : 0.29
-      const localAlpha = flowing.length > 40 ? 0.22 : 0.35
+      const bridgeAlpha = width < 720 ? 0.22 : 0.32
+      const localAlpha = flowing.length > 40 ? 0.14 : 0.31
       for (const cross of [false, true]) {
         ctx.lineWidth = (cross ? 0.85 : 0.9) / k
         ctx.globalAlpha = cross ? bridgeAlpha : localAlpha
@@ -549,7 +585,7 @@ function paintMotion(ctx, layout, paths, camera, time, highlight, labels, colors
     const { a, b, length } = link
     const dx = b.x - a.x,
       dy = b.y - a.y
-    const span = Math.min(0.55, 210 / (length * k))
+    const span = Math.min(0.43, (highlight ? 145 : 120) / (length * k))
     const period = ((highlight ? 2600 : 4000) + length * k * 4) / MAP_FLOW_SPEED
     const t = ((time / period + i * 0.61803) % 1) * (1 + 2 * span) - span
     const band = () =>
@@ -562,10 +598,11 @@ function paintMotion(ctx, layout, paths, camera, time, highlight, labels, colors
     const gradient = band()
     const hue = colors.stream[tone]
     gradient.addColorStop(0, hue + '00')
-    gradient.addColorStop(0.2, hue + '36')
-    gradient.addColorStop(0.46, hue + 'ec')
-    gradient.addColorStop(0.58, colors.dark ? '#f0fff9' : hue)
-    gradient.addColorStop(0.76, hue + '72')
+    gradient.addColorStop(0.24, hue + '44')
+    gradient.addColorStop(0.45, hue + 'cc')
+    gradient.addColorStop(0.5, colors.dark ? '#f0fff9' : hue)
+    gradient.addColorStop(0.58, hue + '52')
+    gradient.addColorStop(0.72, hue + '00')
     gradient.addColorStop(1, hue + '00')
     ctx.beginPath()
     curve(ctx, link)
@@ -576,14 +613,18 @@ function paintMotion(ctx, layout, paths, camera, time, highlight, labels, colors
     ctx.lineWidth = (highlight ? 1.7 : 1.2) / k
     ctx.globalAlpha = highlight ? 1 : 0.85
     ctx.stroke()
-    if (!colors.dark) {
-      const glint = band()
-      glint.addColorStop(0.22, '#ffffff00')
-      glint.addColorStop(0.56, '#f3fff9')
-      glint.addColorStop(0.82, '#ffffff00')
-      ctx.strokeStyle = glint
-      ctx.lineWidth = 0.5 / k
-      ctx.stroke()
+    // A light follows the actual curved dependency, not the straight chord.
+    if (t > 0 && t < 1) {
+      const v = 1 - t
+      const px = v * v * a.x + 2 * v * t * link.x + t * t * b.x
+      const py = v * v * a.y + 2 * v * t * link.y + t * t * b.y
+      const alpha = Math.min(1, t * 9, v * 9)
+      glow(ctx, px, py, (highlight ? 12 : 8) / k, hue, alpha * (colors.dark ? 0.78 : 0.4))
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = colors.dark ? '#f3fff9' : hue
+      ctx.beginPath()
+      ctx.arc(px, py, (highlight ? 2.1 : 1.55) / k, 0, tau)
+      ctx.fill()
     }
   })
   if (starRadius) {
@@ -605,7 +646,13 @@ function coversViewport(cache, camera, width, height) {
   return x <= 0 && y <= 0 && x + k * width >= width && y + k * height >= height
 }
 
-export function mountAtlas({ canvas, trails, particles, preview }, layout, initial, callbacks, saved) {
+export function mountAtlas(
+  { canvas, trails, particles, preview, cursor },
+  layout,
+  initial,
+  callbacks,
+  saved,
+) {
   const { width, height } = layout
   const ratio = Math.min(2, Math.max(width < 720 ? 1.6 : 1, window.devicePixelRatio || 1))
   function context(el, density = ratio) {
@@ -676,7 +723,35 @@ export function mountAtlas({ canvas, trails, particles, preview }, layout, initi
     highlightRoute(traceLayer, route, camera.k, colors)
     traceLayer.restore()
   }
+  // One non-interactive ring marks a hit immediately. Never redraw the
+  // catalogue or trace a chain while the mouse is crossing nearby nodes.
+  let returning
+  function placeCursor(node, back = false) {
+    if (!cursor) return
+    returning?.cancel()
+    cursor.hidden = !node
+    if (!node) return
+    const [x, y] = camera.apply([node.x, node.y])
+    cursor.style.left = x + 'px'
+    cursor.style.top = y + 'px'
+    if (back) {
+      returning = cursor.animate(
+        [
+          { scale: 1, opacity: 1 },
+          { scale: 2.15, opacity: 0.84, offset: 0.42 },
+          { scale: 2.7, opacity: 0 },
+        ],
+        { duration: 450, easing: 'ease-out', fill: 'forwards' },
+      )
+      returning.onfinish = () => {
+        cursor.hidden = true
+        returning?.cancel()
+        returning = null
+      }
+    }
+  }
   function pointAt(node, route = null) {
+    placeCursor(null)
     clearTimeout(hoverTimer)
     pendingNode = null
     if ((pointed?.node ?? null) === node) {
@@ -704,6 +779,12 @@ export function mountAtlas({ canvas, trails, particles, preview }, layout, initi
     syncLights()
   }
 
+  function clearHover() {
+    if (pendingNode || pointed || indicated) pointAt(null)
+  }
+  const intents = new AbortController()
+  for (const type of ['scroll', 'blur', 'pagehide'])
+    window.addEventListener(type, clearHover, { passive: true, signal: intents.signal })
   // Keep one viewport-sized texture, regardless of zoom. At high magnification
   // cache a wider area around the camera so pans stay sharp without repainting
   // thousands of links and labels on every device event.
@@ -791,7 +872,6 @@ export function mountAtlas({ canvas, trails, particles, preview }, layout, initi
   draw()
 
   const themeObserver = new MutationObserver(() => {
-    if (colors.dark === (document.documentElement.dataset.theme === 'dark')) return
     colors = atlasPalette(canvas)
     cached = null
     overviewReady = false
@@ -805,6 +885,7 @@ export function mountAtlas({ canvas, trails, particles, preview }, layout, initi
     draw()
   })
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  themeObserver.observe(canvas.closest('.atlas'), { attributes: true, attributeFilter: ['data-sky'] })
 
   function fly(target) {
     surface.interrupt()
@@ -846,10 +927,11 @@ export function mountAtlas({ canvas, trails, particles, preview }, layout, initi
       pointAt(null, route?.items.length > 1 && route.field !== 'external' ? route : null)
       if (n) {
         pendingNode = n
-        hoverTimer = setTimeout(() => pointAt(n), layout.spacing * camera.k < 14 ? 160 : 75)
+        placeCursor(n)
+        hoverTimer = setTimeout(() => pointAt(n), layout.spacing * camera.k < 14 ? 150 : 100)
       }
     })
-    .on('pointerleave.atlas', () => pointAt(null))
+    .on('pointerleave.atlas pointercancel.atlas', clearHover)
     .on('click.atlas', (e) => {
       if (e.defaultPrevented || moving) return
       // Give double-click precedence over picking a dot in a dense region.
@@ -909,6 +991,15 @@ export function mountAtlas({ canvas, trails, particles, preview }, layout, initi
         }, 110)
       } else draw()
     },
+    pulse(id) {
+      if (
+        !moving &&
+        view.motion &&
+        view.focus?.node.id === id &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      )
+        placeCursor(view.focus.node, true)
+    },
     snapshot() {
       // A resize may interrupt a button animation before its final frame.
       return saveCamera(layout, view.fit, destination ?? camera)
@@ -926,6 +1017,8 @@ export function mountAtlas({ canvas, trails, particles, preview }, layout, initi
     },
     destroy() {
       themeObserver.disconnect()
+      intents.abort()
+      placeCursor(null)
       clearTimeout(hoverTimer)
       clearTimeout(pendingClick)
       clearTimeout(searchTimer)

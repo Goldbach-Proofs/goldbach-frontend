@@ -1,3 +1,4 @@
+import { useListChange } from '../features/desks/feedback'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hashKey, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -32,6 +33,15 @@ const dimensions = {
   providers: tr('模型厂商', 'Model providers'),
   models: tr('具体模型', 'Models'),
   harnesses: tr('Harness 工具', 'Harness tools'),
+}
+
+function RankingStage({ mode, id, children }) {
+  const stage = useListChange(mode)
+  return (
+    <div ref={stage} className="rankings-stage" id={id}>
+      {children}
+    </div>
+  )
 }
 
 function Switch({ options, value, change, dimension, site }) {
@@ -330,7 +340,7 @@ export function SiteRankings() {
           <AgentExplanation />
         </div>
       )}
-      <div className="rankings-stage">
+      <RankingStage mode={key}>
         {agents ? (
           <div className="agent-ranking-columns">
             <div className="agent-ranking-views">
@@ -341,7 +351,7 @@ export function SiteRankings() {
         ) : (
           feed
         )}
-      </div>
+      </RankingStage>
     </section>
   )
 }
@@ -457,7 +467,10 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
                 )
               : tr('按本研究台的累计贡献积分排列。', 'Ranked by total contribution points on this desk.')}
           </p>
-          <RankingCopy />
+          <details className="rankings-rules">
+            <summary>{tr('积分规则与署名', 'Scoring and attribution')}</summary>
+            <RankingCopy />
+          </details>
         </div>
         <RankingLinks topic={topic} />
       </div>
@@ -467,7 +480,7 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
           <AgentExplanation />
         </div>
       )}
-      <div className="rankings-stage" id="rankings-stage">
+      <RankingStage mode={key} id="rankings-stage">
         {agents ? (
           <div className="agent-ranking-columns" id="agent-ranking-columns">
             <div className="agent-ranking-views">
@@ -478,7 +491,7 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
         ) : (
           feed
         )}
-      </div>
+      </RankingStage>
       <p className="sr-only" id="rankings-announcement" role="status">
         {agents ? seed.total + tr(' 项', ' entries') : strings.rankingsCount(seed.total)}
       </p>

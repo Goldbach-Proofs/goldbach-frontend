@@ -462,6 +462,15 @@ export default function Counterexample() {
             </span>
           </div>
 
+          <p role="note" className="ce-demo-note">
+            <strong>{tr('创意演示', 'Workshop demo')}</strong>
+            {' · '}
+            {tr(
+              '过程和结论由页面预设，不构成数学证明或平台核验。',
+              'Both the process and the verdict are scripted. This provides no proof or official verification. ',
+            )}
+            <a href={'/?lang=' + lang + '#try'}>{tr('实际拆分一个小偶数', 'Compute real prime pairs')} →</a>
+          </p>
           <form className="ce-form" onSubmit={handleStart} noValidate>
             <label className="ce-field-label" htmlFor="ce-even-input">
               {tr('偶数 N（需满足 2 ∣ N 且 N ≥ 4）', 'Even integer N (2 ∣ N, N ≥ 4)')}

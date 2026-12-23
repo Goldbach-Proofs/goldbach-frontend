@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { tr, strings, topic } from '../js/config.mjs'
 import { loadRunDiagnostic } from '../js/api.mjs'
 import { renderMathIn } from '../js/latex.mjs'
+import { useExitValue, setDialogOrigin, markReturn } from '../features/desks/feedback'
 import { runHref } from '../js/dom.mjs'
 
 export function Failure({ query, text = strings.failure }) {
@@ -37,10 +38,11 @@ export function Formula({ as: Tag = 'span', children = '', whole = false, inline
   return <Tag ref={ref} {...props} />
 }
 
-function RunDiagnostic({ run, onClose }) {
+function RunDiagnostic({ run, active, onClose }) {
   const ref = useRef(null)
   const titleId = useId()
   const query = useQuery({
+    enabled: active,
     queryKey: ['run-diagnostic', topic, run.run_id, run.run_attempt, run.lemma_id],
     queryFn: ({ signal }) => loadRunDiagnostic(run, signal),
     initialData: typeof run.diagnostic === 'string' ? run.diagnostic.trim() || undefined : undefined,
@@ -48,11 +50,20 @@ function RunDiagnostic({ run, onClose }) {
     retry: false,
   })
   useLayoutEffect(() => {
+    if (!active || ref.current.open) return
+    setDialogOrigin(ref.current, document.activeElement)
     ref.current.showModal()
-  }, [])
+  }, [active])
 
   return createPortal(
-    <dialog ref={ref} className="rankings-dialog run-diagnostic" aria-labelledby={titleId} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="rankings-dialog run-diagnostic"
+      aria-labelledby={titleId}
+      onClose={(e) => {
+        if (!e.currentTarget.open) onClose()
+      }}
+    >
       <div className="rankings-dialog-heading">
         <h2 id={titleId}>{tr('拒绝原因', 'Rejection reason')}</h2>
         <form method="dialog">
@@ -79,21 +90,46 @@ function RunDiagnostic({ run, onClose }) {
   )
 }
 
-export function RunLink({ run, label = strings.run }) {
+function DiagnosticLink({ run, label }) {
   const [open, setOpen] = useState(false)
-  if (run.verdict === 'REJECTED' || run.kind === 'rejected') {
-    return (
-      <>
-        <button type="button" className="evidence-link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          {label}
-        </button>
-        {open && <RunDiagnostic run={run} onClose={() => setOpen(false)} />}
-      </>
-    )
-  }
+  const visible = useExitValue(open)
+  const source = useRef(null)
+  return (
+    <>
+      <button
+        type="button"
+        ref={source}
+        className="evidence-link"
+        aria-haspopup="dialog"
+        onClick={() => {
+          source.current.focus({ preventScroll: true })
+          setOpen(true)
+        }}
+      >
+        {label}
+      </button>
+      {visible && (
+        <RunDiagnostic
+          run={run}
+          active={open}
+          onClose={() => {
+            setOpen(false)
+            if (document.activeElement === source.current) markReturn(source.current)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+export function RunLink({ run, label = strings.run }) {
+  if (run.verdict === 'REJECTED' || run.kind === 'rejected') return <DiagnosticLink run={run} label={label} />
   return (
     <a className="evidence-link" href={runHref(run)}>
-      {label} ↗
+      {label}{' '}
+      <span className="external-arrow" aria-hidden>
+        ↗
+      </span>
     </a>
   )
 }

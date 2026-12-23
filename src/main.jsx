@@ -9,7 +9,7 @@ import { publicReadPolicy } from './api/http.mjs'
 import './css/site.css'
 
 const pages = {
-  desk: lazy(() => import('./pages/Desk')),
+  desk: lazy(() => (route.topic ? import('./pages/Desk') : import('./pages/Workspace'))),
   directory: lazy(() => import('./pages/Directory')),
   ratings: lazy(() => import('./pages/Ratings')),
   papers: lazy(() => import('./pages/Papers')),

@@ -1,10 +1,6 @@
 const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
 const test = require('node:test')
-const vm = require('node:vm')
-
-const source = fs.readFileSync(path.join(__dirname, '../src/js/share-card.js'), 'utf8')
+const { initShareCard } = require('../src/js/share-card.js')
 
 function loadShareCard() {
   const window = {}
@@ -14,14 +10,9 @@ function loadShareCard() {
     documentElement: { lang: 'zh-CN' },
     getElementById: () => null,
   }
-  vm.runInNewContext(source, {
-    URL,
-    Uint8Array,
-    atob,
-    document,
-    location: { hash: '', hostname: 'www.goldbach.tech' },
-    window,
-  })
+  window.document = document
+  window.location = { hash: '', hostname: 'www.goldbach.tech' }
+  initShareCard(window)
   return window.ShareCard
 }
 

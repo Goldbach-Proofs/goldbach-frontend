@@ -4,20 +4,6 @@
  * 【核心实现】`min-width: 726px/1280px/2400px` 多列扩展规则与 `max-width: 1279px..430px` 移动端适配规则。
  */
 
-@media (min-width: 726px) {
-  .sponsor-wall:has(.sponsor-grid) {
-    display: grid;
-    grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr);
-    column-gap: var(--col-gap);
-    align-items: start;
-  }
-  .sponsor-wall:has(.sponsor-grid) .sponsor-heading { flex-direction: column; align-items: flex-start; gap: .35rem; padding-top: .25rem; }
-  .sponsor-wall .sponsor-grid { margin-top: 0; gap: .5rem; }
-  .sponsor-grid figure { padding: .42rem .65rem; }
-  .sponsor-grid img { width: 6.25rem; height: 2.6rem; }
-  .sponsor-wall-sponsor .sponsor-grid img { width: 9.4rem; height: 4rem; }
-}
-
 /* L ≥ 1280px: the page becomes a 12-column grid and related blocks pair up. */
 @media (min-width: 1280px) {
   #main.shell {
@@ -172,27 +158,7 @@
   .colophon-credits,
   .hero-lead-bar .colophon-credits { font-size: .82rem; gap: .34rem .46rem; }
   .hero-origin { margin-top: .75rem; padding-top: .62rem; font-size: .8rem; }
-  .sponsor-marquee-stage {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 22px, #000 calc(100% - 22px), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 22px, #000 calc(100% - 22px), transparent);
-  }
   .sponsor-wall { padding-block: .65rem; }
-  .sponsor-grid {
-    display: grid;
-    grid-auto-flow: column;
-    grid-template-rows: repeat(2, auto);
-    grid-auto-columns: max-content;
-    overflow-x: auto;
-    padding-bottom: .25rem;
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-  }
-  .sponsor-grid.is-marquee { display: block; overflow: hidden; padding-bottom: 0; scroll-snap-type: none; }
-  .sponsor-grid::-webkit-scrollbar { display: none; }
-  .sponsor-grid figure { scroll-snap-align: start; padding: .35rem .5rem; }
-  .sponsor-grid img { width: 5.2rem; height: 2.2rem; }
-  .sponsor-wall-sponsor .sponsor-grid img { width: 7.8rem; height: 3.3rem; }
-  .sponsor-grid figcaption { max-width: 7.5rem; font-size: .72rem; }
 
   .hero { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-block: 1.25rem 1.35rem; }
   .hero-lead-bar { align-items: center; gap: .72rem; margin-bottom: .85rem; }

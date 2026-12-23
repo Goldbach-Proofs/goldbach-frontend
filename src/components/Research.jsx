@@ -1,23 +1,36 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react'
 import { PAGE_SIZE, lang, locale, repository, strings, topic, tr } from '../js/config.mjs'
-import { hardFlagSummary, programOf } from '../js/tasks.mjs'
+import { assigned, canClaim, gapStatus, hardFlagSummary, programOf } from '../js/tasks.mjs'
 import { taskHref, reportLabel } from '../js/dom.mjs'
 import { ModuleBoundary } from './ModuleBoundary'
+import { libraryHash } from '../features/desks/workspace.mjs'
 import { mainPrograms } from '../features/desks/profile'
 import { localize } from '../js/overview.mjs'
 import { useDebounced, useTaskPage } from '../hooks'
+import { useListChange, useRetainedPage, useChangeMark } from '../features/desks/feedback'
 import { Badges, Verdict, TaskDialog } from './TaskDialog'
 import { Failure, Formula, Loading, RunLink } from './Common'
 
 const MapBoard = lazy(() => import('./ResearchMap'))
 
-function LemmaRow({ gap, programs, openGap }) {
+function LemmaRow({ gap, programs, openGap, stale }) {
+  const mark = useChangeMark(
+    JSON.stringify([gapStatus(gap).label, gap.latest?.run_id, gap.latest?.run_attempt, gap.latest?.verdict]),
+  )
   const title = programs.get(programOf(gap, programs))
   return (
-    <tr>
+    <tr data-task-row={gap.id} ref={mark}>
       <td>
         <code className="statement-id">{gap.id}</code>
-        <button className="statement-link" type="button" onClick={() => openGap(gap.id)}>
+        <button
+          className="statement-link"
+          type="button"
+          aria-haspopup="dialog"
+          onClick={(e) => {
+            e.currentTarget.focus({ preventScroll: true })
+            openGap(gap.id)
+          }}
+        >
           <Formula>{localize(gap.plain_statement, lang) || gap.id}</Formula>
         </button>
         <Badges gap={gap} inline />
@@ -31,6 +44,9 @@ function LemmaRow({ gap, programs, openGap }) {
       </td>
       <td>
         <Verdict gap={gap} />
+        {!stale && gap.parallel === true && assigned(gap) && canClaim(gap) && (
+          <span className="row-context parallel-claim">{tr('可并行领取', 'Parallel claims open')}</span>
+        )}
       </td>
       <td>{gap.latest ? <RunLink run={gap.latest} label={strings.latestRun} /> : strings.noRun}</td>
     </tr>
@@ -45,108 +61,151 @@ const states = {
   available: tr('可领取', 'Available'),
 }
 
-function LemmaTable({ programs, filters, update, openGap, disclosure }) {
-  const [expanded, setExpanded] = useState(false)
+export function LemmaTable({ programs, filters, update, openGap, disclosure, standalone = false }) {
+  const [expanded, setExpanded] = useState(standalone)
   const q = useDebounced(filters.q.trim().slice(0, 500))
-  const query = useTaskPage({ ...filters, q }, expanded)
-  const { data } = query
+  const waiting = q !== filters.q.trim()
+  const query = useTaskPage({ ...filters, q }, expanded && !waiting)
+  const data = useRetainedPage(
+    waiting ? null : query.data,
+    JSON.stringify([filters.state, filters.program, filters.q]),
+  )
+  const list = useListChange(data?.page)
+  const pendingPage = data && data.page !== filters.page
   const page = data?.page ?? filters.page
   const max = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE))
   const first = (page - 1) * PAGE_SIZE + 1
-  const changePage = (page) => update({ page })
-  return (
-    <details className="desk-disclosure" ref={disclosure} onToggle={(e) => setExpanded(e.currentTarget.open)}>
-      <summary>{tr('展开全站引理总表', 'Browse all lemmas')}</summary>
-      <div className="desk">
-        <div className="filters">
-          <label className="search-field" htmlFor="lemma-search">
-            <span>{tr('搜索引理', 'Search lemmas')}</span>
-            <input
-              id="lemma-search"
-              type="search"
-              spellCheck={false}
-              value={filters.q}
-              onChange={(e) => update({ q: e.target.value })}
-              placeholder={tr('引理编号、关键字或 Lean 命题', 'Lemma ID, keyword or Lean statement')}
-            />
-          </label>
-          <label className="state-field" htmlFor="lemma-state">
-            <span>{tr('证明状态', 'Proof status')}</span>
+  const changePage = (page) => (page === filters.page && query.isError ? query.refetch() : update({ page }))
+  const content = (
+    <div className="desk">
+      <div className="filters">
+        <label className="search-field" htmlFor="lemma-search">
+          <span>{tr('搜索引理', 'Search lemmas')}</span>
+          <input
+            id="lemma-search"
+            type="search"
+            spellCheck={false}
+            value={filters.q}
+            onChange={(e) => update({ q: e.target.value })}
+            maxLength={500}
+            placeholder={tr('引理编号、关键字或 Lean 命题', 'Lemma ID, keyword or Lean statement')}
+          />
+        </label>
+        <label className="state-field" htmlFor="lemma-state">
+          <span>{tr('证明状态', 'Proof status')}</span>
+          <select id="lemma-state" value={filters.state} onChange={(e) => update({ state: e.target.value })}>
+            {Object.entries(states).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {standalone && (
+          <div className="library-count" role="status">
+            {data
+              ? tr(
+                  '共 ' + data.total.toLocaleString(locale) + ' 条引理',
+                  data.total.toLocaleString(locale) + ' results',
+                )
+              : waiting || query.isPending
+                ? tr('正在查找…', 'Searching…')
+                : '—'}
+          </div>
+        )}
+      </div>
+      {data?.gaps.length > 0 && query.isError && (
+        <Failure
+          query={query}
+          text={
+            pendingPage
+              ? tr('翻页失败，仍显示上一页内容。', 'Page unavailable. Showing the previous results.')
+              : strings.stale
+          }
+        />
+      )}
+      <table className="data-table lemma-table">
+        <thead>
+          <tr>
+            <th scope="col">{tr('命题', 'Statement')}</th>
+            <th scope="col">{tr('状态', 'Status')}</th>
+            <th scope="col">{tr('证据', 'Evidence')}</th>
+          </tr>
+        </thead>
+        <tbody ref={list} id="lemma-rows" aria-busy={waiting || query.isFetching}>
+          {data?.gaps.length ? (
+            data.gaps.map((gap) => (
+              <LemmaRow
+                key={gap.id}
+                gap={gap}
+                programs={programs}
+                openGap={openGap}
+                stale={query.isError || pendingPage}
+              />
+            ))
+          ) : (
+            <tr>
+              <td colSpan="3" className="empty-state">
+                {waiting || query.isPending ? (
+                  <Loading />
+                ) : query.isError ? (
+                  <Failure query={query} />
+                ) : (
+                  strings.empty
+                )}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <nav className="pagination" aria-label={tr('页码', 'Pages')}>
+        <span id="lemma-page-range" role="status">
+          {pendingPage && query.isFetching && (
+            <span className="sr-only">{tr('正在加载目标页。', 'Loading requested page.')} </span>
+          )}
+          {data?.total ? strings.pageRange(first, first + data.gaps.length - 1, data.total) : ''}
+        </span>
+        <div className="page-controls">
+          <button
+            id="lemma-prev"
+            type="button"
+            disabled={page <= 1 || query.isFetching}
+            onClick={() => changePage(page - 1)}
+          >
+            {tr('上一页', 'Previous')}
+          </button>
+          <label className="page-jump">
+            <span className="sr-only">{tr('页码', 'Page')}</span>
             <select
-              id="lemma-state"
-              value={filters.state}
-              onChange={(e) => update({ state: e.target.value })}
+              id="lemma-page"
+              disabled={max === 1 || query.isFetching}
+              value={page}
+              onChange={(e) => changePage(Number(e.target.value))}
             >
-              {Object.entries(states).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
+              {Array.from({ length: max }, (_, i) => (
+                <option value={i + 1} key={i}>
+                  {i + 1}
                 </option>
               ))}
             </select>
           </label>
+          <button
+            id="lemma-next"
+            type="button"
+            disabled={page >= max || query.isFetching}
+            onClick={() => changePage(page + 1)}
+          >
+            {tr('下一页', 'Next')}
+          </button>
         </div>
-        {data?.gaps.length > 0 && query.isError && <Failure query={query} text={strings.stale} />}
-        <table className="data-table lemma-table">
-          <thead>
-            <tr>
-              <th scope="col">{tr('命题', 'Statement')}</th>
-              <th scope="col">{tr('状态', 'Status')}</th>
-              <th scope="col">{tr('证据', 'Evidence')}</th>
-            </tr>
-          </thead>
-          <tbody id="lemma-rows" aria-busy={query.isFetching}>
-            {data?.gaps.length ? (
-              data.gaps.map((gap) => (
-                <LemmaRow key={gap.id} gap={gap} programs={programs} openGap={openGap} />
-              ))
-            ) : (
-              <tr>
-                <td colSpan="3" className="empty-state">
-                  {query.isError ? <Failure query={query} /> : query.isPending ? <Loading /> : strings.empty}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        <nav className="pagination" aria-label={tr('页码', 'Pages')}>
-          <span id="lemma-page-range" role="status">
-            {data?.total ? strings.pageRange(first, first + data.gaps.length - 1, data.total) : ''}
-          </span>
-          <div className="page-controls">
-            <button
-              id="lemma-prev"
-              type="button"
-              disabled={page <= 1 || query.isFetching}
-              onClick={() => changePage(page - 1)}
-            >
-              {tr('上一页', 'Previous')}
-            </button>
-            <label className="page-jump">
-              <span className="sr-only">{tr('页码', 'Page')}</span>
-              <select
-                id="lemma-page"
-                disabled={max === 1}
-                value={page}
-                onChange={(e) => changePage(Number(e.target.value))}
-              >
-                {Array.from({ length: max }, (_, i) => (
-                  <option value={i + 1} key={i}>
-                    {i + 1}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              id="lemma-next"
-              type="button"
-              disabled={page >= max || query.isFetching}
-              onClick={() => changePage(page + 1)}
-            >
-              {tr('下一页', 'Next')}
-            </button>
-          </div>
-        </nav>
-      </div>
+      </nav>
+    </div>
+  )
+  if (standalone) return content
+  return (
+    <details className="desk-disclosure" ref={disclosure} onToggle={(e) => setExpanded(e.currentTarget.open)}>
+      <summary>{tr('展开全站引理总表', 'Browse all lemmas')}</summary>
+      {content}
     </details>
   )
 }
@@ -235,7 +294,9 @@ function RoutePanel({ id, title, panel, counts, openGap }) {
 export function Research({ profile, query, map, children }) {
   const overview = query.data
   const [mapMode, setMapMode] = useState(null)
-  const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get('lemma'))
+  const [selected, setSelected] = useState(() =>
+    topic ? new URLSearchParams(location.search).get('lemma') : null,
+  )
   const [filters, setFilters] = useState({ q: '', state: 'all', program: '', page: 1 })
   const disclosure = useRef(null)
   const programs = useMemo(() => {
@@ -249,6 +310,10 @@ export function Research({ profile, query, map, children }) {
   }
   const showMatches = useCallback(
     (q) => {
+      if (!topic) {
+        location.hash = libraryHash({ q })
+        return
+      }
       update({ program: '', q, state: 'all' })
       if (!disclosure.current) return
       disclosure.current.open = true
@@ -285,9 +350,6 @@ export function Research({ profile, query, map, children }) {
           </div>
           {!topic && (
             <div className="heading-links">
-              <a className="text-link" href={'/research-changes?lang=' + lang}>
-                {tr('研究路线变更记录', 'Research change history')}
-              </a>
               <a className="text-link" href={repository + '/blob/main/research/ROADMAP.md'}>
                 {tr('查看完整路线', 'Read the full roadmap')} ↗
               </a>
@@ -318,15 +380,21 @@ export function Research({ profile, query, map, children }) {
             )}
           </ModuleBoundary>
         )}
-        <ModuleBoundary version={overview?.catalogue_revision}>
-          <LemmaTable
-            programs={programs}
-            filters={filters}
-            update={update}
-            disclosure={disclosure}
-            openGap={setSelected}
-          />
-        </ModuleBoundary>
+        {topic ? (
+          <ModuleBoundary version={overview?.catalogue_revision}>
+            <LemmaTable
+              programs={programs}
+              filters={filters}
+              update={update}
+              disclosure={disclosure}
+              openGap={setSelected}
+            />
+          </ModuleBoundary>
+        ) : (
+          <a className="map-library-link" href="#library">
+            {tr('在引理库查看全部命题', 'Browse all lemmas')} →
+          </a>
+        )}
       </section>
       <ModuleBoundary version={selected}>
         <TaskDialog id={selected} onClose={() => setSelected(null)} programs={programs} />

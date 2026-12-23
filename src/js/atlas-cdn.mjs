@@ -164,9 +164,11 @@ export function cdnAtlasLoader() {
     const hash = atlas[part]
     const folder = atlas.environment === 'production' ? 'prod' : 'staging'
     const delta = part === 'delta'
+    const origin =
+      import.meta.env?.MODE === 'local-preview' && folder === 'prod' ? '' : 'https://static.goldbach.tech'
     const url = delta
       ? '/api/atlas-delta?sha256=' + hash
-      : `https://static.goldbach.tech/assets/site/${folder}/atlas/v1/${hash}.gz`
+      : `${origin}/assets/site/${folder}/atlas/v1/${hash}.gz`
     const last = cache.get(part)
     if (last?.url === url) return last.data
     const data = await transfer(url, hash, delta, signal)

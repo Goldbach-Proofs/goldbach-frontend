@@ -109,8 +109,23 @@ function arrangeFields(nodes) {
       unit: 1 / disk.r,
       total: items.length,
       linked: items.filter((n) => n.linked).length,
+      proved: items.filter((n) => n.state === 'proved').length,
+      linkedProved: items.filter((n) => n.linked && n.state === 'proved').length,
     }
   })
+}
+
+// Shared radius of the static canvas track and its short foreground sweep.
+export function sectorRim(radius, scale = 1) {
+  return radius + Math.min(radius * 0.065, 3.5 / scale)
+}
+
+// The ring, field label and keyboard hint always describe the same population.
+export function sectorTally(sector, linkedOnly) {
+  const total = linkedOnly ? sector.linked : sector.total
+  const proved = linkedOnly ? sector.linkedProved : sector.proved
+  const fraction = total && sector.field !== 'external' ? proved / total : null
+  return { total, proved, fraction }
 }
 
 // Preserve the original map's geography. Each region reserves a strip for

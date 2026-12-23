@@ -12,6 +12,8 @@ import {
   Crosshair,
   Expand,
   Minus,
+  MoonStar,
+  Sun,
   Plus,
   Scan,
   Shrink,
@@ -22,7 +24,14 @@ import {
 import { lang, locale, topic, tr } from '../js/config.mjs'
 import { AtlasVersionError, loadAtlas } from '../js/atlas-data.mjs'
 import { AtlasDeltaError, atlasDescriptor } from '../js/atlas-cdn.mjs'
-import { atlasGraph, atlasLayout, searchAtlas, traceAtlas } from '../js/atlas-layout.mjs'
+import {
+  atlasGraph,
+  atlasLayout,
+  searchAtlas,
+  sectorRim,
+  sectorTally,
+  traceAtlas,
+} from '../js/atlas-layout.mjs'
 import { fitFocus, maxZoom } from '../js/atlas-camera.mjs'
 import { mountAtlas } from '../js/atlas-canvas.mjs'
 import { localize } from '../js/overview.mjs'
@@ -134,7 +143,14 @@ function Detail({ focus, field, deep, toggle, openGap, close, pick, compact, sho
           </button>
         )}
         {node.state !== 'external' && (
-          <button type="button" onClick={() => openGap(node.id)}>
+          <button
+            type="button"
+            data-pin-id={node.id}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true })
+              openGap(node.id)
+            }}
+          >
             {tr('查看详情', 'View details')} <ArrowUpRight size={16} />
           </button>
         )}
@@ -327,15 +343,48 @@ function Hover({ hover, field, width, height }) {
   )
 }
 
+// Stroke only the verified portion. Movement never alters hit testing or
+// forces an extra paint of the catalogue.
+function FieldSweep({ sector, restricted }) {
+  const { fraction } = sectorTally(sector, restricted)
+  if (!fraction) return null
+  const { x, y, radius } = sector
+  return (
+    <svg className="atlas-sweep" aria-hidden="true">
+      <circle
+        cx={x}
+        cy={y}
+        r={sectorRim(radius)}
+        transform={'rotate(-90 ' + x + ' ' + y + ')'}
+        pathLength="1"
+        strokeDasharray="1 1"
+        strokeDashoffset={1 - fraction}
+      />
+    </svg>
+  )
+}
+
+function fieldSummary(s, restricted) {
+  const { total, proved, fraction } = sectorTally(s, restricted)
+  if (fraction === null)
+    return s.field === 'external' ? labels.external + ' · ' + fmt(total) : tr('暂无引理', 'No lemmas')
+  return labels.proved + ' ' + fmt(proved) + ' / ' + fmt(total) + ' · ' + (fraction * 100).toFixed(1) + '%'
+}
+
 function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, openGap, updating }) {
   const [plot, width, height] = usePlotSize([0, 0])
   const canvas = useRef(null)
   const trails = useRef(null)
   const sparks = useRef(null)
   const preview = useRef(null)
+  const cursor = useRef(null)
   const engine = useRef(null)
   const savedCamera = useRef(null)
   const [edges, setEdges] = useState(true)
+  const [night, setNight] = useState(true)
+  const changeSky = night
+    ? tr('切换到浅色图底', 'Switch to light map')
+    : tr('切换到星空图底', 'Switch to night map')
   const [scale, setScale] = useState(1)
   const [linkedOnly, setLinkedOnly] = useState(false)
   const [filter, setFilter] = useState('all')
@@ -363,6 +412,7 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
   const fit = useMemo(() => fitFocus(layout, focus), [layout, focus])
   const minScale = fit ? +fit.min.toFixed(3) : 1
   const highlight = scale === 1 && !current && !searching ? field : null
+  const activeSector = highlight && layout?.sectors.find((s) => s.field === highlight)
   const view = useMemo(
     () => ({ matches, focus, fit, edges, deep, motion, full, searching, highlight, linkedOnly: restricted }),
     [matches, focus, fit, edges, deep, motion, full, searching, highlight, restricted],
@@ -399,6 +449,7 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
         trails: trails.current,
         particles: sparks.current,
         preview: preview.current,
+        cursor: cursor.current,
       },
       layout,
       view,
@@ -419,6 +470,12 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
       engine.current = null
     }
   }, [layout])
+  useLayoutEffect(() => {
+    const container = plot.current
+    const pulse = (event) => engine.current?.pulse(event.target.dataset.pinId)
+    container.addEventListener('goldbach:detail-return', pulse)
+    return () => container.removeEventListener('goldbach:detail-return', pulse)
+  }, [plot])
   useLayoutEffect(() => {
     engine.current?.update(view)
   }, [view, layout])
@@ -442,6 +499,8 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
     ? { correlation: tr('全部引理', 'All lemmas'), external: labels.external }
     : { ...Object.fromEntries(programs), other: tr('其他方向', 'Other areas'), external: labels.external }
   const shortNames = { ...names }
+  if (width < 305) shortNames.external = tr('外部', 'Ext.')
+  else if (width < 390 && lang === 'en') shortNames.external = 'Ext.'
   if (!topic) {
     if (width < 920) shortNames.grh = tr(width < 355 ? '黎曼' : '黎曼与素数', 'GRH')
     if (width < 500) shortNames.correlation = tr('二元加法', 'Additive')
@@ -452,7 +511,12 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
   }
   const fullLabel = full ? tr('退出全屏', 'Exit full screen') : tr('全屏查看', 'Full screen')
   return (
-    <section className="atlas" data-updating={updating} aria-label={tr('全站引理与依赖', 'Lemma atlas')}>
+    <section
+      className="atlas"
+      data-sky={night ? 'night' : 'paper'}
+      data-updating={updating}
+      aria-label={tr('全站引理与依赖', 'Lemma atlas')}
+    >
       <div className="atlas-header">
         <span className="atlas-count">
           <b>{fmt(counts.total)}</b> {tr('条引理', 'lemmas')}
@@ -533,6 +597,10 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
           <canvas ref={preview} className="atlas-preview" hidden />
           <canvas ref={trails} className="atlas-motion" />
           <canvas ref={sparks} className="atlas-sparks" />
+          <span className="atlas-point-ring" ref={cursor} hidden />
+          {activeSector && motion && (
+            <FieldSweep key={activeSector.field} sector={activeSector} restricted={restricted} />
+          )}
         </div>
         {scale === 1 && !current && layout && (
           <div className="atlas-fields">
@@ -543,7 +611,9 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
                 key={s.field}
                 data-sector={s.field}
                 style={s.label}
-                title={names[s.field]}
+                data-lit={highlight === s.field || undefined}
+                title={names[s.field] + ' · ' + fieldSummary(s, restricted)}
+                aria-description={fieldSummary(s, restricted)}
                 onPointerEnter={(e) => {
                   if (e.pointerType !== 'touch') setField(s.field)
                 }}
@@ -640,26 +710,40 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, op
               ),
           )}
         </div>
-        <div className="atlas-tip" data-active={focus || matches || updating ? true : undefined}>
+        <div
+          className="atlas-tip"
+          data-active={focus || matches || updating || activeSector ? true : undefined}
+        >
           {updating
             ? tr('地图更新中，当前显示上一版', 'Updating the map. Showing the previous version.')
-            : focus
-              ? tr('已聚焦', 'In focus') + ' · ' + fmt(focus.nodes.size)
-              : matches
-                ? tr('已高亮', 'Highlighted') + ' · ' + fmt(matches.size)
-                : route
-                  ? groupCaption(names, route)
-                  : !topic && scale === 1
-                    ? tr(
-                        '大圈是研究方向，小圈是路线 · 双击放大',
-                        'Outer circles group areas, inner circles group routes · Double-click to zoom',
-                      )
-                    : tr(
-                        '点击路线名查看整组 · 悬停引理追踪依赖',
-                        'Click a route name to frame the group · Hover a point to trace links',
-                      )}
+            : activeSector
+              ? fieldSummary(activeSector, restricted)
+              : focus
+                ? tr('已聚焦', 'In focus') + ' · ' + fmt(focus.nodes.size)
+                : matches
+                  ? tr('已高亮', 'Highlighted') + ' · ' + fmt(matches.size)
+                  : route
+                    ? groupCaption(names, route)
+                    : !topic && scale === 1
+                      ? tr(
+                          '外环显示通过比例 · 选择方向或双击放大',
+                          'Rings show proved shares · Select an area or double-click to zoom',
+                        )
+                      : tr(
+                          '点击路线名查看整组 · 悬停引理追踪依赖',
+                          'Click a route name to frame the group · Hover a point to trace links',
+                        )}
         </div>
         <div className="atlas-zoom">
+          <button
+            type="button"
+            className="atlas-theme"
+            title={changeSky}
+            aria-label={changeSky}
+            onClick={() => setNight(!night)}
+          >
+            {night ? <Sun size={17} /> : <MoonStar size={17} />}
+          </button>
           <button
             type="button"
             aria-label={tr('缩小', 'Zoom out')}
@@ -809,9 +893,18 @@ export function LemmaAtlas({ overviewQuery, programs, visible, openGuide, ...pro
       <div className="atlas atlas-loading" role="alert">
         <Scan size={32} aria-hidden="true" />
         <span>{message}</span>
-        <button type="button" onClick={waiting ? openGuide : () => refetch()}>
-          {waiting ? tr('查看路线导览', 'Browse routes') : tr('重试', 'Retry')}
-        </button>
+        <div className="atlas-recovery">
+          {!waiting && (
+            <button type="button" onClick={() => refetch()}>
+              {tr('重试', 'Retry')}
+            </button>
+          )}
+          {(!topic || waiting) && (
+            <button type="button" onClick={openGuide}>
+              {tr('查看路线导览', 'Browse routes')}
+            </button>
+          )}
+        </div>
       </div>
     )
   }

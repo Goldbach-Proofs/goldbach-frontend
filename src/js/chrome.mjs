@@ -87,6 +87,7 @@ export function initPromptControls() {
     }
     openParticipationAnchor()
     window.addEventListener('hashchange', openParticipationAnchor)
+    return () => window.removeEventListener('hashchange', openParticipationAnchor)
   }
 }
 
@@ -113,25 +114,35 @@ export function initDesktopChrome(clearFocus) {
   placeAll()
   document.fonts?.ready.then(placeAll)
 
-  for (const dialog of document.querySelectorAll('dialog')) {
-    dialog.addEventListener('click', (event) => {
-      if (event.target !== dialog || !event.detail) return
-      const box = dialog.getBoundingClientRect()
-      if (
-        event.clientX < box.left ||
-        event.clientX > box.right ||
-        event.clientY < box.top ||
-        event.clientY > box.bottom
-      )
-        dialog.close()
-    })
-  }
+  // Dialogs can mount after navigation.
+  document.addEventListener('click', (event) => {
+    const dialog = event.target
+    if (dialog.tagName !== 'DIALOG' || !dialog.open || !event.detail) return
+    const box = dialog.getBoundingClientRect()
+    if (
+      event.clientX < box.left ||
+      event.clientX > box.right ||
+      event.clientY < box.top ||
+      event.clientY > box.bottom
+    )
+      dialog.close()
+  })
 
   document.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+    if (
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      document.querySelector('dialog[open]')
+    )
+      return
     const typing = event.target.closest?.('input, textarea, select, [contenteditable]')
     if (event.key === '/' && !typing) {
-      const search = document.getElementById('track-search') || document.getElementById('rm-search')
+      const search =
+        document.getElementById('track-search') ||
+        document.getElementById('rm-search') ||
+        document.getElementById('lemma-search')
       if (!search || !search.offsetParent) return
       event.preventDefault()
       search.focus({ preventScroll: true })
@@ -179,6 +190,7 @@ export function initDesktopChrome(clearFocus) {
     }
   }
 
+  if (masthead?.classList.contains('workspace-head')) return
   const spied = [...document.querySelectorAll('#site-nav a[href^="#"]')]
     .map((link) => {
       const ids = [

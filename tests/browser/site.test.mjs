@@ -7,7 +7,8 @@ import { fitFocus } from '../../src/js/atlas-camera.mjs'
 import { atlasGraph, atlasLayout, traceAtlas } from '../../src/js/atlas-layout.mjs'
 import { mockAtlas, mockBackend, overview, task } from './fixtures.mjs'
 
-const test = partition(register, process.env.BROWSER_SHARD)
+// The CLI timeout also covers the whole file. Limit individual cases separately.
+const test = partition((name, fn) => register(name, { timeout: 60000 }, fn), process.env.BROWSER_SHARD)
 let server, browser, base
 before(async () => {
   server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })

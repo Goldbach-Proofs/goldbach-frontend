@@ -69,7 +69,7 @@ jobs:
           VITE_WEB_FRAGMENTS: 'false'
           CHROME_PATH: /usr/bin/google-chrome
           BROWSER_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
-        run: node --test --test-timeout=60000 tests/browser/*.test.mjs
+        run: node --test --test-timeout=240000 tests/browser/*.test.mjs
 
   # Keep the release monitors' stable check name. A failed or skipped matrix
   # must fail the gate rather than silently skipping a required check.

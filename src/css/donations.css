@@ -63,7 +63,7 @@
 
 /* 固定高度的内滚动区：首页只多占一屏 24rem，条目再多也不拉长页面。 */
 .donations-scroll {
-  max-height: 24rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  max-height: 24rem; overflow-y: auto; scrollbar-gutter: stable;
   padding-inline-end: .25rem; border-radius: var(--r-sm);
 }
 .donations-scroll .donations-feed { margin: 0; }

@@ -38,10 +38,11 @@ const sitePages = navigation(lang, inDesk)
 // Nested desks share the site links, but have their own research anchors and task API.
 function topicNavigation(profile) {
   const pages = { ...sitePages }
-  for (const id of ['lemmas', 'join', 'contribute', 'community', 'records']) {
+  for (const id of ['lemmas', 'join', 'contribute', 'community', 'records', 'donations']) {
     pages[id] = { ...pages[id], href: '#' + id }
   }
   if (profile.features.rankings) {
+    pages['site-rankings'] = { ...pages['site-rankings'], href: '#site-rankings' }
     pages.rankings = {
       ...pages.rankings,
       href: '#rankings',

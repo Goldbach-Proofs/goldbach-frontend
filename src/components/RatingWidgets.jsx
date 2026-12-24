@@ -5,9 +5,15 @@ import { invalidateTasks } from '../api/tasks.mjs'
 import { fetchTaskRating, submitTaskRating } from '../js/api.mjs'
 import {
   RATING_FEEDBACK_MAX_CHARS,
+  TASK_RATING_MAX_TAGS,
+  TASK_RATING_TAG_KEYS,
+  buildTaskRatingPayload,
   feedbackCharLength,
-  normalizeFeedbackInput,
+  normalizeRatingTags,
   ratingSummaryBadge,
+  ratingTagCounts,
+  ratingTagLabel,
+  toggleRatingTag,
 } from '../js/tasks.mjs'
 import { useFrontend } from '../hooks'
 import { Failure } from './Common'
@@ -83,6 +89,7 @@ export function StarDistribution({ summary }) {
   const info = ratingSummaryBadge(summary)
   const dist = summary?.distribution || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
   const total = info.count
+  const tagCounts = ratingTagCounts(summary)
   return (
     <div className="rating-dist-box">
       <div className="rating-dist-head">
@@ -115,6 +122,16 @@ export function StarDistribution({ summary }) {
           )
         })}
       </div>
+      {tagCounts.length > 0 && (
+        <div className="rating-tag-counts" aria-label={tr('评价标签统计', 'Rating tag counts')}>
+          {tagCounts.map((item) => (
+            <span className="rating-tag-pill is-readonly" key={item.key}>
+              <span>{item.label}</span>
+              <b>{item.count}</b>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -139,17 +156,20 @@ export function TaskRatingForm({ taskId, initialSummary, initialMyRating, viewer
   const [stars, setStars] = useState(() => Number(existing?.stars || 0))
   const [hover, setHover] = useState(0)
   const [feedback, setFeedback] = useState(() => String(existing?.feedback || ''))
+  const [tags, setTags] = useState(() => normalizeRatingTags(existing?.tags))
   const [notice, setNotice] = useState('')
   const [hydratedKey, setHydratedKey] = useState('')
+  const existingTagsKey = normalizeRatingTags(existing?.tags).join(',')
 
   useEffect(() => {
-    const syncKey = `${taskId}:${existing?.id || 'none'}:${existing?.updated_at || 0}`
+    const syncKey = `${taskId}:${existing?.id || 'none'}:${existing?.updated_at || 0}:${existingTagsKey}`
     if (syncKey !== hydratedKey) {
       setHydratedKey(syncKey)
       setStars(Number(existing?.stars || 0))
       setFeedback(String(existing?.feedback || ''))
+      setTags(normalizeRatingTags(existing?.tags))
     }
-  }, [taskId, existing?.id, existing?.updated_at, existing?.stars, existing?.feedback, hydratedKey])
+  }, [taskId, existing?.id, existing?.updated_at, existing?.stars, existing?.feedback, existingTagsKey, hydratedKey])
 
   const mutation = useMutation({
     mutationFn: (payload) => submitTaskRating(taskId, payload),
@@ -202,10 +222,7 @@ export function TaskRatingForm({ taskId, initialSummary, initialMyRating, viewer
       return
     }
     setNotice('')
-    mutation.mutate({
-      stars,
-      feedback: normalizeFeedbackInput(feedback),
-    })
+    mutation.mutate(buildTaskRatingPayload({ stars, feedback, tags }))
   }
 
   return (
@@ -281,6 +298,49 @@ export function TaskRatingForm({ taskId, initialSummary, initialMyRating, viewer
               {activeStars ? STAR_LABELS[lang][activeStars] : tr('点击星星打分', 'Click stars to rate')}
             </span>
           </div>
+        </div>
+
+        <div className="rating-tags-field">
+          <div className="rating-tags-head">
+            <span>{tr('快捷标签（选填，最多 3 个）', 'Quick tags (optional, up to 3)')}</span>
+            <span className="rating-char-counter">
+              {tags.length} / {TASK_RATING_MAX_TAGS}
+            </span>
+          </div>
+          <div
+            className="rating-tags-picker"
+            role="group"
+            aria-label={tr('选择快捷标签', 'Select quick tags')}
+          >
+            {TASK_RATING_TAG_KEYS.map((key) => {
+              const selected = tags.includes(key)
+              const atLimit = !selected && tags.length >= TASK_RATING_MAX_TAGS
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={selected}
+                  className={'rating-tag-btn' + (selected ? ' is-selected' : '')}
+                  disabled={!authenticated || mutation.isPending || atLimit}
+                  onClick={() => {
+                    setTags((prev) => toggleRatingTag(prev, key))
+                    setNotice('')
+                    if (mutation.error) mutation.reset()
+                  }}
+                >
+                  {ratingTagLabel(key)}
+                </button>
+              )
+            })}
+          </div>
+          {authenticated && tags.length >= TASK_RATING_MAX_TAGS && (
+            <span className="rating-tags-hint">
+              {tr(
+                `最多选择 ${TASK_RATING_MAX_TAGS} 个标签，取消已选标签后可更换。`,
+                `Up to ${TASK_RATING_MAX_TAGS} tags selected. Deselect one to change.`,
+              )}
+            </span>
+          )}
         </div>
 
         <label className="rating-feedback-field">

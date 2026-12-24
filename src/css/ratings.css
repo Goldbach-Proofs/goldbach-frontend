@@ -520,6 +520,80 @@
   color: var(--muted, #5c665f);
 }
 
+.rating-tag-counts,
+.rating-tags-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+}
+
+.rating-tag-pill,
+.rating-tag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.24rem 0.64rem;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(20, 36, 30, 0.16));
+  background: var(--sheet, #fffdf8);
+  color: var(--ink, #17211c);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+.rating-tag-pill b {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-xs);
+  padding: 0.02rem 0.38rem;
+  border-radius: 999px;
+  background: var(--surface-inset, rgba(20, 36, 30, 0.08));
+  color: var(--muted, #5c665f);
+}
+
+.rating-tags-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.rating-tags-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.rating-tag-btn {
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.rating-tag-btn:hover:not(:disabled) {
+  border-color: var(--blue, #204136);
+}
+
+.rating-tag-btn.is-selected {
+  background: var(--blue, #204136);
+  border-color: var(--blue, #204136);
+  color: #fffdf8;
+  font-weight: 600;
+}
+
+.rating-tag-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rating-tags-hint {
+  font-size: var(--text-sm);
+  color: var(--muted, #5c665f);
+}
+
 .rating-auth-banner {
   display: flex;
   justify-content: space-between;
@@ -731,6 +805,20 @@
 :root[data-theme='dark'] .ratings-pill.is-active b {
   background: rgba(20, 36, 30, 0.22);
   color: #14241e;
+}
+
+:root[data-theme='dark'] .rating-tag-btn.is-selected {
+  background: var(--desk-gold, #e3c580);
+  color: #14241e;
+  border-color: var(--desk-gold, #e3c580);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .rating-tag-btn.is-selected {
+    background: var(--desk-gold, #e3c580);
+    color: #14241e;
+    border-color: var(--desk-gold, #e3c580);
+  }
 }
 
 @media (max-width: 960px) {

@@ -29,6 +29,7 @@ import { pacer, sharpness } from '../../js/frames.mjs'
 import { createSky } from './prelude-sky.mjs'
 import hua from './Hua_Luogeng_1956.jpg'
 import chen from './Chen_Jingrun.jpg'
+import chenReading from './chen-reading.jpg'
 import {
   pairPage,
   primePairs,
@@ -47,22 +48,25 @@ const shortSteps = tr(['猜想', '华罗庚', '陈景润', '徐迟', '路线'], 
 const routeChapter = chapters.length - 1
 const reportage = 'https://www.163.com/dy/article/F1HBHO1I0511C3KH.html'
 
-function Reportage({ portrait }) {
+function Reportage() {
   return (
     <article className="reportage">
       <figure className="reportage-portrait">
         <img
-          src={portrait.photo}
-          alt={tr('青年陈景润肖像', 'Portrait of the young Chen Jingrun')}
+          src={chenReading}
+          width="500"
+          height="384"
+          alt={tr('陈景润在书架前翻阅书籍', 'Chen Jingrun reading at a desk in front of bookshelves')}
           decoding="async"
+          fetchPriority="low"
         />
         <figcaption>
           <a
-            href={'https://commons.wikimedia.org/wiki/File:' + portrait.file}
+            href="https://bjb.cas.cn/tbzt2016/dnzt/sd/jdwz/202007/t20200730_5648092.html"
             target="_blank"
             rel="noopener noreferrer"
           >
-            {portrait.credit}
+            {tr('陈景润读书照 · 图源：中国科学院', 'Chen Jingrun reading · Chinese Academy of Sciences')}
           </a>
         </figcaption>
       </figure>
@@ -651,7 +655,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
             <HistoryFrame entry={archive[1]} />
           </div>
           <div {...scene(3, 'prelude-reportage')}>
-            <Reportage portrait={archive[1]} />
+            <Reportage />
           </div>
           <div {...scene(routeChapter, 'prelude-network')}>
             <div className="prelude-map-heading">

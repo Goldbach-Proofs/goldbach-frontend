@@ -258,7 +258,7 @@ function Start({ data, site, profile }) {
         </section>
         <aside className="watch-aside">
           <h2>{tr('也可以从这里入手', 'Other ways to begin')}</h2>
-          {['try', 'groups', 'library', 'contribute'].map((key) => (
+          {['groups', 'library', 'contribute'].map((key) => (
             <a key={key} href={pages[key].href}>
               <span>
                 <strong>{pages[key].label}</strong>

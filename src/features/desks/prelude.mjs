@@ -1,26 +1,3 @@
-// Each entry is the smaller prime of an unordered pair. This is a finite
-// illustration, independent of the project's published verification records.
-export const exampleLimit = 10000
-export function primePairs(n) {
-  if (!Number.isSafeInteger(n) || n < 4 || n > exampleLimit || n % 2 !== 0) return []
-  const composite = new Uint8Array(n + 1)
-  for (let p = 2; p * p <= n; p++) {
-    if (!composite[p]) for (let q = p * p; q <= n; q += p) composite[q] = 1
-  }
-  const result = []
-  for (let p = 2; p <= n / 2; p++) {
-    if (!composite[p] && !composite[n - p]) result.push(p)
-  }
-  return result
-}
-export const pairs = primePairs(100)
-
-// Deal a sorted list across pages. Showing the first six near-identical
-// arcs for a large input would obscure every endpoint except the first.
-export function pairPage(all, page) {
-  const count = Math.ceil(all.length / 6)
-  return all.filter((_, i) => i % count === page)
-}
 export const chapters = [0, 0.385, 0.6, 0.76, 1]
 // Chapter markers are destinations only for explicit navigation. The same
 // scroll position always gives the same composition, even between chapters.
@@ -40,6 +17,8 @@ const fadeIn = [0, 0.296, 0.55, 0.738, 0.9]
 const fadeOut = [0.114, 0.43, 0.632, 0.782, 1]
 export function captionAt(p) {
   const i = chapterAt(p)
+  // Cut directly between the two historical portraits, even when scrolling backwards.
+  if (p >= chapters[1] && p <= chapters[2]) return { chapter: i, opacity: 1, y: 0 }
   const entering = p < fadeIn[i]
   const k = entering
     ? (fadeIn[i] - p) / (fadeIn[i] - cuts[i - 1])

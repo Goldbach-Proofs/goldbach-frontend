@@ -79,7 +79,7 @@ function Destination({ id, active, label, to, guide = false, children, page = si
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
         if (!route.topic && location.hash === target) {
           event.preventDefault()
-          if (target === '#try' || target === '#top') window.dispatchEvent(new Event('goldbach:revisit'))
+          if (target === '#top') window.dispatchEvent(new Event('goldbach:revisit'))
           else if (['#rankings', '#site-rankings', '#donations'].includes(target))
             document.getElementById(id)?.scrollIntoView({ behavior: 'instant', block: 'start' })
           else window.scrollTo({ top: 0, behavior: 'instant' })

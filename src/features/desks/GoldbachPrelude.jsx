@@ -13,7 +13,6 @@ import {
   MoveHorizontal,
   LibraryBig,
   ClipboardCheck,
-  RefreshCw,
 } from 'lucide-react'
 import { lang, locale, tr } from '../../js/config.mjs'
 import { GoldbachIntro, DiscussionLink } from '../../content/Introduction'
@@ -30,15 +29,7 @@ import { createSky } from './prelude-sky.mjs'
 import hua from './Hua_Luogeng_1956-color.webp'
 import chen from './Chen_Jingrun-color.webp'
 import chenReading from './chen-reading-color.webp'
-import {
-  pairPage,
-  primePairs,
-  exampleLimit,
-  chapters,
-  captionAt,
-  followScroll,
-  routePreview,
-} from './prelude.mjs'
+import { chapters, captionAt, followScroll, routePreview } from './prelude.mjs'
 
 const steps = tr(
   ['猜想', '华罗庚的讨论班', '陈景润的七年', '徐迟笔下的陈景润', '研究路线'],
@@ -223,41 +214,6 @@ export function GoldbachPrelude({ data, hash, credits }) {
   const [fieldHover, setFieldHover] = useState(null)
   const [fieldFocus, setFieldFocus] = useState(null)
   const [chapter, setChapter] = useState(0)
-  const [trying, setTrying] = useState(hash === '#try')
-  const [selected, setSelected] = useState(0)
-  function selectPair(index) {
-    if (index === selected) driver.current?.replayPair?.()
-    setSelected(index)
-  }
-  function pointAtPair(event) {
-    const el = event.currentTarget
-    const click = event.type === 'click'
-    if (!click && event.pointerType !== 'mouse') return
-    const index =
-      event.target === el ? driver.current?.pickPair?.(event.clientX, event.clientY, click ? 18 : 10) : -1
-    el.toggleAttribute('data-on-arc', index >= 0)
-    if (index >= 0) {
-      if (click) selectPair(index)
-      else setSelected(index)
-    }
-  }
-  const [n, setN] = useState(100)
-  const [field, setField] = useState('100')
-  const [page, setPage] = useState(0)
-  const all = useMemo(() => primePairs(n), [n])
-  const pageCount = Math.ceil(all.length / 6)
-  const example = useMemo(() => ({ n, pairs: pairPage(all, page) }), [n, page, all])
-  const pairs = example.pairs
-  const valid =
-    /^\d+$/.test(field) && Number(field) >= 4 && Number(field) <= exampleLimit && Number(field) % 2 === 0
-  function solve(e) {
-    e.preventDefault()
-    if (!valid) return
-    setN(Number(field))
-    setSelected(0)
-    setPage(0)
-    driver.current?.go(1, true)
-  }
   const [paused, setPaused] = useState(false)
   const level = useSyncExternalStore(subscribeEffects, effectsLevel)
   const reduced = level === 'low'
@@ -268,7 +224,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
   useLayoutEffect(() => {
     if (resume.current && !still) {
       for (const animation of panel.current.getAnimations?.({ subtree: true }) ?? []) {
-        if (['sky-dawn', 'sky-text', 'pair-answer'].includes(animation.animationName)) animation.finish()
+        if (['sky-dawn', 'sky-text'].includes(animation.animationName)) animation.finish()
       }
     }
     resume.current = still
@@ -286,14 +242,11 @@ export function GoldbachPrelude({ data, hash, credits }) {
     }
   }, [data])
   const renderState = useRef({})
-  const go = (index, practice = false) => {
-    setTrying(practice)
-    driver.current?.go(index)
-  }
+  const go = (index) => driver.current?.go(index)
   useLayoutEffect(() => {
-    renderState.current = { model, selected, still, example, highlighted, level }
+    renderState.current = { model, still, highlighted, level }
     driver.current?.refresh()
-  }, [model, selected, still, example, highlighted, level])
+  }, [model, still, highlighted, level])
 
   // Keep native scrolling, anchor navigation and browser history in charge.
   useLayoutEffect(() => {
@@ -321,7 +274,6 @@ export function GoldbachPrelude({ data, hash, credits }) {
       jump = true
     let top = 0,
       travel = 0,
-      previousExample,
       previousModel,
       previousLevel,
       due,
@@ -341,9 +293,9 @@ export function GoldbachPrelude({ data, hash, credits }) {
     function draw(time) {
       frame = 0
       if (!active || document.hidden) return
-      const { model, selected, still, example, level } = renderState.current
+      const { model, still, level } = renderState.current
       // Change the budget in place. Preserve the scroll position, dial pose,
-      // chosen pair and the user's pause setting across quality changes.
+      // and the user's pause setting across quality changes.
       if (level !== previousLevel) {
         previousLevel = level
         due = pacer(level === 'balanced' ? 50 : 120)
@@ -357,12 +309,11 @@ export function GoldbachPrelude({ data, hash, credits }) {
         return
       }
       const wanted = animate ? detail(time) : share
-      if (resized || wanted !== share || model !== previousModel || example !== previousExample) {
+      if (resized || wanted !== share || model !== previousModel) {
         share = wanted
         top = parseFloat(getComputedStyle(sticky).top) || 0
         travel = block.offsetHeight - sticky.offsetHeight
-        sky?.resize(model, example, share, level)
-        previousExample = example
+        sky?.resize(model, share, level)
         previousModel = model
         resized = false
       }
@@ -381,7 +332,6 @@ export function GoldbachPrelude({ data, hash, credits }) {
         jump = false
         const caption = captionAt(position)
         if (step !== caption.chapter) {
-          if (step === 1) setTrying(false)
           step = caption.chapter
           setChapter(step)
         }
@@ -399,7 +349,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
       if (animate) clock += elapsed * 0.001
       last = time
       const pose = orbit.tick(elapsed * 0.001, animate)
-      sky?.draw(position, clock, selected, pose, renderState.current.highlighted, animate)
+      sky?.draw(position, clock, pose, renderState.current.highlighted, animate)
       moved = false
       if (animate) wake()
     }
@@ -456,7 +406,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
     window.addEventListener('scroll', scroll, { passive: true })
     window.addEventListener('resize', measure)
     document.addEventListener('visibilitychange', scroll)
-    driver.current = { go, refresh: scroll, pickPair: sky?.pickPair, replayPair: sky?.replayPair }
+    driver.current = { go, refresh: scroll }
     measure()
     return () => {
       orbit.destroy()
@@ -473,20 +423,10 @@ export function GoldbachPrelude({ data, hash, credits }) {
 
   useLayoutEffect(() => {
     if (hash !== '#try' && hash !== '#top' && hash !== '') return
-    const reveal = () => {
-      setTrying(hash === '#try')
-      driver.current?.go(hash === '#try' ? 1 : 0, true)
-    }
-    // Only #try needs to wait for the outer section to reset its scroll.
-    // A delayed jump to zero can undo an immediate Enter on the dial.
-    const restore = restoringPosition() && !matchMedia('(prefers-reduced-motion: reduce)').matches
-    const jump = hash === '#try' && !restore ? requestAnimationFrame(reveal) : 0
-    if (!jump && !restore) reveal()
+    const reveal = () => driver.current?.go(0, true)
+    if (!restoringPosition() || matchMedia('(prefers-reduced-motion: reduce)').matches) reveal()
     window.addEventListener('goldbach:revisit', reveal)
-    return () => {
-      window.removeEventListener('goldbach:revisit', reveal)
-      cancelAnimationFrame(jump)
-    }
+    return () => window.removeEventListener('goldbach:revisit', reveal)
   }, [hash])
   const scene = (idx, cls) => ({
     className: 'prelude-scene ' + cls,
@@ -542,13 +482,13 @@ export function GoldbachPrelude({ data, hash, credits }) {
                 </a>
               </div>
             </div>
-            <button
-              type="button"
+            <div
+              role="img"
+              tabIndex={still ? undefined : 0}
               className="orbit-trigger"
               ref={planet}
               aria-describedby={still ? undefined : 'orbit-help'}
-              onClick={() => go(1, true)}
-              aria-label={tr('体验素数配对，拆分偶数 ' + n, 'Explore prime pairs for ' + n)}
+              aria-label={tr('哥德巴赫猜想，p 加 q 等于 n', 'Goldbach’s conjecture, p plus q equals n')}
             >
               <span className="prelude-equation" aria-hidden>
                 <i>p</i>
@@ -556,9 +496,6 @@ export function GoldbachPrelude({ data, hash, credits }) {
                 <i>q</i>
                 <span>=</span>
                 <i>n</i>
-              </span>
-              <span className="orbit-try">
-                {tr('试着拆分 ' + n, 'Try splitting ' + n)} <ArrowDown size={14} aria-hidden />
               </span>
               {!still && (
                 <span className="orbit-help" id="orbit-help">
@@ -569,93 +506,10 @@ export function GoldbachPrelude({ data, hash, credits }) {
                   </span>
                 </span>
               )}
-            </button>
+            </div>
           </div>
-          <div
-            {...scene(1, trying ? 'prelude-sums' : 'prelude-history')}
-            onPointerMove={trying ? pointAtPair : undefined}
-            onClick={trying ? pointAtPair : undefined}
-          >
-            {!trying ? (
-              <HistoryFrame entry={archive[0]} />
-            ) : (
-              <>
-                <div className="prelude-copy">
-                  <div className="prelude-eyebrow">
-                    {tr('素数配对 · 不计顺序', 'Prime pairs · Order ignored')}
-                  </div>
-                  <h2>
-                    {tr(
-                      n + ' 有 ' + all.length + ' 种拆法',
-                      all.length + (all.length === 1 ? ' way' : ' ways') + ' to make ' + n,
-                    )}
-                  </h2>
-                  <form className="even-picker" onSubmit={solve}>
-                    <input
-                      aria-label={tr('要拆分的偶数', 'Even number')}
-                      value={field}
-                      type="text"
-                      spellCheck="false"
-                      inputMode="numeric"
-                      maxLength={5}
-                      autoComplete="off"
-                      aria-invalid={!valid}
-                      aria-describedby="pair-help"
-                      onChange={(e) => setField(e.target.value)}
-                    />
-                    <button type="submit" disabled={!valid}>
-                      {tr('拆分', 'Split')} <ArrowRight size={15} aria-hidden />
-                    </button>
-                  </form>
-                  <p id="pair-help" aria-live="polite">
-                    {valid
-                      ? tr(
-                          '输入 4 到 10,000 的偶数，点选素数对或弧线。',
-                          'Try an even number from 4 to 10,000. Pick a pair or an arc.',
-                        )
-                      : tr('请输入 4 到 10,000 之间的偶数。', 'Enter an even number from 4 to 10,000.')}
-                  </p>
-                  <div
-                    className="prelude-options"
-                    role="group"
-                    aria-label={tr('选择一组素数', 'Select a prime pair')}
-                  >
-                    {pairs.map((p, i) => (
-                      <button
-                        key={p}
-                        type="button"
-                        aria-pressed={i === selected}
-                        onClick={() => selectPair(i)}
-                        onPointerEnter={(e) => {
-                          if (e.pointerType === 'mouse') setSelected(i)
-                        }}
-                        onFocus={() => setSelected(i)}
-                      >
-                        {p} <span>+</span> {n - p}
-                      </button>
-                    ))}
-                  </div>
-                  {all.length > 6 && (
-                    <button
-                      type="button"
-                      className="pair-more"
-                      onClick={() => {
-                        setSelected(0)
-                        setPage((page + 1) % pageCount)
-                      }}
-                    >
-                      <RefreshCw size={14} />
-                      {tr('换一组', 'Next set')} · {page + 1} / {pageCount}
-                    </button>
-                  )}
-                </div>
-                <output className="prelude-sum" aria-live="polite">
-                  <span key={n + '-' + pairs[selected]}>
-                    {pairs[selected]} + {n - pairs[selected]} = {n}
-                  </span>
-                </output>
-              </>
-            )}
+          <div {...scene(1, 'prelude-history')}>
+            <HistoryFrame entry={archive[0]} />
           </div>
           <div {...scene(2, 'prelude-history')}>
             <HistoryFrame entry={archive[1]} />
@@ -719,7 +573,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
                 key={i}
                 type="button"
                 onClick={() => go(i)}
-                aria-current={chapter === i && !(i === 1 && trying) ? 'step' : undefined}
+                aria-current={chapter === i ? 'step' : undefined}
                 aria-label={label}
               >
                 <span>0{i + 1}</span>

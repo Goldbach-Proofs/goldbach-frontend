@@ -81,7 +81,7 @@ export const groups = {
   lemmas: ['lemmas', 'library', 'status', 'ratings', 'changes'],
   updates: ['updates', 'community', 'records', 'research-story'],
   rankings: ['rankings', 'site-rankings', 'donations', 'partners'],
-  join: ['join', 'groups', 'try', 'contribute'],
+  join: ['join', 'groups', 'contribute'],
   more: ['directory', 'workshop', 'counterexample', 'ci', 'mcp', 'repository', 'discussions', 'versions'],
 }
 
@@ -98,7 +98,6 @@ export function navigation(lang, isDesk) {
     top: ['从猜想开始', 'Start with the conjecture'],
     join: ['复制提示词，和 AI 选题', 'Get a prompt for your AI'],
     groups: ['扫码进群，与成员交流', 'Find a discussion group'],
-    try: ['亲手拆分一个偶数', 'Split an even number'],
     contribute: ['检查并提交 Lean 证明', 'Check and submit a proof'],
     lemmas: ['追踪证明的依赖关系', 'Trace dependencies'],
     library: ['按题号或条件选题', 'Find a lemma to work on'],
@@ -154,7 +153,6 @@ export function navigation(lang, isDesk) {
   register('site-rankings', '全站贡献榜', 'Site leaderboard')
   register('donations', '爱发电捐款榜', 'Afdian donations', undefined, '赞助贡献榜 赞助榜 捐赠记录 supporters')
   register('partners', '合作伙伴', 'Partners', undefined, '赞助 支持 sponsor')
-  register('try', '素数体验', 'Try a number', undefined, '游戏 试试 偶数 演示 100 分解 example')
   register('join', '参与研究', 'Participate', undefined, '入门 提示词 proofmesh 加入 agent prompts')
   register('contribute', '提交证明', 'Submit a proof', undefined, 'Lean CLI')
   register('groups', '加入社区', 'Community', undefined, '加群 社区交流 群聊 QQ 微信 中心组 contact groups')

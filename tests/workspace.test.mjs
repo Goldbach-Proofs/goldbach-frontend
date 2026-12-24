@@ -86,7 +86,7 @@ test('a single directory provides bilingual links inside and outside the main de
         if (a.href.startsWith('#')) {
           assert.equal(
             deskSection(a.href),
-            ['try', 'rankings', 'site-rankings', 'donations'].includes(key) ? 'top' : key,
+            ['rankings', 'site-rankings', 'donations'].includes(key) ? 'top' : key,
           )
           assert.equal(b.href, '/?lang=' + lang + a.href)
         } else assert.equal(a.href, b.href)

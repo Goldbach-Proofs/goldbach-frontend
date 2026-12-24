@@ -46,7 +46,11 @@ test('each headline font declares exactly the characters it was built from', () 
 
 test('home headlines and page names never mix in a fallback font', () => {
   const home = read('features/desks/GoldbachPrelude.jsx')
-  const headlines = [...home.matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/g)].map((m) => m[1]).join('')
+  const headings = [...home.matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/g)].map((m) => m[1])
+  // HistoryFrame renders its h2 from the archive entries.
+  const archiveTitles = [...home.matchAll(/title: tr\('([^']+)'/g)].map((m) => m[1])
+  assert.deepEqual(archiveTitles, ['华罗庚的讨论班', '陈景润的七年'])
+  const headlines = [...headings, ...archiveTitles].join('')
   assert.ok(chinese(headlines).length > 20)
   const display = ranges('goldbach-display')
   assert.deepEqual(

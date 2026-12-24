@@ -514,7 +514,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
                 )}
               </p>
               <GoldbachIntro />
-              <OriginNote credits={credits} />
+              <OriginNote credits={credits} showOrigin={false} />
               <p className="hero-counters">
                 <b>{number(data?.desk?.sessions)}</b> {tr('次累计会话', 'agent sessions so far')}{' '}
                 <span>·</span> <b>{number(data?.available)}</b>{' '}

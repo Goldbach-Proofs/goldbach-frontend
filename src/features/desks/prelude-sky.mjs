@@ -17,7 +17,7 @@ function smooth(a, b, n) {
   return k * k * (3 - 2 * k)
 }
 
-// A single particle set forms the infinity symbol and research areas.
+// Stars gather into the research areas only as the reader leaves the historical chapters.
 // Motion is a function of scroll position, so reversing it needs no animation queue.
 export function createSky(canvas) {
   const screen = canvas.getContext('2d')
@@ -27,10 +27,6 @@ export function createSky(canvas) {
     H = 0,
     mobile = false,
     dpr = 1,
-    loopX = 0,
-    loopY = 0,
-    loopW = 0,
-    loopH = 0,
     clusters = [],
     dots
   let dark = false,
@@ -60,8 +56,6 @@ export function createSky(canvas) {
       b: random(),
       e: random(),
       index: i,
-      ux: sin(theta),
-      uy: cos(theta),
       group,
       vx: cos(theta) * speed,
       vy: sin(theta) * speed,
@@ -93,10 +87,6 @@ export function createSky(canvas) {
     if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     mobile = window.matchMedia('(max-width: 760px)').matches
-    loopX = W * 0.5
-    loopY = H * (mobile ? 0.666 : 0.713)
-    loopW = Math.min(W * (mobile ? 0.402 : 0.347), H * (mobile ? 0.47 : 0.62))
-    loopH = Math.min(loopW * (mobile ? 0.425 : 0.333), H * 0.194)
     orrery = createOrrery(ctx, W, H, mobile, model, { glow, disk, star, path, dust })
     clusters = orrery.fields
     for (const link of canvas.parentElement.querySelectorAll('.prelude-field')) {
@@ -146,12 +136,6 @@ export function createSky(canvas) {
     ctx.lineWidth = fine ? hair : w
     ctx.stroke()
   }
-  function line(x, y, x1, y1, c, w, a) {
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(x1, y1)
-    path(c, w, a)
-  }
   function disk(x, y, r, c, a) {
     ctx.fillStyle = c
     ctx.globalAlpha = clamp(a)
@@ -195,44 +179,6 @@ export function createSky(canvas) {
       ctx.fillRect(x * W + sin(t * 0.2 + i) * 2, y * H, side, side)
     }
   }
-  function infinity(t, alpha, enter, exit) {
-    const c = colors
-    const x = loopX
-    const y = lerp(loopY, clusters[1].y, exit)
-    const rx = loopW * (1 - 0.76 * exit)
-    const ry = loopH * enter * (1 - 0.68 * exit)
-    const traceY = (u) => y + ry * sin(2 * u)
-    const light = ctx.createLinearGradient(x - rx, y, x + rx, y)
-    light.addColorStop(0, c.sea)
-    light.addColorStop(0.36, c.sea)
-    light.addColorStop(0.56, c.metal)
-    light.addColorStop(1, c.metal)
-    glow(x - rx * 0.66, y, ry * 2.2, c.sea, 0.16 * alpha)
-    glow(x + rx * 0.66, y, ry * 2.2, c.metal, 0.13 * alpha)
-    // A braided lemniscate with counterposed lights. Both trails meet
-    // precisely at the crossing, independent of frame rate and scroll speed.
-    for (let strand = -budget.strands; strand <= budget.strands; strand++) {
-      ctx.beginPath()
-      for (let i = 0; i <= 192; i++) {
-        const u = (i * tau) / 192
-        const z = strand * 0.046 * sin(u)
-        ctx.lineTo(x + rx * (sin(u) + z * 0.35 * cos(5 * u + t)), traceY(u) + ry * z * sin(5 * u + t))
-      }
-      path(light, strand === 0 ? 1.4 : 0.72, alpha * (strand === 0 ? 0.89 : 0.39 - Math.abs(strand) * 0.048))
-    }
-    for (const k of [0, 1]) {
-      const color = k ? c.metal : c.sea
-      const u = t * 0.84 + 0.6 + k * pi
-      for (let i = 0; i < 28; i++) {
-        const a = u - i * 0.028
-        const xx = x + rx * sin(a),
-          yy = traceY(a)
-        line(xx, yy, x + rx * sin(a - 0.028), traceY(a - 0.028), color, 2.7 - i * 0.07, (1 - i / 28) * alpha)
-        if (!i) star(xx, yy, mobile ? 7 : 11, color, alpha)
-      }
-    }
-    star(x, traceY(0), (mobile ? 6 : 9) + 2 * cos(2 * t), c.metal, 0.83 * alpha)
-  }
   // Particles in flight draw a tail. Collect tails of about the same strength
   // and draw them in one stroke. The same goes for the turned squares of the last scene.
   const tails = new Map()
@@ -268,13 +214,8 @@ export function createSky(canvas) {
     }
     ctx.restore()
   }
-  function particles(t, enter, exit, flight) {
+  function particles(exit, flight) {
     let found = 0
-    const zoom = (enter + exit) * 0.5
-    const onLoop = enter * (1 - exit)
-    const loopTurn = t * 0.23,
-      lc = cos(loopTurn),
-      ls = sin(loopTurn)
     const c = colors
     const light = dark ? 1.16 : 1,
       depth = 0.98
@@ -287,29 +228,22 @@ export function createSky(canvas) {
       const p = points[k],
         i = p.index
       if (thin && night === 1 && i % 2) continue
-      const b = clamp(zoom + (p.a - 0.5) * 0.25 * flight)
+      const b = clamp(exit + (p.a - 0.5) * 0.25 * flight)
       const tx = W * p.a
       const ty = H * p.b
-      const ux = p.ux * lc + p.uy * ls,
-        uy = p.uy * lc - p.ux * ls
-      const scatter = (p.a - 0.5) * (p.e > 0.89 ? 1.1 : 0.26)
-      const ix = loopX + loopW * ux + loopH * scatter * uy
-      const iy = loopY + loopH * (2 * ux * uy + scatter * ux)
-      const arrive = clamp(enter + (p.b - 0.5) * 0.34 * flight * enter)
       const depart = clamp(exit + (p.a - 0.5) * 0.25 * flight * exit)
       const field = clusters[p.group]
       const longitude = p.x * field.spin - p.z * field.turn
       const frontSide = p.x * field.turn + p.z * field.spin
       const mx = field.x + field.r * (longitude * field.ca - p.y * field.sa)
       const my = field.y + field.r * (longitude * field.sa + p.y * field.ca)
-      const px = lerp(lerp(tx, ix, arrive), mx, depart) + flight * depth * W * p.vx * 0.52
-      const py = lerp(lerp(ty, iy, arrive), my, depart) + flight * depth * H * p.vy * 0.78
+      const px = lerp(tx, mx, depart) + flight * depth * W * p.vx * 0.52
+      const py = lerp(ty, my, depart) + flight * depth * H * p.vy * 0.78
       if (px < -5 || px > W + 5 || py < -5 || py > H + 5) continue
       const midLight = 0.17 * (0.35 + 0.9 * p.b)
       let opacity = lerp(midLight, 0.33 + 0.6 * p.e, b)
       const edge = Math.max(Math.abs(px / W - 0.5) * 2, Math.abs(py / H - 0.5) * 2)
       opacity = lerp(opacity, (0.12 + 0.68 * p.b) * smooth(0.31, 0.85, edge), flight)
-      opacity = lerp(opacity, (dark ? 0.36 : 0.28) + p.e * 0.53, onLoop * (1 - flight))
       if (night > 0) {
         const brightness = field.visible
           ? (0.48 + frontSide * 0.42 + p.e * 0.26) * (1 - focus * 0.45 + 0.65 * fieldLight[p.group])
@@ -317,12 +251,7 @@ export function createSky(canvas) {
         opacity = lerp(opacity, thin && i % 2 ? 0 : brightness, night)
       }
       opacity = clamp(opacity * light)
-      const gold =
-        onLoop > 0.36 + p.e * 0.38
-          ? ux > 0.04 || (ux > -0.08 && p.star)
-          : b > 0.36 + p.a * 0.28
-            ? p.star
-            : i % 19 === 0
+      const gold = b > 0.36 + p.a * 0.28 ? p.star : i % 19 === 0
       const color =
         exit > 0.43 + p.e * 0.21
           ? gold
@@ -358,20 +287,18 @@ export function createSky(canvas) {
   let lastTime = 0
   function draw(p, t, hovered, animate) {
     if (!W || !H) return
-    const enter = smooth(0.473, 0.609, p),
-      exit = smooth(0.663, 0.859, p),
-      flight = sin(pi * enter) + sin(pi * exit)
-    const graph = smooth(0.765, 0.862, p)
-    const night = smooth(0.709, 0.787, p)
-    const ribbon = smooth(0.473, 0.541, p) * (1 - smooth(0.744, 0.834, p))
+    const exit = smooth(0.8, 0.915, p)
+    const flight = sin(pi * exit)
+    const graph = smooth(0.808, 0.922, p)
+    const night = smooth(0.8, 0.89, p)
     const ease = animate ? 1 - Math.exp(-12 * (t - lastTime)) : 1
     lastTime = t
     for (let i = 0; i < 5; i++) fieldLight[i] += (Number(hovered === i) - fieldLight[i]) * ease
     ctx.globalAlpha = 1
     ctx.clearRect(0, 0, W, H)
-    if (night < 1) background(t, enter, graph, flight)
+    if (night < 1) background(t, exit, graph, flight)
     if (night > 0) orrery.draw(t, night, graph, fieldLight)
-    particles(t, enter, exit, flight)
+    particles(exit, flight)
     if (flight > 0.12) {
       ctx.save()
       ctx.translate(W * 0.5, H * 0.5)
@@ -379,7 +306,6 @@ export function createSky(canvas) {
       glow(0, 0, W * 0.58, colors.paper, flight * 0.62 * (1 - night))
       ctx.restore()
     }
-    if (ribbon > 0) infinity(t, ribbon, enter, exit)
   }
   return {
     draw,

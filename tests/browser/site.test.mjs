@@ -607,7 +607,19 @@ test('the prelude has a keyboard-accessible reduced-motion path and a working ro
       await hero.locator('.reportage-copy a').getAttribute('href'),
       await quote.getAttribute('cite'),
     )
-    assert.equal(await hero.locator('.prelude-nav button').count(), 5)
+    assert.equal(await hero.locator('.prelude-nav button').count(), 6)
+    await hero.locator('.prelude-nav button').nth(4).press('Enter')
+    const story = hero.locator('.verification-story')
+    await story.waitFor()
+    await story.locator('img').evaluate((img) => img.decode())
+    assert.match(await story.locator('h2').innerText(), /AI/)
+    assert.match(await story.innerText(), /git clone/)
+    assert.match(await story.innerText(), /仍未解决|remains open/)
+    assert.equal(await story.locator('a[href="#records"]').count(), 1)
+    assert.equal(await story.locator('a[href*="view=papers"]').count(), 1)
+    assert.ok(await story.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    assert.ok(await hero.locator('.prelude-rail').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    assert.match(await hero.locator('.conjecture-origin').textContent(), /1742/)
     await hero.locator('.prelude-nav button').first().press('Enter')
     assert.equal(await hero.locator('.orbit-try,.prelude-sums,.even-picker').count(), 0)
     await hero.locator('.prelude-nav button').last().click()
@@ -658,12 +670,14 @@ test('scrolling reveals the prelude in both directions and the map shortcut skip
   await stage.getByRole('button', { name: '继续开场动画' }).click()
   await pause.waitFor()
   for (const [step, pos] of [
-    [1, 0.39],
-    [2, 0.63],
-    [3, 0.76],
-    [4, 0.91],
-    [3, 0.76],
-    [1, 0.39],
+    [1, 0.28],
+    [2, 0.46],
+    [3, 0.63],
+    [4, 0.8],
+    [5, 0.97],
+    [4, 0.8],
+    [3, 0.63],
+    [1, 0.28],
     [0, 0],
   ]) {
     await stage.evaluate((el, p) => {
@@ -3818,7 +3832,10 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
     const viewport = page.locator('.prelude-viewport')
     await viewport.waitFor()
     const positions = new Map()
-    for (const fraction of [0.16, 0.26, 0.46, 0.52, 0.659, 0.711, 0.808, 0.867, 0.711, 0.46, 0.16]) {
+    for (const fraction of [
+      0.14, 0.22, 0.36, 0.38, 0.46, 0.548, 0.552, 0.63, 0.718, 0.722, 0.8, 0.86, 0.92, 0.8, 0.718, 0.552,
+      0.548, 0.36, 0.14,
+    ]) {
       const target = await viewport.evaluate((el, p) => {
         const block = el.parentElement
         const start = scrollY + block.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)
@@ -3843,17 +3860,15 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
           ]
         })
       const frame = await read()
-      if (fraction === 0.46 || fraction === 0.52) {
-        assert.equal(frame[0], fraction === 0.46 ? '1' : '2')
+      if (fraction >= 0.36 && fraction <= 0.8) {
+        assert.equal(frame[0], fraction < 0.37 ? '1' : fraction < 0.55 ? '2' : fraction < 0.72 ? '3' : '4')
         assert.equal(frame[1], 1)
         assert.equal(frame[2], 'none')
-      } else if (frame[0] === '3') {
-        assert.equal(frame[1], 1)
-        assert.ok(await page.locator('.reportage-copy a').isEnabled())
+        if (frame[0] === '3') assert.ok(await page.locator('.reportage-copy a').isEnabled())
       } else assert.ok(frame[1] > 0.25 && frame[1] < 0.85, JSON.stringify(frame))
       if (positions.has(fraction)) assert.deepEqual(frame, positions.get(fraction))
       positions.set(fraction, frame)
-      if (fraction === 0.52 || fraction === 0.808) {
+      if (fraction === 0.46 || fraction === 0.8) {
         // Idle longer than the old automatic return to a chapter marker.
         await page.waitForTimeout(650)
         assert.deepEqual(await read(), frame)
@@ -3875,7 +3890,7 @@ test('V5: tab transitions, fast navigation and return to the previous home chapt
   })
   await page.locator('.prelude').waitFor()
   const top = await page.locator('.prelude-viewport').evaluate((el) => {
-    const top = (el.parentElement.offsetHeight - el.offsetHeight) * 0.63
+    const top = (el.parentElement.offsetHeight - el.offsetHeight) * 0.46
     window.scrollTo({ top, behavior: 'instant' })
     return top
   })

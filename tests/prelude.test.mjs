@@ -11,8 +11,8 @@ import {
 } from '../src/features/desks/prelude.mjs'
 
 test('each chapter marker lands inside its own scene in either direction', () => {
-  assert.deepEqual(chapters.map(chapterAt), [0, 1, 2, 3, 4])
-  assert.deepEqual([...chapters].reverse().map(chapterAt), [4, 3, 2, 1, 0])
+  assert.deepEqual(chapters.map(chapterAt), [0, 1, 2, 3, 4, 5])
+  assert.deepEqual([...chapters].reverse().map(chapterAt), [5, 4, 3, 2, 1, 0])
 })
 
 test('the playhead follows the exact scroll target, including reversals between chapters', () => {
@@ -34,7 +34,7 @@ test('the playhead follows the exact scroll target, including reversals between 
   assert.ok(Math.max(...samples) - Math.min(...samples) < 1e-10)
 })
 
-test('captions fade continuously in both directions, with complete text at chapter links', () => {
+test('historical chapters cut directly in both directions and the outer transitions fade continuously', () => {
   for (const marker of chapters) {
     assert.equal(captionAt(marker).opacity, 1)
     assert.equal(Math.abs(captionAt(marker).y), 0)
@@ -44,8 +44,11 @@ test('captions fade continuously in both directions, with complete text at chapt
     const current = captionAt(i / 10000)
     assert.ok(current.opacity >= 0 && current.opacity <= 1)
     assert.ok(Math.abs(current.opacity - before.opacity) < 0.003)
-    if (i / 10000 >= chapters[1] && i / 10000 <= chapters[2]) assert.equal(current.opacity, 1)
-    else if (current.chapter !== before.chapter) assert.ok(Math.max(current.opacity, before.opacity) < 0.001)
+    if (i / 10000 >= chapters[1] && i / 10000 <= chapters[4]) {
+      assert.equal(current.opacity, 1)
+      assert.equal(Math.abs(current.y), 0)
+    } else if (current.chapter !== before.chapter)
+      assert.ok(Math.max(current.opacity, before.opacity) < 0.001)
     else assert.ok(Math.abs(current.y - before.y) < 0.06)
     before = current
   }

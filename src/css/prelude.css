@@ -432,7 +432,7 @@ html:lang(en) .prelude-copy p {max-width:35ch}
 html:lang(zh) .prelude-opening h1 {font-size:min(4.45vw,7.1svh,5.25rem);line-height:1.17}
 .prelude-opening .prelude-copy p {max-width:none;text-wrap:pretty;margin-inline:0}
 .prelude-opening .hero-question {font:500 clamp(1rem,1.4vw,1.35rem)/1.5 var(--serif)}
-.prelude-opening .prelude-copy .hero-description {font:400 clamp(.9rem,1.05vw,1.1rem)/1.6 var(--sans);margin-top:.65rem}
+.prelude-opening .prelude-copy .hero-description {font:400 clamp(1rem,1.25vw,1.25rem)/1.6 var(--sans);margin-top:.65rem}
 .prelude-opening .hero-description > span + span {margin-top:.4rem}
 .prelude-opening .hero-description a {margin-left:.4em;text-underline-offset:.2em}
 .prelude-opening .hero-origin {max-width:none;margin-top:.7rem;padding-top:.55rem}

@@ -4908,7 +4908,7 @@ test('home and topic desks show all three independent boards without switching p
     await page.locator('#site-rankings-list .ranking-row').first().waitFor()
     await page.locator('#donations [data-donations-tab=all][aria-pressed=true]').waitFor()
     const headings = page.locator('#rankings-title, #site-rankings-title, #donations-title')
-    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '赞助贡献榜'])
+    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '爱发电捐款榜'])
     const boxes = await headings.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
     assert.ok(boxes.every((box, i) => box.height > 0 && (!i || box.top > boxes[i - 1].bottom)))
     assert.equal(await page.locator('.home-contributors, .contributor-open').count(), 0)

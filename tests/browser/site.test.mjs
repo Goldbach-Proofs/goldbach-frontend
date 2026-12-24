@@ -584,7 +584,12 @@ test('the prelude has a keyboard-accessible reduced-motion path and a working ro
     const quote = hero.locator('.reportage blockquote')
     await quote.waitFor()
     assert.match(await quote.innerText(), /他只知攀登/)
-    assert.equal(await hero.locator('.reportage a').getAttribute('href'), await quote.getAttribute('cite'))
+    assert.equal(await quote.locator('p').count(), 4)
+    await hero.locator('.reportage-portrait img').evaluate((img) => img.decode())
+    assert.equal(
+      await hero.locator('.reportage-copy a').getAttribute('href'),
+      await quote.getAttribute('cite'),
+    )
     assert.equal(await hero.locator('.prelude-nav button').count(), 5)
     await hero.locator('.prelude-nav button').first().press('Enter')
     await hero.locator('.orbit-trigger').press('Enter')
@@ -3836,7 +3841,10 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
           ]
         })
       const frame = await read()
-      assert.ok(frame[1] > 0.25 && frame[1] < 0.85, JSON.stringify(frame))
+      if (frame[0] === '3') {
+        assert.equal(frame[1], 1)
+        assert.ok(await page.locator('.reportage-copy a').isEnabled())
+      } else assert.ok(frame[1] > 0.25 && frame[1] < 0.85, JSON.stringify(frame))
       if (positions.has(fraction)) assert.deepEqual(frame, positions.get(fraction))
       positions.set(fraction, frame)
       if (fraction === 0.52 || fraction === 0.808) {
@@ -4908,7 +4916,7 @@ test('home and topic desks show all three independent boards without switching p
     await page.locator('#site-rankings-list .ranking-row').first().waitFor()
     await page.locator('#donations [data-donations-tab=all][aria-pressed=true]').waitFor()
     const headings = page.locator('#rankings-title, #site-rankings-title, #donations-title')
-    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '赞助贡献榜'])
+    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '爱发电捐款榜'])
     const boxes = await headings.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
     assert.ok(boxes.every((box, i) => box.height > 0 && (!i || box.top > boxes[i - 1].bottom)))
     assert.equal(await page.locator('.home-contributors, .contributor-open').count(), 0)

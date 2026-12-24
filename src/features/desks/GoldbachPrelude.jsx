@@ -29,6 +29,7 @@ import { pacer, sharpness } from '../../js/frames.mjs'
 import { createSky } from './prelude-sky.mjs'
 import hua from './Hua_Luogeng_1956.jpg'
 import chen from './Chen_Jingrun.jpg'
+import chenReading from './chen-reading.jpg'
 import {
   pairPage,
   primePairs,
@@ -49,23 +50,50 @@ const reportage = 'https://www.163.com/dy/article/F1HBHO1I0511C3KH.html'
 
 function Reportage() {
   return (
-    <figure className="reportage">
-      <div className="history-date">1978 · {tr('徐迟笔下的陈景润', 'Xu Chi on Chen Jingrun')}</div>
-      <blockquote cite={reportage} lang="zh">
-        <span>他只知攀登，在千仞深渊之上；</span>
-        <span>他只管攀登，在无限风光之间。</span>
-      </blockquote>
-      <figcaption>
-        <cite>{tr('徐迟 · 报告文学《哥德巴赫猜想》', 'Xu Chi · Goldbach’s Conjecture')}</cite>
-        <span>
+    <article className="reportage">
+      <figure className="reportage-portrait">
+        <img
+          src={chenReading}
+          width="500"
+          height="384"
+          alt={tr('陈景润在书架前翻阅书籍', 'Chen Jingrun reading at a desk in front of bookshelves')}
+          decoding="async"
+          fetchPriority="low"
+        />
+        <figcaption>
+          <a
+            href="https://bjb.cas.cn/tbzt2016/dnzt/sd/jdwz/202007/t20200730_5648092.html"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {tr('陈景润读书照 · 图源：中国科学院', 'Chen Jingrun reading · Chinese Academy of Sciences')}
+          </a>
+        </figcaption>
+      </figure>
+      <div className="reportage-copy">
+        <div className="history-date">1978 · {tr('徐迟笔下的陈景润', 'Xu Chi on Chen Jingrun')}</div>
+        <blockquote cite={reportage} lang="zh">
+          <p>他独独爱上了数学。</p>
+          <p>他跋涉在数学的崎岖山路，吃力地迈动步伐。</p>
+          <p className="reportage-peak">
+            他只知攀登，在千仞深渊之上；
+            <br />
+            他只管攀登，在无限风光之间。
+          </p>
+          <p>一张又一张的运算稿纸，像漫天大雪似的飞舞，铺满了大地。</p>
+        </blockquote>
+        <cite>
+          {tr('徐迟 · 报告文学《哥德巴赫猜想》节选', 'Excerpts from Xu Chi’s Goldbach’s Conjecture')}
+        </cite>
+        <small>
           {tr('原载《人民文学》1978 年第 1 期', 'First published in People’s Literature, January 1978')}
-        </span>
-      </figcaption>
-      <a href={reportage} target="_blank" rel="noopener noreferrer">
-        {tr('阅读原文', 'Read in Chinese')} <ArrowUpRight size={17} aria-hidden />
-      </a>
-      <small>{tr('网易转载版', 'Reprinted on NetEase')}</small>
-    </figure>
+        </small>
+        <a href={reportage} target="_blank" rel="noopener noreferrer">
+          {tr('阅读原文', 'Read in Chinese')} <ArrowUpRight size={17} aria-hidden />
+        </a>
+        <small>{tr('网易转载版', 'Reprinted on NetEase')}</small>
+      </div>
+    </article>
   )
 }
 
@@ -352,10 +380,13 @@ export function GoldbachPrelude({ data, hash, credits }) {
           setChapter(step)
         }
         const scene = scenes[step]
-        scene.style.opacity = String(caption.opacity)
-        scene.style.translate = caption.y ? '0 ' + caption.y + 'px' : ''
+        // A reader may stop anywhere in the quotation. Never leave the sky
+        // showing through the text or disable its reading link mid-scroll.
+        const reading = scene.classList.contains('prelude-reportage')
+        scene.style.opacity = reading ? '1' : String(caption.opacity)
+        scene.style.translate = !reading && caption.y ? '0 ' + caption.y + 'px' : ''
         // Keep faded controls out of the tab order. The rail stays usable.
-        stage.toggleAttribute('inert', caption.opacity < 0.15)
+        stage.toggleAttribute('inert', !reading && caption.opacity < 0.15)
         // Set on the bar itself. Any higher and everything below is restyled.
         bar.style.setProperty('--journey', String(position))
       }

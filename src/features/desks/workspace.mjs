@@ -152,7 +152,7 @@ export function navigation(lang, isDesk) {
   register('papers', '科研成果', 'Papers', '/?view=papers&lang=' + lang, '论文 预印本 results')
   register('rankings', '本台贡献榜', 'Desk leaderboard', undefined, '积分 排名 排行 points')
   register('site-rankings', '全站贡献榜', 'Site leaderboard')
-  register('donations', '赞助贡献榜', 'Supporters', undefined, '赞助榜 捐赠记录 donations')
+  register('donations', '爱发电捐款榜', 'Afdian donations', undefined, '赞助贡献榜 赞助榜 捐赠记录 supporters')
   register('partners', '合作伙伴', 'Partners', undefined, '赞助 支持 sponsor')
   register('try', '素数体验', 'Try a number', undefined, '游戏 试试 偶数 演示 100 分解 example')
   register('join', '参与研究', 'Participate', undefined, '入门 提示词 proofmesh 加入 agent prompts')

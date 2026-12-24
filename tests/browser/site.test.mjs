@@ -563,6 +563,14 @@ test('the prelude has a keyboard-accessible reduced-motion path and a working ro
     const hero = page.locator('.prelude')
     await hero.locator('h1').waitFor()
     assert.equal(await hero.evaluate((el) => el.offsetHeight === el.firstElementChild.offsetHeight), true)
+    for (const i of [1, 2]) {
+      await hero.locator('.prelude-nav button').nth(i).press('Enter')
+      const frame = hero.locator('.prelude-history[aria-hidden=false]')
+      await frame.locator('img').evaluate((img) => img.decode())
+      assert.match(await frame.locator('h2').innerText(), i === 1 ? /华罗庚|Hua/ : /陈景润|Chen/)
+      assert.ok(await frame.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    }
+    await hero.locator('.prelude-nav button').first().press('Enter')
     await hero.locator('.orbit-trigger').press('Enter')
     await hero.locator('.prelude-options button').last().click()
     assert.equal(await hero.locator('.prelude-sum').innerText(), '47 + 53 = 100')
@@ -3649,7 +3657,7 @@ test('motion: drag rotates the dial without activating it, click selects a pair,
   await stage.getByRole('button', { name: '暂停开场动画' }).click()
   await page.locator('.prelude[data-still=true]').waitFor()
   await stage.locator('.prelude-nav button').nth(2).click()
-  await stage.locator('.infinity-question').waitFor()
+  await stage.getByRole('heading', { name: '陈景润的七年' }).waitFor()
   await stage.locator('.prelude-nav button').last().click()
   const link = stage.locator('.prelude-field-0')
   await link.waitFor()
@@ -3684,7 +3692,7 @@ test('motion: navigation marker follows intent and returns after pointer leaves,
   await page.locator('.orbit-trigger').press('Enter')
   await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
   await page.locator('.prelude-nav button').nth(2).press('Enter')
-  await page.locator('.infinity-question').waitFor()
+  await page.getByRole('heading', { name: '陈景润的七年' }).waitFor()
   assert.equal(await page.evaluate(() => window.scrollY), 0)
 })
 

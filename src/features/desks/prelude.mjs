@@ -1,7 +1,7 @@
-export const chapters = [0, 0.385, 0.6, 0.76, 1]
+export const chapters = [0, 0.28, 0.46, 0.63, 0.8, 1]
 // Chapter markers are destinations only for explicit navigation. The same
 // scroll position always gives the same composition, even between chapters.
-const cuts = [0.214, 0.49, 0.685, 0.835]
+const cuts = [0.18, 0.37, 0.55, 0.72, 0.89]
 export const chapterAt = (p) => cuts.filter((cut) => p >= cut).length
 
 // Dampen wheel increments with a frame-rate independent response. Stop
@@ -11,9 +11,9 @@ export function followScroll(position, target, elapsed) {
   return Math.abs(remaining) < 0.00005 ? target : target + remaining
 }
 
-// The opening and research map fade. The three historical scenes cut directly.
-const fadeIn = [0, 0.296, cuts[1], cuts[2], 0.9]
-const fadeOut = [0.114, cuts[1], cuts[2], 0.782, 1]
+// The reading chapters cut directly. Only the opening and map fade.
+const fadeIn = [0, 0.26, cuts[1], cuts[2], cuts[3], 0.95]
+const fadeOut = [0.1, cuts[1], cuts[2], cuts[3], 0.83, 1]
 export function captionAt(p) {
   const i = chapterAt(p)
   const entering = p < fadeIn[i]

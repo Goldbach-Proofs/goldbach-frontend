@@ -25,16 +25,20 @@ import { useMovingLine } from './useMovingLine'
 import { effectsLevel, subscribeEffects } from '../../js/effects.mjs'
 import { pacer, sharpness } from '../../js/frames.mjs'
 import { createSky } from './prelude-sky.mjs'
+import leo from './leo-de-moura.jpg'
 import hua from './Hua_Luogeng_1956-color.webp'
 import chen from './Chen_Jingrun-color.webp'
 import chenReading from './chen-reading-color.webp'
 import { chapters, captionAt, followScroll, routePreview } from './prelude.mjs'
 
 const steps = tr(
-  ['猜想', '华罗庚的讨论班', '陈景润的七年', '徐迟笔下的陈景润', '研究路线'],
-  ['Conjecture', 'Hua’s seminar', 'Chen’s seven years', 'Xu Chi on Chen', 'Research routes'],
+  ['猜想', '华罗庚的讨论班', '陈景润的七年', '徐迟笔下的陈景润', 'AI 与 Lean', '研究路线'],
+  ['Conjecture', 'Hua’s seminar', 'Chen’s seven years', 'Xu Chi on Chen', 'AI and Lean', 'Research routes'],
 )
-const shortSteps = tr(['猜想', '华罗庚', '陈景润', '徐迟', '路线'], ['Idea', 'Hua', 'Chen', 'Xu Chi', 'Map'])
+const shortSteps = tr(
+  ['猜想', '华罗庚', '陈景润', '徐迟', 'Lean', '路线'],
+  ['Idea', 'Hua', 'Chen', 'Xu', 'Lean', 'Map'],
+)
 const routeChapter = chapters.length - 1
 const reportage = 'https://www.163.com/dy/article/F1HBHO1I0511C3KH.html'
 const restorationNote = tr(
@@ -154,6 +158,96 @@ function HistoryFrame({ entry }) {
   )
 }
 const number = (value) => value?.toLocaleString(locale) ?? '—'
+
+function VerificationStory({ counts }) {
+  return (
+    <article className="verification-story">
+      <figure>
+        <img
+          src={leo}
+          alt="Leonardo de Moura"
+          width="600"
+          height="600"
+          decoding="async"
+          fetchPriority="low"
+        />
+        <figcaption>
+          <strong>Leonardo de Moura</strong>
+          {tr('2013 年创建 Lean', 'Created Lean in 2013')}
+          <a href="https://lean-lang.org/fro/team/#leo-de-moura" target="_blank" rel="noopener noreferrer">
+            {tr('图源', 'Photo')} · Lean FRO ↗
+          </a>
+        </figcaption>
+      </figure>
+      <div className="verification-copy">
+        <div className="history-date">
+          {tr('AI 与 Lean 形式化验证', 'AI and formal verification in Lean')}
+        </div>
+        <h2>{tr('AI 写的证明，怎么知道对不对？', 'How do we check an AI proof?')}</h2>
+        <p>
+          <strong>{tr('分工证明。', 'Collaborate. ')}</strong>
+          {tr(
+            '大家把难题拆成小命题，叫作「引理」。你和 AI 证明一条，别人就能接着用。',
+            'We split problems into lemmas. You and your AI can prove one so others can build on it.',
+          )}
+        </p>
+        <p>
+          <strong>{tr('Lean 核验推理。', 'Check the logic. ')}</strong>
+          {tr(
+            '把命题和证明写成代码，Lean 逐步检查结论能否从给定条件推出。',
+            'Lean checks that the proof derives the stated conclusion from the given assumptions.',
+          )}
+        </p>
+        <p>
+          <strong>{tr('社区对照原题。', 'Check the question. ')}</strong>
+          {tr(
+            '有没有多加条件、漏掉情况？重大成果发布前，我们会在数千人的社区公告。任何人都能用 ',
+            'Did we add assumptions or miss a case? Before major releases, we invite the community to review. Use ',
+          )}
+          <code>git clone</code>
+          {tr(' 下载源码，独立复核，把复现报告发到 ', ' to get the code, rerun the checks and report in ')}
+          <a
+            href="https://github.com/CGandGameEngineLearner/goldbach-proofs/discussions"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {tr('GitHub 讨论区', 'GitHub Discussions')}
+          </a>
+          {tr('。', '.')}
+        </p>
+        <div className="verification-result">
+          <p>
+            {counts && (
+              <>
+                {tr('当前研究路线已核验 ', 'This roadmap has ')}
+                <b>{number(counts.accepted)}</b>
+                {tr(' 条引理。', ' verified lemmas. ')}
+              </>
+            )}
+            {tr('强哥德巴赫猜想仍未解决。', 'The strong Goldbach conjecture remains open.')}
+          </p>
+          <p>
+            {tr(
+              '社区已发布预印本《AI 时代大规模协作数学》。',
+              'Our preprint explores large-scale collaboration in mathematics with AI.',
+            )}
+          </p>
+          <div className="verification-links">
+            <a href={'/?view=papers&lang=' + lang}>{tr('科研成果', 'Research results')} →</a>
+            <a href="#records">{tr('核验日志', 'Verification log')} →</a>
+            <a
+              href="https://github.com/OurGoldbachProofs/char2-twin-primes-goldbach/discussions/2"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {tr('复现报告示例', 'Sample report')} ↗
+            </a>
+          </div>
+        </div>
+      </div>
+    </article>
+  )
+}
 
 function MapLink({ children }) {
   return (
@@ -456,6 +550,12 @@ export function GoldbachPrelude({ data, hash, credits }) {
                   'Is every even integer of at least 4 a sum of two primes?',
                 )}
               </p>
+              <p className="conjecture-origin">
+                {tr(
+                  '这个猜想源于 1742 年哥德巴赫与欧拉的通信。',
+                  'The conjecture dates back to letters exchanged by Goldbach and Euler in 1742.',
+                )}
+              </p>
               <GoldbachIntro />
               <OriginNote credits={credits} showOrigin={false} />
               <p className="hero-counters">
@@ -489,6 +589,9 @@ export function GoldbachPrelude({ data, hash, credits }) {
           </div>
           <div {...scene(3, 'prelude-reportage')}>
             <Reportage />
+          </div>
+          <div {...scene(4, 'prelude-verification')}>
+            <VerificationStory counts={data?.counts} />
           </div>
           <div {...scene(routeChapter, 'prelude-network')}>
             <div className="prelude-map-heading">

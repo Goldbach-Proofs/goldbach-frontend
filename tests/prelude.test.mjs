@@ -11,8 +11,8 @@ import {
 } from '../src/features/desks/prelude.mjs'
 
 test('each chapter marker lands inside its own scene in either direction', () => {
-  assert.deepEqual(chapters.map(chapterAt), [0, 1, 2, 3, 4])
-  assert.deepEqual([...chapters].reverse().map(chapterAt), [4, 3, 2, 1, 0])
+  assert.deepEqual(chapters.map(chapterAt), [0, 1, 2, 3, 4, 5])
+  assert.deepEqual([...chapters].reverse().map(chapterAt), [5, 4, 3, 2, 1, 0])
 })
 
 test('the playhead follows the exact scroll target, including reversals between chapters', () => {
@@ -44,7 +44,7 @@ test('historical chapters cut directly in both directions and the outer transiti
     const current = captionAt(i / 10000)
     assert.ok(current.opacity >= 0 && current.opacity <= 1)
     assert.ok(Math.abs(current.opacity - before.opacity) < 0.003)
-    if (i / 10000 >= chapters[1] && i / 10000 <= chapters[3]) {
+    if (i / 10000 >= chapters[1] && i / 10000 <= chapters[4]) {
       assert.equal(current.opacity, 1)
       assert.equal(Math.abs(current.y), 0)
     } else if (current.chapter !== before.chapter)

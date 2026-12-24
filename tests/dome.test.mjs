@@ -61,3 +61,24 @@ test('neighbouring plates never touch and the last ones reach past the edge of t
     }
   }
 })
+
+test('sponsor orbit fills desktop width without clipping the front or covering its neighbours', () => {
+  for (const [width, card] of [
+    [320, 144],
+    [768, 153],
+    [1440, 190],
+    [1920, 216],
+    [3840, 232],
+  ]) {
+    for (const count of [5, 7, 13, 15]) {
+      const { radius, step, tilt } = orbitShape({ width, card, count })
+      const angle = (step * Math.PI) / 180
+      const slope = (tilt * Math.PI) / 180
+      const scale = 3.1 / (4.1 - Math.cos(angle) * Math.cos(slope))
+      const gap = radius * Math.sin(angle) * scale - (card * (1 + scale)) / 2
+      assert.ok(gap > card * 0.08, `${width}px, ${count} sponsors`)
+      assert.ok(radius * Math.sin(slope) <= card * 0.42)
+      if (width >= 1200 && width <= 1920) assert.ok((radius * 3.1) / 4.1 > width * 0.4)
+    }
+  }
+})

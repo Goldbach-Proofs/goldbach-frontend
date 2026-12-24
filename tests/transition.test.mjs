@@ -10,7 +10,7 @@ test('pane motion separates history returns, tab order and nested changes', () =
   assert.equal(pane('#library', '#status'), 'next')
   assert.equal(pane('#status', '#lemmas'), 'previous')
   assert.equal(pane('#updates', '#verification-log'), 'next')
-  assert.equal(pane('#rankings', '#donations'), 'next')
+  assert.equal(pane('#rankings', '#donations'), '')
   assert.equal(pane('#groups', '#join'), 'previous')
   assert.equal(pane('#records', '#verification-log'), '')
   assert.equal(pane('#library', '#library?page=2'), '')

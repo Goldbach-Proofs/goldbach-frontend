@@ -38,7 +38,8 @@ const pages = navigation(lang, inDesk)
 const labels = {
   lemmas: tr('研究台', 'Research'),
   updates: tr('研究进展', 'Progress'),
-  rankings: tr('贡献榜', 'Rankings'),
+  rankings: tr('贡献与支持', 'Contributions'),
+  workshop: tr('创意工坊', 'Workshop'),
   more: tr('全部功能', 'Explore'),
   join: pages.join.label,
 }
@@ -56,6 +57,8 @@ function Destination({ id, active, label, to, guide = false, children }) {
         if (location.hash === target) {
           event.preventDefault()
           if (target === '#try' || target === '#top') window.dispatchEvent(new Event('goldbach:revisit'))
+          else if (['#rankings', '#site-rankings', '#donations'].includes(target))
+            document.getElementById(id)?.scrollIntoView({ behavior: 'instant', block: 'start' })
           else window.scrollTo({ top: 0, behavior: 'instant' })
         }
       }}
@@ -84,7 +87,7 @@ function Directory({ current, locale, showcase, recent }) {
     ['join', UsersRound, tr('从这里开始', 'Getting started')],
     ['lemmas', Orbit, labels.lemmas],
     ['updates', BookOpen, labels.updates],
-    ['rankings', ChartNoAxesColumn, tr('贡献与支持', 'Contributions')],
+    ['rankings', ChartNoAxesColumn, labels.rankings],
     ['more', Compass, tr('平台与工具', 'Platforms & tools')],
   ]
   return (
@@ -129,7 +132,8 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
   const showMenu = visiblePanel === 'menu'
   const previousPanel = useRef(null)
   const panelAnimation = useRef(null)
-  const primaryLine = useMovingLine(active + '-' + menu)
+  const primaryActive = primary.includes(current) || active === 'join' ? current : 'more'
+  const primaryLine = useMovingLine(primaryActive + '-' + menu)
   const secondaryLine = useMovingLine(current)
   // Remember only this tab's research context. Never persist searches or
   // reopen a detail dialog when the reader just wants the list.
@@ -140,13 +144,9 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
     const hash = new URL(href).hash
     if (hash === '#library' || hash.startsWith('#library?')) {
       const library = libraryHash({ ...libraryParams(hash), lemma: null })
-      setRecent((previous) =>
-        previous.research === library ? previous : { ...previous, research: library, library },
-      )
+      setRecent((previous) => (previous.library === library ? previous : { ...previous, library }))
     } else if (hash === '#lemmas' || hash.startsWith('#route=')) {
-      setRecent((previous) =>
-        previous.research === hash ? previous : { ...previous, research: hash, lemmas: hash },
-      )
+      setRecent((previous) => (previous.lemmas === hash ? previous : { ...previous, lemmas: hash }))
     }
   }, [href])
   const locale = (
@@ -226,15 +226,7 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
     }
     return () => panelAnimation.current?.cancel()
   }, [panel])
-  const link = (id) => (
-    <Destination
-      key={id}
-      id={id}
-      label={labels[id]}
-      active={active}
-      to={id === 'lemmas' && current !== 'lemmas' ? recent.research : undefined}
-    />
-  )
+  const link = (id) => <Destination key={id} id={id} label={labels[id]} active={primaryActive} />
   return (
     <>
       <a
@@ -288,7 +280,7 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
               aria-expanded={menu}
               aria-controls="site-panel"
               onClick={() => setPanel('menu')}
-              className={active === 'more' ? 'is-current' : ''}
+              className={primaryActive === 'more' ? 'is-current' : ''}
             >
               <Grid2X2 size={15} aria-hidden /> {labels.more}
             </button>

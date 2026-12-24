@@ -68,14 +68,16 @@ export function domeLines({ radius, eye, edge, tilt, rows }, width, height) {
   return { parallels, meridians }
 }
 
-// Sponsors stand on a circle seen from slightly above. Give each plate room at
-// the front, and let the circle leave the screen on a phone.
+// Perspective compresses the sides of the ring. Allow for that when fitting
+// it to the page; on phones let the sides run off stage rather than crowding
+// the front plate. Cap the vertical excursion independently of the width.
 export function orbitShape({ width, card, count }) {
   const around = (card * count) / (2 * PI)
+  const radius = max(card * 1.65, around * 1.24, min(width * 0.54, card * 5.5))
   return {
     step: 360 / count,
-    tilt: width < 640 ? 15 : 11,
-    radius: max(card * 1.3, around * 1.05, min(width * 0.37, around * 1.4)),
+    tilt: min(width < 640 ? 15 : 11, Math.asin((card * 0.41) / radius) / radians),
+    radius,
   }
 }
 

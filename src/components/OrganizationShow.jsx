@@ -368,7 +368,7 @@ export function Orbit({ items, kind, label, paused, control, onFront }) {
     if (!playing || !shape) return
     const timer = setInterval(() => {
       if (!engine.current?.dragging()) engine.current?.by(1)
-    }, 3600)
+    }, 2400)
     return () => clearInterval(timer)
   }, [playing, shape, front])
   useEffect(() => onFront(wrap(front, items.length)), [front, items.length])

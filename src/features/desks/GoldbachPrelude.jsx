@@ -522,12 +522,12 @@ export function GoldbachPrelude({ data, hash, credits }) {
               </p>
               <div className="prelude-actions hero-links">
                 <a
-                  href="#lemmas"
+                  href={'/?lang=' + lang + '#join'}
                   className="prelude-link"
                   onPointerEnter={enterAction}
                   onPointerLeave={leaveAction}
                 >
-                  {tr('查看研究地图', 'Explore the map')}
+                  {tr('参与研究', 'Participate')}
                   <ArrowRight size={18} aria-hidden />
                 </a>
                 <DiscussionLink />

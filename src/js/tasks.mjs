@@ -83,6 +83,81 @@ export function canHardFlag(gap) {
 
 export const RATING_FEEDBACK_MAX_CHARS = 100
 
+export const TASK_RATING_MAX_TAGS = 3
+
+export const TASK_RATING_TAG_KEYS = [
+  'missing_premise',
+  'missing_deps',
+  'dead_end_route',
+  'heavy_compute',
+  'clear_statement',
+  'good_entry',
+]
+
+export const TASK_RATING_TAG_LABELS = {
+  missing_premise: { zh: '疑似漏前提', en: 'Missing Premise' },
+  missing_deps: { zh: '缺前置库', en: 'Missing Deps' },
+  dead_end_route: { zh: '路线易撞墙', en: 'Dead-End Route' },
+  heavy_compute: { zh: '计算量过大', en: 'Heavy Compute' },
+  clear_statement: { zh: '题意清晰', en: 'Clear Statement' },
+  good_entry: { zh: '适合入门', en: 'Good Entry' },
+}
+
+export function ratingTagLabel(key, locale = lang) {
+  const entry = Object.hasOwn(TASK_RATING_TAG_LABELS, key) ? TASK_RATING_TAG_LABELS[key] : null
+  if (!entry) return ''
+  return locale === 'zh' ? entry.zh : entry.en
+}
+
+export function normalizeRatingTags(raw) {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set()
+  const result = []
+  for (const item of raw) {
+    const key = String(item || '').trim()
+    if (!Object.hasOwn(TASK_RATING_TAG_LABELS, key) || seen.has(key)) continue
+    seen.add(key)
+    result.push(key)
+    if (result.length >= TASK_RATING_MAX_TAGS) break
+  }
+  return result
+}
+
+export function toggleRatingTag(selected, key) {
+  const current = normalizeRatingTags(selected)
+  if (!Object.hasOwn(TASK_RATING_TAG_LABELS, key)) return current
+  if (current.includes(key)) return current.filter((item) => item !== key)
+  if (current.length >= TASK_RATING_MAX_TAGS) return current
+  return [...current, key]
+}
+
+export function ratingTagCounts(gapOrSummary, locale = lang) {
+  const summary =
+    gapOrSummary && typeof gapOrSummary === 'object' && 'rating_summary' in gapOrSummary
+      ? gapOrSummary.rating_summary
+      : gapOrSummary
+  const raw = summary?.tag_counts
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return []
+  return TASK_RATING_TAG_KEYS.map((key) => {
+    const n = Number(raw[key])
+    return {
+      key,
+      count: Number.isFinite(n) && n > 0 ? Math.floor(n) : 0,
+      label: ratingTagLabel(key, locale),
+    }
+  })
+    .filter((entry) => entry.count > 0)
+    .sort((a, b) => b.count - a.count)
+}
+
+export function buildTaskRatingPayload({ stars, feedback, tags } = {}) {
+  return {
+    stars: Number(stars),
+    feedback: normalizeFeedbackInput(feedback),
+    tags: normalizeRatingTags(tags),
+  }
+}
+
 export const RATING_LABELS = {
   none: { zh: '暂无评价', en: 'No ratings yet' },
   well_reviewed: { zh: '评价颇多', en: 'Well Reviewed' },

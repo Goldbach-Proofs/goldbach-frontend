@@ -9,7 +9,19 @@ import prompts from '../src/content/prompts.mjs'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { taskQuery, taskPageQuery, mapQueries, invalidateTasks } from '../src/api/tasks.mjs'
 import { ApiError, fetchPublicJson, nextPoll, retryPublicRead } from '../src/api/http.mjs'
-import { battleRatingSummary, feedbackCharLength, normalizeFeedbackInput, ratingSummaryBadge } from '../src/js/tasks.mjs'
+import {
+  TASK_RATING_MAX_TAGS,
+  TASK_RATING_TAG_KEYS,
+  battleRatingSummary,
+  buildTaskRatingPayload,
+  feedbackCharLength,
+  normalizeFeedbackInput,
+  normalizeRatingTags,
+  ratingSummaryBadge,
+  ratingTagCounts,
+  ratingTagLabel,
+  toggleRatingTag,
+} from '../src/js/tasks.mjs'
 
 test('desk links preserve the requested lemma, language and graph state', () => {
   assert.deepEqual(routeFor('/problems/legendre/'), { page: 'desk', topic: 'legendre' })
@@ -303,6 +315,64 @@ test('rating summary badge and 100-char private feedback helpers normalize clean
   assert.equal(partial.aiAvg, null)
   assert.equal(normalizeFeedbackInput('  第一行\n\n第二行  '), '第一行 第二行')
   assert.equal(feedbackCharLength('字'.repeat(100)), 100)
+})
+
+test('rating quick tags enforce labels, max-3 selection, backward-compatible counts, and payload shape', () => {
+  assert.equal(TASK_RATING_MAX_TAGS, 3)
+  assert.deepEqual(TASK_RATING_TAG_KEYS, [
+    'missing_premise',
+    'missing_deps',
+    'dead_end_route',
+    'heavy_compute',
+    'clear_statement',
+    'good_entry',
+  ])
+  assert.equal(ratingTagLabel('missing_premise', 'zh'), '疑似漏前提')
+  assert.equal(ratingTagLabel('missing_premise', 'en'), 'Missing Premise')
+  assert.equal(ratingTagLabel('missing_deps', 'zh'), '缺前置库')
+  assert.equal(ratingTagLabel('dead_end_route', 'en'), 'Dead-End Route')
+  assert.equal(ratingTagLabel('heavy_compute', 'zh'), '计算量过大')
+  assert.equal(ratingTagLabel('clear_statement', 'en'), 'Clear Statement')
+  assert.equal(ratingTagLabel('good_entry', 'zh'), '适合入门')
+  assert.equal(ratingTagLabel('unknown_tag', 'en'), '')
+
+  assert.deepEqual(
+    normalizeRatingTags(['good_entry', 'bad_key', 'good_entry', 'clear_statement', 'heavy_compute', 'missing_deps']),
+    ['good_entry', 'clear_statement', 'heavy_compute'],
+  )
+  assert.deepEqual(normalizeRatingTags(null), [])
+
+  let selected = []
+  selected = toggleRatingTag(selected, 'missing_premise')
+  selected = toggleRatingTag(selected, 'missing_deps')
+  selected = toggleRatingTag(selected, 'dead_end_route')
+  assert.deepEqual(toggleRatingTag(selected, 'good_entry'), selected)
+  selected = toggleRatingTag(selected, 'missing_deps')
+  assert.deepEqual(selected, ['missing_premise', 'dead_end_route'])
+
+  assert.deepEqual(ratingTagCounts(null), [])
+  assert.deepEqual(ratingTagCounts({ rating_summary: {} }), [])
+  assert.deepEqual(ratingTagCounts({ tag_counts: { good_entry: 0, unknown: 5 } }), [])
+  assert.deepEqual(
+    ratingTagCounts({ tag_counts: { good_entry: 2, missing_premise: 4, heavy_compute: 0, bogus: 9 } }, 'en'),
+    [
+      { key: 'missing_premise', count: 4, label: 'Missing Premise' },
+      { key: 'good_entry', count: 2, label: 'Good Entry' },
+    ],
+  )
+
+  assert.deepEqual(
+    buildTaskRatingPayload({
+      stars: 4,
+      feedback: '  nice\nproblem  ',
+      tags: ['clear_statement', 'bogus', 'good_entry', 'good_entry', 'heavy_compute', 'missing_deps'],
+    }),
+    {
+      stars: 4,
+      feedback: 'nice problem',
+      tags: ['clear_statement', 'good_entry', 'heavy_compute'],
+    },
+  )
 })
 
 test('battle rating summary normalizes proved, projected open, and missing payloads', () => {

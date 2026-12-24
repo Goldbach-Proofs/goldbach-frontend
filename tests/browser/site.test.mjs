@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
-import { test, before, after } from 'node:test'
+import { test as register, before, after } from 'node:test'
+import { partition } from './partition.mjs'
 import { loadEnv, preview } from 'vite'
 import { chromium } from 'playwright-core'
 import { fitFocus } from '../../src/js/atlas-camera.mjs'
 import { atlasGraph, atlasLayout, traceAtlas } from '../../src/js/atlas-layout.mjs'
 import { mockAtlas, mockBackend, overview, task } from './fixtures.mjs'
 
+// The CLI timeout also covers the whole file. Limit individual cases separately.
+const test = partition((name, fn) => register(name, { timeout: 60000 }, fn), process.env.BROWSER_SHARD)
 let server, browser, base
 before(async () => {
   server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
@@ -59,7 +62,14 @@ async function openSection(page, name) {
   await page.evaluate((id) => {
     location.hash = id
   }, name)
-  await page.locator('main[data-section="' + name + '"]').waitFor()
+  if (['rankings', 'site-rankings', 'donations'].includes(name)) {
+    await page.locator('main[data-section="top"] #' + name).waitFor()
+  } else await page.locator('main[data-section="' + name + '"]').waitFor()
+}
+
+async function openDirectoryLink(page, name) {
+  await page.locator('.workspace-primary button:visible, .workspace-menu:visible').first().click()
+  await page.locator(`#site-panel a[href^="#${name}"]`).click()
 }
 
 test('workspace defers inactive tools and handles the legacy search link on first use', async (t) => {
@@ -70,7 +80,7 @@ test('workspace defers inactive tools and handles the legacy search link on firs
     })
   })
   await page.locator('#proof-progress').waitFor()
-  const tool = /\/assets\/(?:Library|Research|ResearchMap|Records|Rankings|Donations|TaskStatus)-/
+  const tool = /\/assets\/(?:Library|Research|ResearchMap|Records|TaskStatus)-/
   assert.deepEqual(
     scripts.filter((name) => tool.test(name)),
     [],
@@ -125,12 +135,12 @@ test('workspace remembers a filtered library, supports browser history and keeps
   const listURL = page.url()
   await page.locator('.workspace-tabs').getByRole('link', { name: '引理库' }).click()
   assert.equal(page.url(), listURL)
-  await page.locator('.workspace-primary').getByRole('link', { name: '研究台', exact: true }).click()
+  await openDirectoryLink(page, 'library')
   assert.equal(page.url(), listURL)
-  await page.locator('.workspace-primary a[href="#updates"]').click()
+  await openDirectoryLink(page, 'updates')
   await page.locator('#story-news-title').waitFor()
   assert.equal(await q.count(), 0)
-  await page.locator('.workspace-primary').getByRole('link', { name: '研究台', exact: true }).click()
+  await openDirectoryLink(page, 'library')
   await page.waitForURL(listURL)
   await page.reload()
   await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
@@ -145,7 +155,7 @@ test('workspace remembers a filtered library, supports browser history and keeps
   for (const selector of [
     '.workspace-tabs a[href="#library"]',
     '.workspace-join',
-    '.workspace-primary a[href="#rankings"]',
+    '.workspace-tabs a[href="#groups"]',
   ]) {
     await page.locator(selector).click()
     await settleLayout(page)
@@ -228,7 +238,10 @@ test('workspace routes fit 320px, preserve a usable mobile directory, and do not
     const menu = page.locator('#site-panel[open]')
     assert.ok(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     await menu.locator('a[href="#' + key + '"]').click()
-    await page.locator('main[data-section="' + key + '"]').waitFor()
+    const homeBoard = ['rankings', 'site-rankings', 'donations'].includes(key)
+    await page
+      .locator(homeBoard ? 'main[data-section="top"] #' + key : 'main[data-section="' + key + '"]')
+      .waitFor()
     // Wait for the requested module, not just the updated address and navigation.
     await page.locator('.workspace-view > .is-loading').waitFor({ state: 'detached' })
     await page.locator('main h1').first().waitFor({ state: 'attached' })
@@ -238,7 +251,7 @@ test('workspace routes fit 320px, preserve a usable mobile directory, and do not
       key + ' overflows',
     )
     assert.equal(await page.locator('main h1').count(), 1, key + ' needs a page title')
-    assert.equal(await page.locator('.workspace-tabs [aria-current=page]').count(), 1)
+    if (!homeBoard) assert.equal(await page.locator('.workspace-tabs [aria-current=page]').count(), 1)
     assert.equal(await page.locator('#site-panel[open]').count(), 0)
   }
 })
@@ -390,25 +403,22 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   const { page, requests } = await visit(t, '/?lang=zh')
   await page.locator('#count-published').getByText('25').waitFor()
   assert.equal(await page.locator('#proof-progress').getAttribute('value'), '10')
-  assert.equal(
-    await page.locator('#lemmas, #rankings, #site-rankings, #records, #donations, #desk-activity').count(),
-    0,
-  )
-  assert.ok(
-    !requests.some((u) =>
-      ['/api/task-page', '/api/rankings', '/api/records', '/api/frontend/donations'].includes(u.pathname),
-    ),
-  )
-  await page.locator('.workspace-primary a[href="#lemmas"]').click()
+  await page.locator('.home-boards #rankings-list .ranking-row').first().waitFor()
+  await page.locator('.home-boards #donations [data-donations-tab=all][aria-pressed=true]').waitFor()
+  assert.equal(new URL(page.url()).hash, '')
+  await page.locator('.home-boards #site-rankings-list').getByText('@site-leader').waitFor()
+  assert.equal(await page.locator('#lemmas, #records, #desk-activity').count(), 0)
+  assert.ok(!requests.some((u) => ['/api/task-page', '/api/records'].includes(u.pathname)))
+  await openDirectoryLink(page, 'lemmas')
   await page.locator('[data-track=prime]').waitFor()
   assert.equal(await page.locator('.prelude').count(), 0)
   await page.locator('[data-theme-toggle]').click()
   assert.equal(await page.evaluate(() => localStorage.getItem('goldbach-theme')), 'light')
-  await page.locator('.workspace-primary a[href="#rankings"]').click()
+  await openDirectoryLink(page, 'rankings')
   await page.locator('.rankings-rules summary').click()
   await page.locator('.rankings-rules .ranking-attribution').waitFor()
   await page.locator('.rankings-rules summary').click()
-  await page.locator('.workspace-tabs a[href="#site-rankings"]').click()
+  await page.locator('#site-rankings').scrollIntoViewIfNeeded()
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
   const impact = page.locator('#site-rankings-list .ranking-impact')
   assert.equal(await impact.innerText(), '影响分 12.5')
@@ -458,14 +468,14 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   )
   await page.locator('[data-site-mode=all_time]').click()
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
-  await page.locator('.workspace-tabs a[href="#rankings"]').click()
+  await page.locator('#rankings').scrollIntoViewIfNeeded()
   await page.locator('[data-ranking-mode=agents]').click()
   await page.locator('.provider-toggle').click()
   await page.locator('.provider-models-list').getByText('Example Model').waitFor()
   await page.locator('[data-ranking-mode=all_time]').click()
   assert.match(await page.locator('#rankings-list').innerText(), /心跳保底/)
   assert.equal(await page.locator('#rankings-list .ranking-impact').innerText(), '影响分 0')
-  await page.locator('.workspace-tabs a[href="#donations"]').click()
+  await page.locator('#donations').scrollIntoViewIfNeeded()
   await page.locator('[data-donations-tab=all]').click()
   await page.locator('#donations-q').fill('Example')
   await page.getByText('Example match').waitFor()
@@ -476,7 +486,7 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   )
   await page.locator('[data-donations-panel=all] .amount.hidden').getByText('Not public').waitFor()
   assert.ok(!requests.some((url) => url.pathname.startsWith('/_web/')))
-  await page.locator('.workspace-primary a[href="#updates"]').click()
+  await openDirectoryLink(page, 'updates')
   await page.locator('.workspace-tabs a[href="#community"]').click()
   await page.locator('#activity-next').click()
   assert.equal(await page.locator('#desk-activity .activity-item').count(), 3)
@@ -563,6 +573,20 @@ test('the prelude has a keyboard-accessible reduced-motion path and a working ro
     const hero = page.locator('.prelude')
     await hero.locator('h1').waitFor()
     assert.equal(await hero.evaluate((el) => el.offsetHeight === el.firstElementChild.offsetHeight), true)
+    for (const i of [1, 2]) {
+      await hero.locator('.prelude-nav button').nth(i).press('Enter')
+      const frame = hero.locator('.prelude-history[aria-hidden=false]')
+      await frame.locator('img').evaluate((img) => img.decode())
+      assert.match(await frame.locator('h2').innerText(), i === 1 ? /华罗庚|Hua/ : /陈景润|Chen/)
+      assert.ok(await frame.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    }
+    await hero.locator('.prelude-nav button').nth(3).press('Enter')
+    const quote = hero.locator('.reportage blockquote')
+    await quote.waitFor()
+    assert.match(await quote.innerText(), /他只知攀登/)
+    assert.equal(await hero.locator('.reportage a').getAttribute('href'), await quote.getAttribute('cite'))
+    assert.equal(await hero.locator('.prelude-nav button').count(), 5)
+    await hero.locator('.prelude-nav button').first().press('Enter')
     await hero.locator('.orbit-trigger').press('Enter')
     await hero.locator('.prelude-options button').last().click()
     assert.equal(await hero.locator('.prelude-sum').innerText(), '47 + 53 = 100')
@@ -617,7 +641,9 @@ test('scrolling reveals the prelude in both directions and the map shortcut skip
   for (const [step, pos] of [
     [1, 0.39],
     [2, 0.63],
-    [3, 0.91],
+    [3, 0.76],
+    [4, 0.91],
+    [3, 0.76],
     [1, 0.39],
     [0, 0],
   ]) {
@@ -647,7 +673,7 @@ test('reports are opened on demand and retain the read state and update links in
   const latest = page.locator('#stage-results-news')
   const gallery = page.locator('.story-news-heading a')
   await page.locator('.prelude').waitFor()
-  assert.equal(await page.locator('#story-title, #story-news-title, #rankings, #community-title').count(), 0)
+  assert.equal(await page.locator('#story-title, #story-news-title, #community-title').count(), 0)
   const report = 'https://zhuanlan.zhihu.com/p/2118501979664274789'
   assert.equal(await dialog.isVisible(), false)
   await page.locator('.prelude-news i').waitFor()
@@ -691,7 +717,7 @@ test('reports are opened on demand and retain the read state and update links in
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   assert.equal(await page.locator('.prelude-news').evaluate((el) => document.activeElement === el), true)
-  await page.locator('.workspace-primary a[href="#updates"]').click()
+  await openDirectoryLink(page, 'updates')
   assert.match(await latest.locator('h4').innerText(), /Goldbach/)
   assert.match(await latest.locator('p').innerText(), /17 research results in 11 days/)
   assert.equal(await latest.getByRole('link').getAttribute('href'), report)
@@ -1187,8 +1213,11 @@ test('Goldbach opens the complete lemma atlas and lets readers inspect a lemma i
 })
 
 // Let the browser apply media query changes and the resulting resize/paint.
+// A suspended renderer must not hold the entire shard until the CI job timeout.
 const settleLayout = (page) =>
-  page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  page.waitForFunction(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))),
+  )
 // Rows and panels keep moving for up to half a second while they arrive.
 const settleMotion = (page) =>
   page.waitForFunction(
@@ -1986,7 +2015,11 @@ test('directory and scoped task deep links work on a narrow screen', async (t) =
     ),
   )
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
-  await page.goto(base + '/problems/legendre/?lang=en&lemma=' + task.id)
+  await page.locator('.find-trigger').click()
+  await page.getByRole('combobox', { name: 'Find a lemma or page' }).fill(task.id)
+  const result = page.locator('#find-results a').filter({ has: page.locator('code', { hasText: task.id }) })
+  assert.equal(await result.getAttribute('href'), '?lang=en&lemma=' + task.id)
+  await result.click()
   await page.locator('#lemma-detail[open] .detail-join').waitFor()
   assert.ok(requests.some((url) => url.pathname === '/problems/legendre/api/task'))
   const prompt = await page.locator('.detail-join .join-prompt').innerText()
@@ -1996,9 +2029,8 @@ test('directory and scoped task deep links work on a narrow screen', async (t) =
   assert.match(prompt, /status_cmd/)
   assert.doesNotMatch(prompt, /goldbach_cli\.py|tools\/goldbach\.py|\{(?:gap|flag|slug|site)\}/)
   await page.keyboard.press('Escape')
-  await page.locator('.menu-toggle').click()
-  await page.locator('#site-nav.expanded').waitFor()
-  await page.locator('.locale').click()
+  await page.locator('.workspace-menu').click()
+  await page.locator('#site-panel .locale').click()
   await page.locator('#lemma-detail[open] h3').waitFor()
   const params = new URL(page.url()).searchParams
   assert.equal(params.get('lang'), 'zh')
@@ -2162,7 +2194,7 @@ test('an explicit 404 never loads a hidden desk or its overview', async (t) => {
   )
   await page.getByRole('heading', { name: 'Research desk not found.' }).waitFor()
   await assertPageTitle(page, 'Research desk not found.')
-  assert.equal(await page.locator('.header-title').innerText(), 'Goldbach Research')
+  assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
   assert.equal(await page.locator('main a').getAttribute('href'), '/problems/?lang=en')
   assert.ok(
     !requests.some((url) => url.pathname.startsWith('/_web/') || url.pathname.endsWith('/api/overview')),
@@ -2179,13 +2211,19 @@ test('retrying an unavailable desk restores the preview title and description', 
   )
   await page.getByRole('heading', { name: '研究台暂时无法加载。' }).waitFor()
   await assertPageTitle(page, '研究台暂时无法加载。')
-  assert.equal(await page.locator('.header-title').innerText(), '哥德巴赫研究台')
+  assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
   failed = false
   await page.getByRole('button', { name: '重试' }).click()
   await page.getByRole('heading', { name: desk.title }).waitFor()
   await assertPageTitle(page, desk.title)
   assert.equal(await page.locator('meta[name="description"]').getAttribute('content'), desk.question)
-  assert.equal(await page.locator('.header-title').innerText(), desk.title)
+  assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
+  assert.equal(await page.locator('.brand').getAttribute('href'), '/?lang=zh#top')
+  assert.equal(await page.locator('.workspace-join').getAttribute('href'), '/?lang=zh#join')
+  await page.locator('.workspace-menu').click()
+  assert.equal(await page.locator('#site-panel a[href="#roadmap"]').count(), 0)
+  await page.locator('#site-panel a[href="/?lang=zh#top"]').click()
+  await page.locator('.prelude').waitFor()
 })
 
 test('an empty 404 respects the legacy fallback setting', async (t) => {
@@ -2246,12 +2284,12 @@ test('desktop masthead keeps the site title and navigation on one line', async (
   })
   await page.locator('.masthead .account-link').getByText('知乎登录').waitFor()
   const nav = page.locator('#site-nav')
-  assert.deepEqual(await nav.locator('a').allTextContents(), [
-    '首页',
-    '研究台',
-    '研究进展',
-    '科研成果',
-    '贡献榜',
+  assert.deepEqual(await nav.locator('a').allTextContents(), ['首页', '科研成果', '更多研究', '创意工坊'])
+  assert.deepEqual(await nav.locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href'))), [
+    '#top',
+    '/?view=papers&lang=zh',
+    '/problems/?lang=zh',
+    '/community/?lang=zh',
   ])
   await nav.getByRole('button', { name: '全部功能' }).click()
   assert.equal(
@@ -2264,8 +2302,7 @@ test('desktop masthead keeps the site title and navigation on one line', async (
     await page.setViewportSize({ width, height: 900 })
     await settleLayout(page)
     const layout = await page.locator('.workspace-bar').evaluate((header) => {
-      const title = document.createRange()
-      title.selectNodeContents(header.querySelector('.header-title'))
+      const title = header.querySelector('.header-title svg')
       const links = [...header.querySelectorAll('#site-nav a')]
       return {
         titleLines: title.getClientRects().length,
@@ -2342,7 +2379,9 @@ test('V5: the co-initiator is legible in both themes and stays clear of the name
     await page.evaluate((next) => (document.documentElement.dataset.theme = next), theme)
     await settleLayout(page)
     await settleMotion(page)
-    assert.ok((await contrast()) > 7, theme)
+    const blue = theme === 'light' ? 'rgb(5, 109, 232)' : 'rgb(125, 177, 255)'
+    assert.equal(await page.locator('.co-brand svg').evaluate((el) => getComputedStyle(el).color), blue)
+    assert.ok((await contrast()) > (theme === 'light' ? 4 : 7), theme)
   }
 })
 
@@ -2393,7 +2432,7 @@ test('directory and desk content fits with unbroken names and missing titles', a
   assert.equal(await page.locator('#lemma-title').textContent(), 'unnamed · Research map')
 })
 
-test('a long desk name leaves the menu and mobile controls on two rows', async (t) => {
+test('a long desk name leaves the shared mobile header and desk links usable', async (t) => {
   const { page } = await visit(t, '/problems/legendre/?lang=en', 320, async (p) => {
     await p.route('**/api/frontend/desks/legendre?*', (route) =>
       route.fulfill({ json: { slug: 'legendre', title: 'A long desk name '.repeat(5).trim() } }),
@@ -2402,23 +2441,37 @@ test('a long desk name leaves the menu and mobile controls on two rows', async (
       route.fulfill({ json: { label: 'Zhihu login', url: '/auth/zhihu' } }),
     )
   })
-  await page.getByText('Zhihu login').first().waitFor()
+  await page.locator('#page-title').waitFor()
+  assert.equal(await page.locator('.brand').getAttribute('href'), '/?lang=en#top')
+  assert.equal(await page.locator('.workspace-join').getAttribute('href'), '#join')
   for (const width of [320, 366, 375, 390]) {
     await page.setViewportSize({ width, height: 800 })
     await settleLayout(page)
-    const positions = await page.locator('.masthead-inner').evaluate((header) => {
-      const middle = (selector) => {
-        const el = header.querySelector(selector)
-        return el.offsetTop + el.offsetHeight / 2
-      }
-      return ['.header-title', '.menu-toggle', '.mcp-link', '.account-link'].map(middle)
+    const fits = await page.locator('.workspace-bar').evaluate((header) => {
+      const box = (selector) => header.querySelector(selector).getBoundingClientRect()
+      return (
+        header.scrollWidth <= header.clientWidth + 1 &&
+        box('.header-title svg').right <= box('.find-trigger').left &&
+        box('.co-brand svg').top >= box('.header-title svg').bottom &&
+        box('.workspace-menu').width > 0
+      )
     })
-    const [name, menu, mcp, login] = positions
-    assert.ok(Math.abs(name - menu) < 2 && menu < mcp && Math.abs(mcp - login) < 2, String(width))
+    assert.ok(fits, String(width))
   }
   await page.getByRole('button', { name: 'Menu' }).click()
-  await page.locator('#site-nav.expanded').waitFor()
-  assert.equal(await page.locator('#site-nav a:visible').count(), 6)
+  const menu = page.locator('#site-panel[open]')
+  await menu.getByText('Zhihu login').waitFor()
+  for (const href of ['/?lang=en#top', '#join', '#lemmas', '#roadmap', '/?lang=en#updates']) {
+    await menu.locator(`a[href="${href}"]`).waitFor()
+  }
+  await menu.locator('a[href="#roadmap"]').click()
+  await page.waitForURL((url) => url.hash === '#roadmap')
+  await page.locator('.find-trigger').click()
+  await page.getByRole('combobox', { name: 'Find a lemma or page' }).fill('prime + q')
+  await page.locator('#find-results a').last().click()
+  await page.locator('.desk-disclosure[open] #lemma-search').waitFor()
+  assert.equal(await page.locator('#lemma-search').inputValue(), 'prime + q')
+  assert.equal(new URL(page.url()).pathname, '/problems/legendre/')
 })
 
 test('large formulas stay in the desk without stretching the desktop masthead', async (t) => {
@@ -2430,8 +2483,8 @@ test('large formulas stay in the desk without stretching the desktop masthead', 
   await page.locator('.topic-formula').waitFor()
   assert.equal(await page.locator('#page-title').textContent(), title)
   assert.equal(await page.locator('#page-title .desk-title-note').textContent(), '【复合母题已被外部证伪】')
-  assert.equal(await page.locator('.masthead .wordmark').isVisible(), false)
-  assert.equal(await page.locator('.header-title').textContent(), title)
+  assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
+  assert.equal(await page.locator('.co-brand svg').getAttribute('aria-label'), '知乎科学')
 })
 
 test('desk formulas preserve English word spacing in KaTeX', async (t) => {
@@ -2471,8 +2524,14 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
     ['en', [1541, 1600, 1760, 1920, 2400]],
   ]) {
     if (lang === 'en') await page.goto(base + '/problems/tfc/?lang=en')
-    const title = page.locator('.masthead .header-title').filter({ hasText: titles[lang] })
-    assert.equal(await title.getAttribute('title'), titles[lang])
+    await page.locator('#page-title').waitFor()
+    assert.deepEqual(
+      await page.locator('#site-nav a').allTextContents(),
+      lang === 'zh'
+        ? ['首页', '科研成果', '更多研究', '创意工坊']
+        : ['Home', 'Papers', 'More research', 'Workshop'],
+    )
+    assert.equal(await page.locator('#site-nav a').first().getAttribute('href'), '/?lang=' + lang + '#top')
     await assertPageTitle(page, titles[lang])
     assert.equal(await page.locator('#page-title').textContent(), titles[lang])
     assert.match(await page.locator('#page-title .desk-title-note').textContent(), /Thomas–Fermi–Choquard/)
@@ -2480,8 +2539,8 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 })
       await settleLayout(page)
-      const layout = await page.locator('.masthead-inner').evaluate((header) => {
-        const label = header.querySelector('.header-title')
+      const layout = await page.locator('.workspace-bar').evaluate((header) => {
+        const label = header.querySelector('.workspace-identity')
         const links = [...header.querySelectorAll('#site-nav a')]
         return {
           titleVisible:
@@ -2491,9 +2550,7 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
           fits: header.scrollWidth <= header.clientWidth + 1,
         }
       })
-      if (width === 1241 || width === 2400) {
-        assert.equal(await page.locator('.masthead .wordmark').isVisible(), width === 2400)
-      }
+      assert.equal(await page.locator('.masthead .wordmark').isVisible(), true)
       assert.deepEqual(layout, { titleVisible: true, oneRow: true, fits: true }, `${lang} ${width}`)
     }
   }
@@ -2515,8 +2572,8 @@ test('ratings navigation goes directly to the board and preserves language', asy
   await page.locator('#site-panel').waitFor({ state: 'hidden' })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(base + '/problems/legendre/?lang=en#roadmap')
-  await page.locator('.menu-toggle').click()
-  await page.locator('#site-nav').getByRole('link', { name: 'Ratings', exact: true }).click()
+  await page.locator('.workspace-menu').click()
+  await page.locator('#site-panel').getByRole('link', { name: 'Ratings', exact: true }).click()
   await page.locator('.ratings-table').getByText('L-prime-weight').waitFor()
   assert.equal(new URL(page.url()).searchParams.get('view'), 'ratings')
   assert.equal(new URL(page.url()).searchParams.get('lang'), 'en')
@@ -3161,7 +3218,15 @@ test('graded cards form a responsive gallery and the full abstract opens separat
   await cards.first().waitFor()
   assert.equal(await page.locator('.paper-deal').count(), 0)
   await page.getByRole('heading', { name: '科研成果' }).waitFor()
+  assert.equal(
+    await cards
+      .first()
+      .locator('.paper-badge')
+      .evaluate((el) => el.offsetHeight),
+    138,
+  )
   for (const [width, count] of [
+    [1800, 3],
     [1280, 3],
     [820, 2],
     [390, 1],
@@ -3282,6 +3347,7 @@ test('tasks display battle-rating card tiers, 5D breakdown panel, and filter by 
   assert.match(panelText, /攻克即解锁此卡/)
   assert.equal(await panel.locator('.battle-dim-cell').count(), 5)
   await page.keyboard.press('Escape')
+  await page.waitForURL((url) => url.hash === '#library?rarity=SSR')
 
   await page.goto(new URL('/ratings/?lang=zh', page.url()).href)
   await page.locator('.ratings-table .battle-tier-SSR').first().waitFor()
@@ -3543,7 +3609,12 @@ test('guided community access uses the published code and public discussion link
       }),
     )
   })
-  await page.locator('.prelude-actions a[href="#groups"]').click()
+  await page
+    .locator('.prelude-opening .hero-description')
+    .getByText(/一百万人也能一起做数学/)
+    .waitFor()
+  assert.equal(await page.locator('.prelude-actions .prelude-link').innerText(), '查看研究地图')
+  await openDirectoryLink(page, 'groups')
   await page.getByRole('button', { name: '复制群号' }).click()
   assert.equal(await page.evaluate(() => window.copied), '1234567')
   assert.ok(
@@ -3607,12 +3678,12 @@ test('guided home keeps priority actions clear at header breakpoints in both lan
         if (bar.scrollWidth > bar.clientWidth + 1) out.push('header overflow')
         const a = rect('.prelude-actions'),
           b = rect('.orbit-trigger')
-        if (a.top < stage.top || a.bottom > stage.bottom || rect('.prelude-opening h1').top < stage.top)
+        const viewport = rect('.prelude-viewport')
+        if (a.top < viewport.top || a.bottom > stage.bottom || rect('.prelude-opening h1').top < viewport.top)
           out.push('clipped headline or actions')
         if (a.right > b.left && a.bottom > b.top + 4) out.push('overlap between actions and orbit')
         if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page overflow')
-        if (innerHeight > 640 && rect('.home-tools').bottom > innerHeight + 2)
-          out.push('shortcuts not on screen')
+        if (rect('.home-tools').bottom > viewport.bottom + 2) out.push('shortcuts clipped')
         if (!rect('.watch-link').width) out.push('status hidden')
         return out
       })
@@ -3646,7 +3717,7 @@ test('motion: drag rotates the dial without activating it, click selects a pair,
   await stage.getByRole('button', { name: '暂停开场动画' }).click()
   await page.locator('.prelude[data-still=true]').waitFor()
   await stage.locator('.prelude-nav button').nth(2).click()
-  await stage.locator('.infinity-question').waitFor()
+  await stage.getByRole('heading', { name: '陈景润的七年' }).waitFor()
   await stage.locator('.prelude-nav button').last().click()
   const link = stage.locator('.prelude-field-0')
   await link.waitFor()
@@ -3681,7 +3752,7 @@ test('motion: navigation marker follows intent and returns after pointer leaves,
   await page.locator('.orbit-trigger').press('Enter')
   await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
   await page.locator('.prelude-nav button').nth(2).press('Enter')
-  await page.locator('.infinity-question').waitFor()
+  await page.getByRole('heading', { name: '陈景润的七年' }).waitFor()
   assert.equal(await page.evaluate(() => window.scrollY), 0)
 })
 
@@ -3740,7 +3811,7 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
     const viewport = page.locator('.prelude-viewport')
     await viewport.waitFor()
     const positions = new Map()
-    for (const fraction of [0.16, 0.26, 0.5, 0.568, 0.72, 0.8, 0.72, 0.5, 0.16]) {
+    for (const fraction of [0.16, 0.26, 0.46, 0.52, 0.659, 0.711, 0.808, 0.867, 0.711, 0.46, 0.16]) {
       const target = await viewport.evaluate((el, p) => {
         const block = el.parentElement
         const start = scrollY + block.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)
@@ -3768,7 +3839,7 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
       assert.ok(frame[1] > 0.25 && frame[1] < 0.85, JSON.stringify(frame))
       if (positions.has(fraction)) assert.deepEqual(frame, positions.get(fraction))
       positions.set(fraction, frame)
-      if (fraction === 0.568 || fraction === 0.8) {
+      if (fraction === 0.52 || fraction === 0.808) {
         // Idle longer than the old automatic return to a chapter marker.
         await page.waitForTimeout(650)
         assert.deepEqual(await read(), frame)
@@ -4827,20 +4898,40 @@ test('V5 gallery: secondary pages keep the community band without mounting organ
   await page.locator('.partner-page #funding').waitFor()
 })
 
-test('V5 gallery: home has a separate ranking row, shared counters and working organization search', async (t) => {
+test('home and topic desks show all three independent boards without switching pages', async (t) => {
+  for (const [path, width] of [
+    ['/?lang=zh', 390],
+    ['/problems/legendre/?lang=zh', 1440],
+  ]) {
+    const { page } = await visit(t, path, width)
+    await page.locator('#rankings-list .ranking-row').first().waitFor()
+    await page.locator('#site-rankings-list .ranking-row').first().waitFor()
+    await page.locator('#donations [data-donations-tab=all][aria-pressed=true]').waitFor()
+    const headings = page.locator('#rankings-title, #site-rankings-title, #donations-title')
+    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '赞助贡献榜'])
+    const boxes = await headings.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
+    assert.ok(boxes.every((box, i) => box.height > 0 && (!i || box.top > boxes[i - 1].bottom)))
+    assert.equal(await page.locator('.home-contributors, .contributor-open').count(), 0)
+    assert.equal(new URL(page.url()).hash, '')
+  }
+})
+
+test('V5 gallery: home has shared counters and working organization search', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 390, mockOrganizations)
-  const row = page.locator('.prelude + .home-contributors')
-  await row.locator('.contributor-totals').waitFor()
-  assert.match(await row.innerText(), /1\s*位贡献者/)
-  assert.match(await row.innerText(), /3\s*条通过记录/)
-  const gap = await page.evaluate(
-    () =>
-      document.querySelector('.home-contributors').getBoundingClientRect().top -
-      document.querySelector('.home-tools').getBoundingClientRect().bottom,
-  )
-  assert.ok(Math.abs(gap) < 2)
+  const summary = page.locator('.prelude + .home-boards #rankings-summary')
+  await summary.getByText(/1\s*位贡献者/).waitFor()
+  assert.match(await summary.innerText(), /3\s*条引理/)
   assert.equal(await page.locator('.home-community .group-door a[href$="/goldbach-icon.svg"]').count(), 2)
   assert.equal(await page.locator('.home-community .presence-items b').count(), 4)
+  const friends = page.locator('#funding + .friend-links')
+  assert.equal(await friends.locator('h2').innerText(), '友情链接')
+  assert.deepEqual(await friends.locator('a').evaluateAll((links) => links.map((a) => a.href)), [
+    'https://prove2.me/',
+    'https://www.producthunt.com/products/jiayu-atlas',
+  ])
+  await friends.scrollIntoViewIfNeeded()
+  await friends.locator('img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())))
+  assert.equal(await friends.locator('img').count(), 2)
   const org = page.locator('#participating')
   assert.equal(await org.locator('.emblem-spread a').count(), 4)
   assert.equal(await org.locator('.emblem-controls button').count(), 2)
@@ -4855,10 +4946,10 @@ test('V5 gallery: home has a separate ranking row, shared counters and working o
   await org.getByRole('searchbox').fill('缺失')
   await org.getByText('没有匹配的单位。').waitFor()
   await org.getByRole('button', { name: '收起' }).click()
-  await row.click()
-  await page.locator('#rankings-list').waitFor()
+  await page.locator('.home-boards #rankings-list').waitFor()
+  assert.equal(new URL(page.url()).hash, '')
   assert.equal(await page.locator('.presence-widget').count(), 1)
-  assert.equal(await page.locator('.sponsor-wall').count(), 0)
+  assert.equal(await page.locator('.sponsor-wall').count(), 2)
   await openSection(page, 'partners')
   assert.equal(await page.locator('#participating .emblem-spread li').count(), 29)
   assert.equal(await page.locator('#funding .emblem-spread li').count(), 7)
@@ -5165,7 +5256,7 @@ test('effects: auto, overrides and reduced motion follow the reader across pages
 
   const tab = await context.newPage()
   await tab.goto(base + '/problems/legendre/?lang=en')
-  await tab.locator('html[data-effects=balanced] .masthead-inner [data-effects-toggle]').waitFor()
+  await tab.locator('html[data-effects=balanced] .workspace-bar [data-effects-toggle]').waitFor()
   await chooseEffects(tab, 'low')
   await page.locator('html[data-effects-mode=low] #participating[data-show=board]').waitFor()
   await chooseEffects(page, 'auto', 'low')

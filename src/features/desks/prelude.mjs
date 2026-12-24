@@ -21,11 +21,11 @@ export function pairPage(all, page) {
   const count = Math.ceil(all.length / 6)
   return all.filter((_, i) => i % count === page)
 }
-export const chapters = [0, 0.385, 0.63, 1]
+export const chapters = [0, 0.385, 0.6, 0.76, 1]
 // Chapter markers are destinations only for explicit navigation. The same
 // scroll position always gives the same composition, even between chapters.
-const cuts = [0.214, 0.533, 0.753]
-export const chapterAt = (p) => (p < cuts[0] ? 0 : p < cuts[1] ? 1 : p < cuts[2] ? 2 : 3)
+const cuts = [0.214, 0.49, 0.685, 0.835]
+export const chapterAt = (p) => cuts.filter((cut) => p >= cut).length
 
 // Dampen wheel increments with a frame-rate independent response. Stop
 // within a fraction of a pixel of the actual scroll position.
@@ -36,8 +36,8 @@ export function followScroll(position, target, elapsed) {
 
 // Text clears the stage briefly while the particles change shape. Fade
 // to zero on both sides of each cut so two headings can never overlap.
-const fadeIn = [0, 0.296, 0.596, 0.844]
-const fadeOut = [0.114, 0.469, 0.688, 1]
+const fadeIn = [0, 0.296, 0.55, 0.738, 0.9]
+const fadeOut = [0.114, 0.43, 0.632, 0.782, 1]
 export function captionAt(p) {
   const i = chapterAt(p)
   const entering = p < fadeIn[i]

@@ -99,6 +99,10 @@ npm run preview
 
 `check` 依次运行 Node 单元测试、控制台和公开数据层的 TypeScript 检查、Vite 生产构建和 Chrome 浏览器测试。浏览器测试使用本地数据，不需要官网账号。可通过 `CHROME_PATH` 指定已安装的 Chrome 或 Chromium 可执行文件。单独构建用 `npm run build`，结果写入 `dist/`。
 
+`npm run test:e2e` 复用已有构建，按本机可用 CPU 自动启动 1–4 个独立浏览器进程。设置 `BROWSER_WORKERS=1` 可串行复现问题；开发中可用 `npm run test:e2e -- --test-name-pattern="rankings"` 只跑匹配用例，提交前仍运行完整 `npm run check`。
+
+GitHub Actions 只构建一次，六组浏览器任务分别下载相同的 `frontend` 产物。`BROWSER_SHARD` 使用从 0 开始的 `序号/总组数`，按注册顺序轮流分配用例；新增测试须保持各进程注册顺序一致。`frontend/checks` 汇总构建、部署脚本测试和所有浏览器组，不通过就不发布。部署机同步与 CDN 回读仍由后续任务单独验证。
+
 完整集成测试另需一份提供 `/api/frontend/` 和 `admin/tests/server.py` 的 goldbach-web 源码及其 Python 环境。构建后运行以下命令，脚本会启动仅监听本机的临时服务，确认公开页面全程通过 JSON 获取数据，并在一次性数据库上验证管理流程。
 
 ```sh

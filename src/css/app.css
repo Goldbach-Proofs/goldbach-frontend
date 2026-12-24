@@ -50,25 +50,14 @@ body[data-problem] .hero:lang(zh) h1 {
 .masthead-inner .navigation { min-width: 0; }
 .masthead-actions .account-link > span { overflow: hidden; text-overflow: ellipsis; }
 .masthead-actions .account-link :is(img,b) { flex: none; }
-body[data-problem] .masthead .brand .wordmark { display: none; }
-body[data-problem] .masthead .brand .header-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-@media (width > 1550px) {
-  body[data-problem] .masthead-inner .brand { flex: 1; container: desk-brand / inline-size; }
-}
-/* Reserve space for the desk name before showing its decorative formula. */
-@container desk-brand (min-width: 24rem) {
-  body[data-problem] .masthead .brand .wordmark { display: inline-grid; flex: none; max-width: 14rem; overflow: hidden; }
-}
 @media (width > 1240px) {
   body:not([data-problem]) .masthead-inner .brand { flex-shrink: 0; white-space: nowrap; }
-  body[data-problem] .masthead-inner .navigation { flex-shrink: 0; }
   .masthead-inner .navigation { flex-wrap: wrap; row-gap: .4rem; justify-content: center; padding-block: .5rem; }
 }
 @media (max-width: 640px) {
   .masthead .masthead-inner, .showcase-nav { display: flex; flex-wrap: wrap; gap: .35rem; }
   .masthead-inner .masthead-actions { max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
   .masthead-inner .navigation { order: 1; flex-basis: 100%; }
-  body[data-problem] .masthead .brand { max-width: 100%; }
   .hero h1 { overflow-wrap: anywhere; }
   .status-join .proofmesh-join { max-width: 100%; }
   .status-join .proofmesh-join > summary { text-wrap: balance; }
@@ -83,11 +72,6 @@ body[data-problem] .masthead .brand .header-title { overflow: hidden; white-spac
   .masthead-inner .brand { gap: .45rem; font-size: var(--text-base); }
 }
 @media (max-width: 520px) {
-  /* Keep the desk name, menu and effects on the first row. */
-  .masthead-inner:has(.menu-toggle) { justify-content: space-between; }
-  .masthead-inner:has(.menu-toggle) .brand { flex: 1 1 calc(100% - 6rem); }
-  .masthead-inner:has(.menu-toggle) :is(.brand,.menu-toggle,.effects-toggle) { order: -1; }
-  .masthead-inner .masthead-actions:has(.menu-toggle) { display: contents; }
   .masthead-inner .masthead-actions .account-link { max-width: calc(100% - 12rem); }
 }
 @media (max-width: 390px) {

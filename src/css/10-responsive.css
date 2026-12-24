@@ -265,7 +265,7 @@
   .news-strip a { font-size: var(--text-sm); }
   .masthead .masthead-inner { gap: 0 .4rem; }
   .brand { gap: .4rem; font-size: var(--text-sm); }
-  body:not([data-problem]) .brand .wordmark { width: 1.75rem; height: 1.75rem; }
+  body .brand .wordmark { width: 1.75rem; height: 1.75rem; }
   .masthead-actions { gap: .22rem; }
   .masthead .menu-toggle { padding: .22rem .44rem; font-size: var(--text-sm); }
   .masthead-actions .util-ghost { height: 1.85rem; padding: 0 .34rem; font-size: var(--text-xs); gap: .22rem; }

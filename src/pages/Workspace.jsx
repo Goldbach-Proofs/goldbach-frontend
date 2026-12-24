@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ArrowRight, ListFilter, Trophy } from 'lucide-react'
+import { ArrowUpRight, ArrowRight, ListFilter } from 'lucide-react'
 import { Navigation } from '../components/Navigation'
 import { useDesk } from '../features/desks/useDesk'
 import { CreditsLine, OriginNote, Presence } from '../components/WebContent'
 import { Wall } from '../components/OrganizationWall'
+import proveLogo from '../components/prove2me.svg?no-inline'
+import atlasLogo from '../components/jiayu-atlas.svg?no-inline'
 import { CommunityEntrance } from '../features/desks/CommunityEntrance'
 import { Failure, Loading } from '../components/Common'
 import { ModuleBoundary } from '../components/ModuleBoundary'
@@ -17,7 +19,6 @@ import { initClickTracker, initDesktopChrome, initPromptControls } from '../js/c
 import { renderMathIn } from '../js/latex.mjs'
 import { safeLink } from '../js/frontend.mjs'
 import { useOverview, useTitle } from '../hooks'
-import { validRankings } from '../api/overview'
 import { deskSection, libraryHash, navigation } from '../features/desks/workspace.mjs'
 import { lightBorder, clearBorder } from '../features/desks/accents'
 import { useChangeMark, useReadingMarks, backToTop } from '../features/desks/feedback'
@@ -25,7 +26,7 @@ import { useLocation, useSectionFocus, restoringPosition } from '../features/des
 import '../css/prelude.css'
 import '../css/home-community.css'
 
-// The introduction can run without downloading the library, map or leaderboards.
+// The introduction can render independently of the boards below it.
 const chunks = {
   top: () => import('../features/desks/GoldbachPrelude'),
   status: () => import('../features/desks/TaskStatus'),
@@ -106,41 +107,8 @@ function DigestCount({ id, value, label, to }) {
     </a>
   )
 }
-// The overview already contains both counts. Keep the ranking feed lazy.
-function ContributionLink({ rankings }) {
-  const ready = validRankings(rankings)
-  return (
-    <a className="home-contributors" href="#rankings">
-      <span className="contributor-seal" aria-hidden="true">
-        <Trophy size={27} strokeWidth={1.45} />
-      </span>
-      <strong>{tr('贡献榜', 'Leaderboard')}</strong>
-      {ready && (
-        <span className="contributor-totals">
-          <span>
-            <b>{number(rankings.contributors)}</b>{' '}
-            {tr('位贡献者', rankings.contributors === 1 ? 'contributor' : 'contributors')}
-          </span>
-          <span>
-            <b>{number(rankings.proofs)}</b>{' '}
-            {tr('条通过记录', rankings.proofs === 1 ? 'accepted proof' : 'accepted proofs')}
-          </span>
-        </span>
-      )}
-      <svg className="contributor-lines" viewBox="0 0 480 96" preserveAspectRatio="none" aria-hidden="true">
-        {Array.from({ length: 13 }, (_, i) => (
-          <path key={i} d={`M0 ${54 + i * 2} C120 ${-78 + i * 11} 275 ${181 - i * 14} 480 ${17 + i * 4}`} />
-        ))}
-      </svg>
-      <span className="contributor-open">
-        <span>{tr('查看榜单', 'View rankings')}</span>
-        <ArrowRight size={19} aria-hidden />
-      </span>
-    </a>
-  )
-}
-
-function Landing({ data, hash }) {
+function Landing({ query, profile, site, hash }) {
+  const { data } = query
   const active = useChangeMark(data?.desk?.active)
   const latest = useChangeMark(
     data?.results[0] &&
@@ -161,9 +129,31 @@ function Landing({ data, hash }) {
           </div>
         }
       >
-        <GoldbachPrelude data={data} hash={hash} />
+        <GoldbachPrelude data={data} hash={hash} credits={site.data?.credits} />
       </Suspense>
-      <ContributionLink rankings={data?.desk?.rankings} />
+      <div className="home-boards">
+        <ModuleBoundary version={data} retry={query.refetch} label={strings.rankingsUnavailable}>
+          <Suspense fallback={<Loading fill="rows" />}>
+            <DeskRankings query={query} profile={profile} />
+          </Suspense>
+        </ModuleBoundary>
+        <ModuleBoundary version={data} label={strings.rankingsUnavailable}>
+          <Suspense fallback={<Loading fill="rows" />}>
+            <SiteRankings />
+          </Suspense>
+        </ModuleBoundary>
+        <ModuleBoundary version={site.data} retry={site.refetch}>
+          <Suspense fallback={<Loading />}>
+            {site.data?.donations ? (
+              <Donations labels={site.data.donations} />
+            ) : site.isError ? (
+              <Failure query={site} />
+            ) : hash === '#donations' && site.data ? (
+              <p id="donations">{tr('暂未公布捐赠记录。', 'No donation records published yet.')}</p>
+            ) : null}
+          </Suspense>
+        </ModuleBoundary>
+      </div>
       <section className="home-digest" id="research-overview" aria-labelledby="digest-title">
         <div className="digest-heading">
           <h2 id="digest-title">{tr('研究概览', 'Research overview')}</h2>
@@ -410,7 +400,7 @@ function DeskRankings({ query, profile }) {
 
 // Keep a destination visible on a cold chunk load. Never show speculative
 // numbers, editable controls or stale rows from a different section.
-const shortPages = ['status', 'groups', 'rankings', 'site-rankings', 'contribute', 'donations']
+const shortPages = ['status', 'groups', 'contribute']
 function LoadingSection({ section }) {
   const panel = useRef(null)
   useEffect(() => {
@@ -435,7 +425,7 @@ function DeskView({ section, hash, query, site, profile, graph }) {
   const { data } = query
   switch (section) {
     case 'top':
-      return <Landing data={data} hash={hash} />
+      return <Landing query={query} profile={profile} site={site} hash={hash} />
     case 'status':
       return <TaskStatus hash={hash} overview={data} />
     case 'groups':
@@ -452,10 +442,6 @@ function DeskView({ section, hash, query, site, profile, graph }) {
       return <Community desk={data?.desk} failed={query.isError} waiting={query.isPending} />
     case 'records':
       return <Records latest={data?.results[0]} />
-    case 'rankings':
-      return <DeskRankings query={query} profile={profile} />
-    case 'site-rankings':
-      return <SiteRankings />
     case 'join':
       return <Start data={data} site={site.data} profile={profile} />
     case 'contribute':
@@ -480,12 +466,22 @@ function DeskView({ section, hash, query, site, profile, graph }) {
         )}
       </div>
     )
-  if (section === 'donations')
-    return site.data.donations ? (
-      <Donations labels={site.data.donations} />
-    ) : (
-      <p className="empty-state">{tr('暂未公布捐赠记录。', 'No donation records published yet.')}</p>
-    )
+}
+
+function FriendLinks() {
+  return (
+    <nav className="shell friend-links" aria-labelledby="friend-links-title">
+      <h2 id="friend-links-title">{tr('友情链接', 'Friends')}</h2>
+      <a href="https://prove2.me/" target="_blank" rel="noopener noreferrer">
+        <img src={proveLogo} width="36" height="36" alt="" loading="lazy" />
+        Prove2Me <ArrowUpRight size={16} aria-hidden />
+      </a>
+      <a href="https://www.producthunt.com/products/jiayu-atlas" target="_blank" rel="noopener noreferrer">
+        <img src={atlasLogo} width="36" height="36" alt="" loading="lazy" />
+        Jiayu Atlas <ArrowUpRight size={16} aria-hidden />
+      </a>
+    </nav>
+  )
 }
 
 function FooterLinks() {
@@ -547,6 +543,7 @@ function WorkspaceEnd({ home, site }) {
           {site?.walls?.map((wall) => (
             <Wall key={wall.id} wall={wall} />
           ))}
+          <FriendLinks />
           <div className="shell workspace-foot home-foot">
             <a href="#partners">{pages.partners.label}</a>
             <FooterLinks />
@@ -564,7 +561,7 @@ export default function Workspace() {
   const hash = url.hash
   const section = deskSection(hash, url.search, site.data?.walls)
   const query = useOverview(
-    ['top', 'lemmas', 'library', 'status', 'records', 'community', 'rankings', 'join'].includes(section),
+    ['top', 'lemmas', 'library', 'status', 'records', 'community', 'join'].includes(section),
   )
   const { data } = query
   useEffect(() => {

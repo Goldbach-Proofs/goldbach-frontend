@@ -29,7 +29,7 @@ function Board({ site, profile, query, desk }) {
   useInitialAnchor(Boolean(data || isError))
   return (
     <>
-      <Navigation desk title={profile.title} formula={profile.formula} />
+      <Navigation topicDesk={profile} />
       <ModuleBoundary version={data} retry={query.refetch}>
         <Status data={data} site={site} prompt={profile.prompt} />
       </ModuleBoundary>

@@ -6,7 +6,7 @@ import { DeskTitle } from './DeskTitle'
 export function TwinPreview({ profile, site }) {
   return (
     <>
-      <Navigation title={profile.title} formula={profile.formula} />
+      <Navigation />
       <main className="shell problem-directory" id="main">
         {profile.formula && <span className="problem-formula">{profile.formula}</span>}
         <h1>

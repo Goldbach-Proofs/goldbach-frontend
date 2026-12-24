@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Pause,
   Play,
-  MessagesSquare,
   Mouse,
   Orbit,
   MoveHorizontal,
@@ -17,6 +16,8 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { lang, locale, tr } from '../../js/config.mjs'
+import { GoldbachIntro, DiscussionLink } from '../../content/Introduction'
+import { CreditsLine, OriginNote } from '../../components/WebContent'
 import { researchMap } from '../../js/overview.mjs'
 import { mainPrograms } from './profile'
 import { enterAction, leaveAction } from './accents'
@@ -26,6 +27,8 @@ import { useMovingLine } from './useMovingLine'
 import { effectsLevel, subscribeEffects } from '../../js/effects.mjs'
 import { pacer, sharpness } from '../../js/frames.mjs'
 import { createSky } from './prelude-sky.mjs'
+import hua from './Hua_Luogeng_1956.jpg'
+import chen from './Chen_Jingrun.jpg'
 import {
   pairPage,
   primePairs,
@@ -37,10 +40,95 @@ import {
 } from './prelude.mjs'
 
 const steps = tr(
-  ['猜想', '素数配对', '从一到无穷', '研究路线'],
-  ['Conjecture', 'Prime pairs', 'Beyond one example', 'Research routes'],
+  ['猜想', '华罗庚的讨论班', '陈景润的七年', '徐迟笔下的陈景润', '研究路线'],
+  ['Conjecture', 'Hua’s seminar', 'Chen’s seven years', 'Xu Chi on Chen', 'Research routes'],
 )
-const shortSteps = tr(['猜想', '配对', '无穷', '路线'], ['Idea', 'Pairs', 'All?', 'Map'])
+const shortSteps = tr(['猜想', '华罗庚', '陈景润', '徐迟', '路线'], ['Idea', 'Hua', 'Chen', 'Xu Chi', 'Map'])
+const routeChapter = chapters.length - 1
+const reportage = 'https://www.163.com/dy/article/F1HBHO1I0511C3KH.html'
+
+function Reportage() {
+  return (
+    <figure className="reportage">
+      <div className="history-date">1978 · {tr('徐迟笔下的陈景润', 'Xu Chi on Chen Jingrun')}</div>
+      <blockquote cite={reportage} lang="zh">
+        <span>他只知攀登，在千仞深渊之上；</span>
+        <span>他只管攀登，在无限风光之间。</span>
+      </blockquote>
+      <figcaption>
+        <cite>{tr('徐迟 · 报告文学《哥德巴赫猜想》', 'Xu Chi · Goldbach’s Conjecture')}</cite>
+        <span>
+          {tr('原载《人民文学》1978 年第 1 期', 'First published in People’s Literature, January 1978')}
+        </span>
+      </figcaption>
+      <a href={reportage} target="_blank" rel="noopener noreferrer">
+        {tr('阅读原文', 'Read in Chinese')} <ArrowUpRight size={17} aria-hidden />
+      </a>
+      <small>{tr('网易转载版', 'Reprinted on NetEase')}</small>
+    </figure>
+  )
+}
+
+const archive = [
+  {
+    photo: hua,
+    credit: tr('华罗庚，1956 年 · 牛畏予摄', 'Hua Luogeng, 1956 · Niu Weiyu'),
+    file: 'Hua_Luogeng_1956.jpg',
+    years: '1953 — 1956',
+    title: tr('华罗庚的讨论班', 'Hua’s seminar'),
+    opening: tr(
+      '1953 年，北京。华罗庚在中国科学院数学研究所开了一个讨论班。他选了两百多年悬而未决的哥德巴赫猜想，带年轻人学解析数论。',
+      'Beijing, 1953. Hua Luogeng chose Goldbach’s conjecture to teach analytic number theory at the Chinese Academy of Sciences.',
+    ),
+    ending: tr(
+      '王元就在其中。三年后，他用筛法证明了「3＋4」：每个充分大的偶数都能拆成两项，按重数计算，一项最多有三个素因子，另一项最多有四个。',
+      'In 1956, his student Wang Yuan proved “3 + 4”: every sufficiently large even number is a sum of two terms with at most three and four prime factors respectively.',
+    ),
+    source: 'https://amss.cas.cn/ryszl/wy/mtsm/202106/P020210625308902194718.pdf',
+    label: tr('读王元的故事', 'Read about Wang Yuan (Chinese)'),
+  },
+  {
+    photo: chen,
+    credit: tr('青年陈景润，1960 年 · 摄影者不详', 'Chen Jingrun, 1960 · Photographer unknown'),
+    file: 'Chen_Jingrun.jpg',
+    years: '1966 — 1973',
+    title: tr('陈景润的七年', 'Chen’s seven years'),
+    opening: tr(
+      '1966 年，陈景润宣布证明了「1＋2」。七年后，《中国科学》刊出了他的完整证明。',
+      'In 1966, Chen Jingrun announced his “1 + 2” result. Seven years later, Scientia Sinica published the full proof.',
+    ),
+    ending: tr(
+      '每个充分大的偶数，减去某个素数后，剩下的要么是素数，要么是两个素数的乘积。能否保证余下的也是素数？「1＋1」至今未解。',
+      'Every sufficiently large even number is a prime plus either a prime or a product of two primes. Can we always choose a prime for the second term? That is the unsolved “1 + 1”.',
+    ),
+    source: 'https://doi.org/10.1360/za1973-3-2-111',
+    label: tr('读 1973 年论文', 'Read the 1973 paper'),
+  },
+]
+
+function HistoryFrame({ entry }) {
+  return (
+    <article className="history-frame">
+      <figure>
+        <img src={entry.photo} alt={entry.credit} decoding="async" fetchPriority="low" />
+        <figcaption>
+          <a href={'https://commons.wikimedia.org/wiki/File:' + entry.file} target="_blank" rel="noopener">
+            {entry.credit}
+          </a>
+        </figcaption>
+      </figure>
+      <div className="history-script">
+        <div className="history-date">{entry.years}</div>
+        <h2>{entry.title}</h2>
+        <p>{entry.opening}</p>
+        <p>{entry.ending}</p>
+        <a href={entry.source} target="_blank" rel="noopener">
+          {entry.label} <ArrowUpRight size={15} aria-hidden />
+        </a>
+      </div>
+    </article>
+  )
+}
 const number = (value) => value?.toLocaleString(locale) ?? '—'
 
 function MapLink({ children }) {
@@ -92,7 +180,7 @@ function QuickLinks({ data }) {
   )
 }
 
-export function GoldbachPrelude({ data, hash }) {
+export function GoldbachPrelude({ data, hash, credits }) {
   const panel = useRef(null),
     viewport = useRef(null),
     layer = useRef(null)
@@ -101,6 +189,7 @@ export function GoldbachPrelude({ data, hash }) {
   const [fieldHover, setFieldHover] = useState(null)
   const [fieldFocus, setFieldFocus] = useState(null)
   const [chapter, setChapter] = useState(0)
+  const [trying, setTrying] = useState(hash === '#try')
   const [selected, setSelected] = useState(0)
   function selectPair(index) {
     if (index === selected) driver.current?.replayPair?.()
@@ -150,7 +239,7 @@ export function GoldbachPrelude({ data, hash }) {
     }
     resume.current = still
   }, [still])
-  const highlighted = chapter === 3 ? (fieldHover ?? fieldFocus) : null
+  const highlighted = chapter === routeChapter ? (fieldHover ?? fieldFocus) : null
   const line = useMovingLine(chapter)
   const model = useMemo(() => {
     if (!data) return null
@@ -163,7 +252,10 @@ export function GoldbachPrelude({ data, hash }) {
     }
   }, [data])
   const renderState = useRef({})
-  const go = (index) => driver.current?.go(index)
+  const go = (index, practice = false) => {
+    setTrying(practice)
+    driver.current?.go(index)
+  }
   useLayoutEffect(() => {
     renderState.current = { model, selected, still, example, highlighted, level }
     driver.current?.refresh()
@@ -175,6 +267,7 @@ export function GoldbachPrelude({ data, hash }) {
       sticky = viewport.current,
       canvas = layer.current
     const stage = canvas.parentElement
+    const copy = stage.querySelector('.prelude-opening .prelude-copy')
     const scenes = stage.querySelectorAll('.prelude-scene')
     const bar = sticky.querySelector('.prelude-progress')
     const sky = createSky(canvas)
@@ -254,6 +347,7 @@ export function GoldbachPrelude({ data, hash }) {
         jump = false
         const caption = captionAt(position)
         if (step !== caption.chapter) {
+          if (step === 1) setTrying(false)
           step = caption.chapter
           setChapter(step)
         }
@@ -292,7 +386,16 @@ export function GoldbachPrelude({ data, hash }) {
         behavior: jump ? 'instant' : 'smooth',
       })
     }
+    // On narrow or short screens the full introduction can be taller than
+    // its slot. Scroll the excess with the document before pinning the sky.
+    const fitIntro = () => {
+      const room = stage.clientHeight * (matchMedia('(max-width:760px)').matches ? 0.5 : 1)
+      const extra = Math.max(0, Math.ceil(copy.offsetHeight + 36 - room))
+      sticky.style.setProperty('--intro-extra', extra + 'px')
+    }
+    fitIntro()
     const resize = new ResizeObserver(() => {
+      fitIntro()
       // Reduced motion or a short viewport removes the scroll track in CSS.
       // Preserve the displayed chapter across that change. Use the previous
       // position because the shorter page may have already clamped scrollY.
@@ -305,6 +408,7 @@ export function GoldbachPrelude({ data, hash }) {
     resize.observe(block)
     resize.observe(sticky)
     resize.observe(canvas)
+    resize.observe(copy)
     const style = new MutationObserver(measure)
     style.observe(root, { attributes: true, attributeFilter: ['data-theme', 'style'] })
     const visibility = new IntersectionObserver(([entry]) => {
@@ -332,7 +436,10 @@ export function GoldbachPrelude({ data, hash }) {
 
   useLayoutEffect(() => {
     if (hash !== '#try' && hash !== '#top' && hash !== '') return
-    const reveal = () => driver.current?.go(hash === '#try' ? 1 : 0, true)
+    const reveal = () => {
+      setTrying(hash === '#try')
+      driver.current?.go(hash === '#try' ? 1 : 0, true)
+    }
     // Only #try needs to wait for the outer section to reset its scroll.
     // A delayed jump to zero can undo an immediate Enter on the dial.
     const restore = restoringPosition() && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -356,41 +463,45 @@ export function GoldbachPrelude({ data, hash }) {
           <canvas ref={layer} aria-hidden="true" />
           <div {...scene(0, 'prelude-opening')}>
             <div className="prelude-copy">
-              <div className="prelude-eyebrow">
-                <a href="#community">
-                  <i className="live-light" aria-hidden />
-                  {data?.desk?.active != null
-                    ? tr(
-                        '本台 ' + number(data.desk.active) + ' 个会话在线',
-                        number(data.desk.active) + ' active sessions on this desk',
-                      )
-                    : tr('开放数学协作', 'Open mathematics')}
-                </a>
+              <div className="hero-lead-bar">
+                <CreditsLine credits={credits} />
               </div>
               <h1 id="page-title">
-                {tr('一起证明', 'Proving')}
-                <br />
-                <span>{tr('强哥德巴赫猜想', 'Goldbach’s Conjecture')}</span>
-              </h1>
-              <p>
                 {tr(
-                  '每个不小于 4 的偶数，都能写成两个素数之和吗？',
-                  'Is every even integer greater than two a sum of two primes?',
+                  <>
+                    数千Agent合作攀登
+                    <br />
+                    证明强哥德巴赫猜想
+                  </>,
+                  'Goldbach’s Conjecture',
+                )}
+              </h1>
+              <p className="hero-question">
+                {tr(
+                  '每个不小于 4 的偶数，都是两个素数之和吗？',
+                  'Is every even integer of at least 4 a sum of two primes?',
                 )}
               </p>
-              <div className="prelude-actions">
+              <GoldbachIntro />
+              <OriginNote credits={credits} />
+              <p className="hero-counters">
+                <b>{number(data?.desk?.sessions)}</b> {tr('次累计会话', 'agent sessions so far')}{' '}
+                <span>·</span> <b>{number(data?.available)}</b>{' '}
+                {tr('条引理可领取', 'lemmas available to claim')}
+              </p>
+              <div className="prelude-actions hero-links">
                 <a
-                  href="#join"
+                  href="#lemmas"
                   className="prelude-link"
                   onPointerEnter={enterAction}
                   onPointerLeave={leaveAction}
                 >
-                  {tr('参与研究', 'Participate in research')}
+                  {tr('查看研究地图', 'Explore the map')}
                   <ArrowRight size={18} aria-hidden />
                 </a>
-                <a href="#groups" className="prelude-social">
-                  <MessagesSquare size={17} aria-hidden />
-                  {tr('加入社区', 'Community')}
+                <DiscussionLink />
+                <a href="#community" className="text-link hero-activity-link">
+                  {tr('查看实时动态', 'Follow live activity')} <span aria-hidden="true">→</span>
                 </a>
               </div>
             </div>
@@ -399,7 +510,7 @@ export function GoldbachPrelude({ data, hash }) {
               className="orbit-trigger"
               ref={planet}
               aria-describedby={still ? undefined : 'orbit-help'}
-              onClick={() => go(1)}
+              onClick={() => go(1, true)}
               aria-label={tr('体验素数配对，拆分偶数 ' + n, 'Explore prime pairs for ' + n)}
             >
               <span className="prelude-equation" aria-hidden>
@@ -423,98 +534,99 @@ export function GoldbachPrelude({ data, hash }) {
               )}
             </button>
           </div>
-          <div {...scene(1, 'prelude-sums')} onPointerMove={pointAtPair} onClick={pointAtPair}>
-            <div className="prelude-copy">
-              <div className="prelude-eyebrow">
-                {tr('素数配对 · 不计顺序', 'Prime pairs · Order ignored')}
-              </div>
-              <h2>
-                {tr(
-                  n + ' 有 ' + all.length + ' 种拆法',
-                  all.length + (all.length === 1 ? ' way' : ' ways') + ' to make ' + n,
-                )}
-              </h2>
-              <form className="even-picker" onSubmit={solve}>
-                <input
-                  aria-label={tr('要拆分的偶数', 'Even number')}
-                  value={field}
-                  type="text"
-                  spellCheck="false"
-                  inputMode="numeric"
-                  maxLength={5}
-                  autoComplete="off"
-                  aria-invalid={!valid}
-                  aria-describedby="pair-help"
-                  onChange={(e) => setField(e.target.value)}
-                />
-                <button type="submit" disabled={!valid}>
-                  {tr('拆分', 'Split')} <ArrowRight size={15} aria-hidden />
-                </button>
-              </form>
-              <p id="pair-help" aria-live="polite">
-                {valid
-                  ? tr(
-                      '输入 4 到 10,000 的偶数，点选素数对或弧线。',
-                      'Try an even number from 4 to 10,000. Pick a pair or an arc.',
-                    )
-                  : tr('请输入 4 到 10,000 之间的偶数。', 'Enter an even number from 4 to 10,000.')}
-              </p>
-              <div
-                className="prelude-options"
-                role="group"
-                aria-label={tr('选择一组素数', 'Select a prime pair')}
-              >
-                {pairs.map((p, i) => (
-                  <button
-                    key={p}
-                    type="button"
-                    aria-pressed={i === selected}
-                    onClick={() => selectPair(i)}
-                    onPointerEnter={(e) => {
-                      if (e.pointerType === 'mouse') setSelected(i)
-                    }}
-                    onFocus={() => setSelected(i)}
+          <div
+            {...scene(1, trying ? 'prelude-sums' : 'prelude-history')}
+            onPointerMove={trying ? pointAtPair : undefined}
+            onClick={trying ? pointAtPair : undefined}
+          >
+            {!trying ? (
+              <HistoryFrame entry={archive[0]} />
+            ) : (
+              <>
+                <div className="prelude-copy">
+                  <div className="prelude-eyebrow">
+                    {tr('素数配对 · 不计顺序', 'Prime pairs · Order ignored')}
+                  </div>
+                  <h2>
+                    {tr(
+                      n + ' 有 ' + all.length + ' 种拆法',
+                      all.length + (all.length === 1 ? ' way' : ' ways') + ' to make ' + n,
+                    )}
+                  </h2>
+                  <form className="even-picker" onSubmit={solve}>
+                    <input
+                      aria-label={tr('要拆分的偶数', 'Even number')}
+                      value={field}
+                      type="text"
+                      spellCheck="false"
+                      inputMode="numeric"
+                      maxLength={5}
+                      autoComplete="off"
+                      aria-invalid={!valid}
+                      aria-describedby="pair-help"
+                      onChange={(e) => setField(e.target.value)}
+                    />
+                    <button type="submit" disabled={!valid}>
+                      {tr('拆分', 'Split')} <ArrowRight size={15} aria-hidden />
+                    </button>
+                  </form>
+                  <p id="pair-help" aria-live="polite">
+                    {valid
+                      ? tr(
+                          '输入 4 到 10,000 的偶数，点选素数对或弧线。',
+                          'Try an even number from 4 to 10,000. Pick a pair or an arc.',
+                        )
+                      : tr('请输入 4 到 10,000 之间的偶数。', 'Enter an even number from 4 to 10,000.')}
+                  </p>
+                  <div
+                    className="prelude-options"
+                    role="group"
+                    aria-label={tr('选择一组素数', 'Select a prime pair')}
                   >
-                    {p} <span>+</span> {n - p}
-                  </button>
-                ))}
-              </div>
-              {all.length > 6 && (
-                <button
-                  type="button"
-                  className="pair-more"
-                  onClick={() => {
-                    setSelected(0)
-                    setPage((page + 1) % pageCount)
-                  }}
-                >
-                  <RefreshCw size={14} />
-                  {tr('换一组', 'Next set')} · {page + 1} / {pageCount}
-                </button>
-              )}
-            </div>
-            <output className="prelude-sum" aria-live="polite">
-              <span key={n + '-' + pairs[selected]}>
-                {pairs[selected]} + {n - pairs[selected]} = {n}
-              </span>
-            </output>
+                    {pairs.map((p, i) => (
+                      <button
+                        key={p}
+                        type="button"
+                        aria-pressed={i === selected}
+                        onClick={() => selectPair(i)}
+                        onPointerEnter={(e) => {
+                          if (e.pointerType === 'mouse') setSelected(i)
+                        }}
+                        onFocus={() => setSelected(i)}
+                      >
+                        {p} <span>+</span> {n - p}
+                      </button>
+                    ))}
+                  </div>
+                  {all.length > 6 && (
+                    <button
+                      type="button"
+                      className="pair-more"
+                      onClick={() => {
+                        setSelected(0)
+                        setPage((page + 1) % pageCount)
+                      }}
+                    >
+                      <RefreshCw size={14} />
+                      {tr('换一组', 'Next set')} · {page + 1} / {pageCount}
+                    </button>
+                  )}
+                </div>
+                <output className="prelude-sum" aria-live="polite">
+                  <span key={n + '-' + pairs[selected]}>
+                    {pairs[selected]} + {n - pairs[selected]} = {n}
+                  </span>
+                </output>
+              </>
+            )}
           </div>
-          <div {...scene(2, 'prelude-infinity')}>
-            <div className="infinity-question">
-              <p>
-                {tr(
-                  '我们拆开了 ' + n + '。这只是一个例子。',
-                  'We split ' + n + '. That is only one example.',
-                )}
-              </p>
-              <h2>
-                {tr('每个大于 2 的偶数，', 'Does every even integer above two')}
-                <br />
-                {tr('都至少有一种吗？', 'have at least one?')}
-              </h2>
-            </div>
+          <div {...scene(2, 'prelude-history')}>
+            <HistoryFrame entry={archive[1]} />
           </div>
-          <div {...scene(3, 'prelude-network')}>
+          <div {...scene(3, 'prelude-reportage')}>
+            <Reportage />
+          </div>
+          <div {...scene(routeChapter, 'prelude-network')}>
             <div className="prelude-map-heading">
               <h2>{tr('哥德巴赫研究路线', 'Research routes')}</h2>
               <p>
@@ -570,7 +682,7 @@ export function GoldbachPrelude({ data, hash }) {
                 key={i}
                 type="button"
                 onClick={() => go(i)}
-                aria-current={chapter === i ? 'step' : undefined}
+                aria-current={chapter === i && !(i === 1 && trying) ? 'step' : undefined}
                 aria-label={label}
               >
                 <span>0{i + 1}</span>
@@ -610,17 +722,19 @@ export function GoldbachPrelude({ data, hash }) {
             <button
               type="button"
               aria-label={
-                chapter === 3 ? tr('进入研究概览', 'Go to research overview') : tr('下一幕', 'Next scene')
+                chapter === routeChapter
+                  ? tr('进入研究概览', 'Go to research overview')
+                  : tr('下一幕', 'Next scene')
               }
               onClick={() =>
-                chapter === 3
+                chapter === routeChapter
                   ? document
                       .getElementById('research-overview')
                       ?.scrollIntoView({ behavior: still ? 'instant' : 'smooth' })
                   : go(chapter + 1)
               }
             >
-              {chapter === 3 ? <ArrowDown size={17} /> : <ArrowRight size={17} />}
+              {chapter === routeChapter ? <ArrowDown size={17} /> : <ArrowRight size={17} />}
             </button>
           </div>
         </div>

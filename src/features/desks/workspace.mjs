@@ -11,7 +11,10 @@ const aliases = {
   roadmap: 'research-story',
   'hua-birmingham': 'research-story',
   'story-title': 'research-story',
-  'share-card': 'rankings',
+  'share-card': 'top',
+  rankings: 'top',
+  'site-rankings': 'top',
+  donations: 'top',
   'verification-log': 'records',
   'desk-activity': 'community',
   'core-team': 'groups',
@@ -32,9 +35,6 @@ const sections = new Set([
   'research-story',
   'community',
   'records',
-  'rankings',
-  'site-rankings',
-  'donations',
   'partners',
   'join',
   'contribute',
@@ -76,7 +76,7 @@ export function libraryHash({ q, state, page, route, rarity, lemma } = {}) {
   return '#library' + (params.size ? '?' + params : '')
 }
 
-export const primary = ['top', 'lemmas', 'updates', 'papers', 'rankings']
+export const primary = ['top', 'papers', 'directory', 'workshop']
 export const groups = {
   lemmas: ['lemmas', 'library', 'status', 'ratings', 'changes'],
   updates: ['updates', 'community', 'records', 'research-story'],
@@ -152,13 +152,13 @@ export function navigation(lang, isDesk) {
   register('papers', '科研成果', 'Papers', '/?view=papers&lang=' + lang, '论文 预印本 results')
   register('rankings', '本台贡献榜', 'Desk leaderboard', undefined, '积分 排名 排行 points')
   register('site-rankings', '全站贡献榜', 'Site leaderboard')
-  register('donations', '捐赠记录', 'Donations')
+  register('donations', '赞助贡献榜', 'Supporters', undefined, '赞助榜 捐赠记录 donations')
   register('partners', '合作伙伴', 'Partners', undefined, '赞助 支持 sponsor')
   register('try', '素数体验', 'Try a number', undefined, '游戏 试试 偶数 演示 100 分解 example')
   register('join', '参与研究', 'Participate', undefined, '入门 提示词 proofmesh 加入 agent prompts')
   register('contribute', '提交证明', 'Submit a proof', undefined, 'Lean CLI')
   register('groups', '加入社区', 'Community', undefined, '加群 社区交流 群聊 QQ 微信 中心组 contact groups')
-  register('directory', '更多猜想', 'More problems', '/problems/?lang=' + lang)
+  register('directory', '更多研究', 'More research', '/problems/?lang=' + lang, '更多猜想 More problems')
   register('workshop', '创意工坊', 'Creative workshop', '/community/?lang=' + lang)
   register(
     'counterexample',

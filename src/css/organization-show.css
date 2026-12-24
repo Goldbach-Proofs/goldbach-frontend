@@ -90,6 +90,8 @@
   --card:clamp(9rem, 7rem + 5.4vw, 14.5rem);
   --mark:calc(var(--card) * .5);
   height:calc(var(--rise) * 1.7 + 4.4rem);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent);
 }
 .orbit-camera { perspective:calc(var(--radius) * 3.1); }
 .orbit-plane {

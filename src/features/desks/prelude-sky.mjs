@@ -1,5 +1,4 @@
 import { createOrrery } from './prelude-map.mjs'
-import { pairs as initialPairs } from './prelude.mjs'
 
 const pi = Math.PI,
   tau = 2 * pi,
@@ -18,7 +17,7 @@ function smooth(a, b, n) {
   return k * k * (3 - 2 * k)
 }
 
-// A single particle set forms the sphere, prime arcs, infinity symbol and research areas.
+// A single particle set forms the sphere, infinity symbol and research areas.
 // Motion is a function of scroll position, so reversing it needs no animation queue.
 export function createSky(canvas) {
   const screen = canvas.getContext('2d')
@@ -31,8 +30,6 @@ export function createSky(canvas) {
     cx = 0,
     cy = 0,
     R = 0,
-    base = 0,
-    span = 0,
     loopX = 0,
     loopY = 0,
     loopW = 0,
@@ -40,13 +37,8 @@ export function createSky(canvas) {
     clusters = [],
     dial,
     dots
-  let pairs = initialPairs,
-    target = 100
   let dark = false,
-    chosen = 0,
     orrery
-  let lastPair = '',
-    pairedAt = 0
   const fieldLight = new Float32Array(5)
   const colors = {},
     translucent = {}
@@ -74,7 +66,6 @@ export function createSky(canvas) {
       index: i,
       ux: sin(theta),
       uy: cos(theta),
-      via: (i + random()) / count,
       group,
       vx: cos(theta) * speed,
       vy: sin(theta) * speed,
@@ -85,9 +76,7 @@ export function createSky(canvas) {
   let budget = budgets.high,
     points = allPoints,
     dust = stars
-  function resize(model, example, share = 1, level = 'high') {
-    pairs = example.pairs
-    target = example.n
+  function resize(model, share = 1, level = 'high') {
     W = canvas.clientWidth
     H = canvas.clientHeight
     if (!W || !H) return
@@ -100,8 +89,6 @@ export function createSky(canvas) {
     }
     if (budget !== budgets[level]) {
       budget = budgets[level]
-      // Eleven is coprime with every possible arc count (1–6). Sampling
-      // every second or third particle would leave some arcs completely bare.
       points = budget === budgets.high ? allPoints : allPoints.filter((p) => p.index % 11 < budget.keep)
       dust = stars.slice(0, budget.dust)
     }
@@ -113,8 +100,6 @@ export function createSky(canvas) {
     cx = W * (mobile ? 0.5 : 0.725)
     cy = H * (mobile ? 0.726 : 0.5)
     R = Math.min(W * (mobile ? 0.316 : 0.192), H * (mobile ? 0.207 : 0.39))
-    span = Math.min(W * (mobile ? 0.395 : 0.217), H * (mobile ? 0.307 : 0.376))
-    base = H * (mobile ? 0.817 : 0.643)
     loopX = W * 0.5
     loopY = H * (mobile ? 0.666 : 0.713)
     loopW = Math.min(W * (mobile ? 0.402 : 0.347), H * (mobile ? 0.47 : 0.62))
@@ -126,14 +111,6 @@ export function createSky(canvas) {
       link.style.setProperty('--orbit-x', x + 'px')
       link.style.setProperty('--orbit-y', y + 'px')
       link.style.setProperty('--orbit-r', r + 'px')
-    }
-    for (const p of points) {
-      p.j = p.index % pairs.length
-      const width = arcRadius(p.j)
-      const angle = pi * p.via
-      const jitter = (p.a - 0.5) * Math.min(12, width * 0.12)
-      p.ax = cx - cos(angle) * (width + jitter)
-      p.ay = base - sin(angle) * (0.95 * width + jitter)
     }
     // What keeps its shape is drawn once and shown again in every frame.
     const rim = R * 1.16 + 8
@@ -243,11 +220,10 @@ export function createSky(canvas) {
       )
     }
   }
-  function background(t, f, opening, pair, graph, flight) {
+  function background(t, f, opening, graph, flight) {
     const c = colors
     glow(cx, cy, R * 1.74, c.sea, (dark ? 0.147 : 0.099) * opening)
     glow(cx - R * 0.47, cy + R * 0.44, R * 1.11, c.metal, 0.078 * opening)
-    glow(cx, base, span * 1.31, c.sea, 0.11 * pair)
     glow(W * 0.5, H * 0.5, W * 0.54, c.sea, 0.082 * (graph + flight))
     if (flight < 1) show(dots, 1 - flight)
     for (let i = 0; i < dust.length; i++) {
@@ -347,119 +323,13 @@ export function createSky(canvas) {
     }
     ctx.restore()
   }
-  const arcRadius = (index) => span * (1 - (2 * pairs[index]) / target)
-
-  // In ellipse coordinates the nested arcs are concentric semicircles.
-  // Below the axis only their endpoints count. Keep the DOM buttons for
-  // keyboard input and for pairs too close together to distinguish by hand.
-  function pickPair(clientX, clientY, slop) {
-    const bounds = canvas.getBoundingClientRect()
-    const dx = Math.abs(clientX - bounds.left - cx)
-    const dy = clientY - bounds.top - base
-    if (dy > slop || dx > span + slop || dy < -span - slop) return -1
-    const r = Math.hypot(dx, Math.min(dy, 0) / 0.95)
-    let best = -1,
-      distance = slop
-    for (let i = 0; i < pairs.length; i++) {
-      const delta = Math.hypot(r - arcRadius(i), Math.max(0, dy))
-      if (delta < distance) {
-        best = i
-        distance = delta
-      }
-    }
-    return best
-  }
-  function arcs(alpha, elapsed) {
-    const c = colors
-    const range = span
-    line(cx - range, base, cx + range, base, c.sub, 0.82, alpha * 0.61)
-    const ticks = Math.min(100, target)
-    for (let i = 0; i <= ticks; i++) {
-      const x = cx + range * ((2 * i) / ticks - 1),
-        len = i % 10 ? 2 : 6
-      line(x, base + 1, x, base + len, c.sub, 0.66, alpha * (i % 10 ? 0.42 : 0.75))
-    }
-    ctx.setLineDash([3, 5])
-    line(cx, base - span * 0.95 - 12, cx, base + 7, c.sub, 0.7, 0.63 * alpha)
-    ctx.setLineDash([])
-    for (let k = 0; k <= pairs.length; k++) {
-      const j = k === pairs.length ? chosen : k
-      if (k !== pairs.length && k === chosen) continue
-      const active = j === chosen,
-        width = arcRadius(j)
-      const color = active ? c.metal : c.sea
-      ctx.beginPath()
-      ctx.ellipse(cx, base, width, 0.95 * width, 0, pi, tau)
-      path(color, active ? 2.12 : 1, alpha * (active ? 1 : 0.65))
-      for (const sign of [-1, 1]) {
-        if (width === 0 && sign === 1) continue
-        const x = cx + sign * width
-        disk(x, base, active ? 5 : 3.5, c.paper, alpha)
-        disk(x, base, active ? 3.8 : 2.5, color, alpha)
-        if (active) {
-          glow(x, base, 13, color, 0.44 * alpha)
-          ctx.fillStyle = c.metal
-          ctx.globalAlpha = alpha
-          ctx.font = '600 15px Georgia,"Times New Roman",serif'
-          ctx.textAlign = width === 0 ? 'center' : width < 23 ? (sign === 1 ? 'left' : 'right') : 'center'
-          ctx.textBaseline = 'middle'
-          ctx.fillText(String(sign < 0 ? pairs[j] : target - pairs[j]), x, base + 19)
-        }
-      }
-      if (active) {
-        // The two addends trace the same arc from opposite endpoints.
-        // Equal primes have only one point on the number line.
-        const u = smooth(0, 0.56, elapsed),
-          burst = 1 - smooth(0.53, 0.99, elapsed)
-        if (width > 1 && burst > 0) {
-          for (const side of [-1, 1]) {
-            const theta = (1 - u) * pi * 0.5
-            const tipX = cx + side * width * sin(theta),
-              tipY = base - 0.95 * width * cos(theta)
-            ctx.beginPath()
-            ctx.ellipse(
-              cx,
-              base,
-              width,
-              0.95 * width,
-              0,
-              side === 1 ? 1.5 * pi + theta : pi,
-              side === 1 ? tau : 1.5 * pi - theta,
-            )
-            path(c.metal, 3.1, alpha * burst * 0.85)
-            star(tipX, tipY, 7, c.metal, alpha * burst)
-          }
-        }
-        const impact = width > 1 ? 0.5 : 0
-        const pulse = clamp((elapsed - impact) / 0.56)
-        if (pulse > 0 && pulse < 1) {
-          const peak = base - 0.95 * width
-          glow(cx, peak, 41, c.metal, 0.49 * alpha * (1 - pulse))
-          ellipse(cx, peak, 3 + pulse * 27, 3 + pulse * 27, 0, c.metal, 1.2, alpha * (1 - pulse))
-        }
-        const phase = 0.5 + 0.46 * sin(Math.max(0, elapsed - 0.6) * 0.84)
-        star(
-          cx - width * cos(pi * phase),
-          base - 0.95 * width * sin(pi * phase),
-          width < 23 ? 4 : 8,
-          c.metal,
-          alpha * (width > 1 ? 1 - burst : 1),
-        )
-      }
-    }
-  }
   function infinity(t, alpha, enter, exit) {
     const c = colors
-    // At entry the two halves lie on the selected semicircle. Separate
-    // them into a figure eight, then draw the crossing into the map hub.
-    const r = arcRadius(chosen)
-    const x = lerp(cx, loopX, enter)
-    const y =
-      lerp(lerp(base, loopY, enter), clusters[1].y, exit) - H * (mobile ? 0.18 : 0.11) * sin(pi * enter)
-    const rx = lerp(r, loopW, enter) * (1 - 0.76 * exit)
+    const x = loopX
+    const y = lerp(loopY, clusters[1].y, exit)
+    const rx = loopW * (1 - 0.76 * exit)
     const ry = loopH * enter * (1 - 0.68 * exit)
-    const arc = 0.95 * r * (1 - enter)
-    const traceY = (u) => y + ry * sin(2 * u) - arc * Math.abs(cos(u))
+    const traceY = (u) => y + ry * sin(2 * u)
     const light = ctx.createLinearGradient(x - rx, y, x + rx, y)
     light.addColorStop(0, c.sea)
     light.addColorStop(0.36, c.sea)
@@ -563,8 +433,8 @@ export function createSky(canvas) {
         y = cy + R * high
       const a = clamp(split + (p.e - 0.5) * 0.25 * swish)
       const b = clamp(zoom + (p.a - 0.5) * 0.25 * flight)
-      const tx = lerp(x, p.ax, a) + (p.b - 0.5) * swish * R * 0.83
-      const ty = lerp(y, p.ay, a) - swish * (0.14 + p.a * 0.46) * R
+      const tx = lerp(x, W * p.a, a) + (p.b - 0.5) * swish * R * 0.83
+      const ty = lerp(y, H * p.b, a) - swish * (0.14 + p.a * 0.46) * R
       const ux = p.ux * lc + p.uy * ls,
         uy = p.uy * lc - p.ux * ls
       const scatter = (p.a - 0.5) * (p.e > 0.89 ? 1.1 : 0.26)
@@ -583,8 +453,7 @@ export function createSky(canvas) {
       const outer = smooth(0.19, 0.96, wide * wide + high * high)
       const clearText = smooth(0.08, 0.45, Math.abs(high) + Math.abs(wide) * 0.11)
       const baseLight = (0.11 + outer * 0.57 + z * 0.23 + p.a * 0.15) * (0.24 + 0.76 * clearText)
-      const isPair = chosen === p.j
-      const midLight = (isPair ? 0.42 : 0.17) * (0.35 + 0.9 * p.b)
+      const midLight = 0.17 * (0.35 + 0.9 * p.b)
       let opacity = lerp(lerp(baseLight, midLight, a), 0.33 + 0.6 * p.e, b)
       const edge = Math.max(Math.abs(px / W - 0.5) * 2, Math.abs(py / H - 0.5) * 2)
       opacity = lerp(opacity, (0.12 + 0.68 * p.b) * smooth(0.31, 0.85, edge), flight)
@@ -601,9 +470,7 @@ export function createSky(canvas) {
           ? ux > 0.04 || (ux > -0.08 && p.star)
           : b > 0.36 + p.a * 0.28
             ? p.star
-            : a > 0.17 + p.e * 0.3
-              ? isPair
-              : i % 19 === 0
+            : i % 19 === 0
       const color =
         exit > 0.43 + p.e * 0.21
           ? gold
@@ -638,30 +505,21 @@ export function createSky(canvas) {
     if (found) drawGems(found)
   }
   let lastTime = 0
-  function draw(p, t, selection, pose, hovered, animate) {
+  function draw(p, t, pose, hovered, animate) {
     if (!W || !H) return
-    chosen = Math.min(selection, pairs.length - 1)
     const a = smooth(0.07, 0.33, p),
       enter = smooth(0.473, 0.609, p),
       exit = smooth(0.663, 0.859, p),
       flight = sin(pi * enter) + sin(pi * exit)
-    const pair = smooth(0.23, 0.34, p) * (1 - smooth(0.469, 0.55, p))
     const graph = smooth(0.765, 0.862, p)
     const night = smooth(0.709, 0.787, p)
     const ribbon = smooth(0.473, 0.541, p) * (1 - smooth(0.744, 0.834, p))
-    const pairKey = pair > 0.16 ? target + '/' + pairs[chosen] : ''
-    if (pairKey !== lastPair) {
-      lastPair = pairKey
-      pairedAt = t
-    }
     const ease = animate ? 1 - Math.exp(-12 * (t - lastTime)) : 1
     lastTime = t
     for (let i = 0; i < 5; i++) fieldLight[i] += (Number(hovered === i) - fieldLight[i]) * ease
     ctx.globalAlpha = 1
     ctx.clearRect(0, 0, W, H)
-    if (night < 1) background(t, enter, 1 - a, pair, graph, flight)
-    // Use the space vacated by the first heading without moving the
-    // number line or its hit targets.
+    if (night < 1) background(t, enter, 1 - a, graph, flight)
     if (a > 0 && a < 1) {
       const shift = Math.pow(sin(pi * a), 3)
       ctx.save()
@@ -672,7 +530,6 @@ export function createSky(canvas) {
     particles(t, a, enter, exit, flight, pose)
     if (a < 1) glow(cx, cy, R * 0.81, colors.paper, (1 - a) * 0.9)
     if (a > 0 && a < 1) ctx.restore()
-    if (pair > 0) arcs(pair, animate ? t - pairedAt : 1.1)
     if (flight > 0.12) {
       ctx.save()
       ctx.translate(W * 0.5, H * 0.5)
@@ -685,9 +542,5 @@ export function createSky(canvas) {
   return {
     draw,
     resize,
-    pickPair,
-    replayPair: () => {
-      lastPair = ''
-    },
   }
 }

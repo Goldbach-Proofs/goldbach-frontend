@@ -61,7 +61,7 @@ function topicNavigation(profile) {
 }
 const labels = {
   lemmas: tr('研究台', 'Research'),
-  updates: tr('研究进展', 'Progress'),
+  updates: tr('近期进展', 'Updates'),
   rankings: tr('贡献与支持', 'Contributions'),
   workshop: tr('创意工坊', 'Workshop'),
   more: tr('全部功能', 'Explore'),
@@ -79,7 +79,7 @@ function Destination({ id, active, label, to, guide = false, children, page = si
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
         if (!route.topic && location.hash === target) {
           event.preventDefault()
-          if (target === '#try' || target === '#top') window.dispatchEvent(new Event('goldbach:revisit'))
+          if (target === '#top') window.dispatchEvent(new Event('goldbach:revisit'))
           else if (['#rankings', '#site-rankings', '#donations'].includes(target))
             document.getElementById(id)?.scrollIntoView({ behavior: 'instant', block: 'start' })
           else window.scrollTo({ top: 0, behavior: 'instant' })
@@ -109,7 +109,7 @@ function Directory({ current, locale, showcase, recent, pages }) {
   const sections = [
     ['join', UsersRound, tr('从这里开始', 'Getting started')],
     ['lemmas', Orbit, labels.lemmas],
-    ['updates', BookOpen, labels.updates],
+    ['updates', BookOpen, tr('研究进展', 'Progress')],
     ['rankings', ChartNoAxesColumn, labels.rankings],
     ['more', Compass, tr('平台与工具', 'Platforms & tools')],
   ]
@@ -118,6 +118,7 @@ function Directory({ current, locale, showcase, recent, pages }) {
       <div className="workspace-directory-top">
         <Destination id="top" active={current} />
         <Destination id="papers" active={current} />
+        <Destination id="updates" label={labels.updates} active={current} />
         <span className="directory-utility">
           {locale}
           {!showcase && <Account />}
@@ -131,18 +132,20 @@ function Directory({ current, locale, showcase, recent, pages }) {
               {heading}
             </h3>
             {key === 'lemmas' && pages.roadmap && <Destination id="roadmap" page={pages.roadmap} guide />}
-            {groups[key].map((id) => (
-              <Destination
-                key={id}
-                id={id}
-                page={pages[id]}
-                active={current}
-                guide
-                to={rememberedLink(id, current, recent)}
-              >
-                {pages[id].href.startsWith('https:') && <ArrowUpRight size={14} aria-hidden />}
-              </Destination>
-            ))}
+            {groups[key]
+              .filter((id) => id !== 'updates')
+              .map((id) => (
+                <Destination
+                  key={id}
+                  id={id}
+                  page={pages[id]}
+                  active={current}
+                  guide
+                  to={rememberedLink(id, current, recent)}
+                >
+                  {pages[id].href.startsWith('https:') && <ArrowUpRight size={14} aria-hidden />}
+                </Destination>
+              ))}
           </section>
         ))}
       </div>

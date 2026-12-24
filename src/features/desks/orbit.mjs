@@ -7,30 +7,28 @@ export function coast(velocity, dt) {
 }
 const limit = (v, n) => Math.max(-n, Math.min(v, n))
 
-/** The whole disc is still a button. Only a horizontal drag consumes a click.
- * The browser retains vertical panning, pinch zoom and keyboard activation. */
-export function bindOrbit(button, enabled) {
+/** Horizontal dragging rotates the sphere. Keep native panning and pinch zoom. */
+export function bindOrbit(element, enabled) {
   let pointer = null,
     angle = 0,
     speed = 0,
     tx = 0,
     ty = 0,
     over = false,
-    blockClick = false
+    dragging = false
   const pose = { rotation: 0, yaw: 0, pitch: 0, light: 0 }
   const listeners = new AbortController()
-  const listen = (name, fn, capture = false) =>
-    button.addEventListener(name, fn, { capture, signal: listeners.signal })
+  const listen = (name, fn) => element.addEventListener(name, fn, { signal: listeners.signal })
   function finish() {
-    if (pointer && button.hasPointerCapture(pointer.id)) button.releasePointerCapture(pointer.id)
+    if (pointer && element.hasPointerCapture(pointer.id)) element.releasePointerCapture(pointer.id)
     pointer = null
-    button.removeAttribute('data-dragging')
+    element.removeAttribute('data-dragging')
   }
   listen('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return
-    blockClick = false
+    dragging = false
     if (!enabled()) return
-    const rect = button.getBoundingClientRect()
+    const rect = element.getBoundingClientRect()
     pointer = {
       id: e.pointerId,
       x: e.clientX,
@@ -39,7 +37,7 @@ export function bindOrbit(button, enabled) {
       scale: 3.85 / Math.max(1, rect.width),
     }
     speed = 0
-    button.setPointerCapture(e.pointerId)
+    element.setPointerCapture(e.pointerId)
   })
   listen('pointerenter', () => {
     over = true
@@ -50,15 +48,15 @@ export function bindOrbit(button, enabled) {
   })
   listen('pointermove', (e) => {
     if (!e.isPrimary || !enabled()) return
-    const r = button.getBoundingClientRect()
+    const r = element.getBoundingClientRect()
     tx = limit((e.clientX - r.left) / r.width - 0.5, 0.5)
     ty = limit((e.clientY - r.top) / r.height - 0.5, 0.5)
     if (!pointer || e.pointerId !== pointer.id) return
     const dx = e.clientX - pointer.x
-    if (!blockClick) {
+    if (!dragging) {
       if (Math.abs(dx) < 7 || Math.abs(dx) < Math.abs(e.clientY - pointer.y)) return
-      blockClick = true
-      button.dataset.dragging = ''
+      dragging = true
+      element.dataset.dragging = ''
     }
     const increment = dx * pointer.scale
     angle += increment
@@ -81,17 +79,6 @@ export function bindOrbit(button, enabled) {
   }
   listen('pointercancel', cancel)
   listen('lostpointercapture', cancel)
-  listen(
-    'click',
-    (e) => {
-      if (blockClick && e.detail > 0) {
-        blockClick = false
-        e.stopPropagation()
-        e.preventDefault()
-      }
-    },
-    true,
-  )
   listen('keydown', (e) => {
     if (!enabled() || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
     e.preventDefault()
@@ -112,7 +99,7 @@ export function bindOrbit(button, enabled) {
       const mix = 1 - Math.exp(-dt * 8.6)
       pose.yaw += (tx - pose.yaw) * mix
       pose.pitch += (ty - pose.pitch) * mix
-      pose.light += (Number(over || button.matches(':focus-visible')) - pose.light) * mix
+      pose.light += (Number(over || element.matches(':focus-visible')) - pose.light) * mix
       pose.rotation = angle + pose.yaw * 0.36
       return pose
     },

@@ -6,6 +6,7 @@ import { CreditsLine, OriginNote, Presence } from '../components/WebContent'
 import { Wall } from '../components/OrganizationWall'
 import proveLogo from '../components/prove2me.svg?no-inline'
 import atlasLogo from '../components/jiayu-atlas.svg?no-inline'
+import lean4humanLogo from '../components/lean4human.svg?no-inline'
 import { CommunityEntrance } from '../features/desks/CommunityEntrance'
 import { Failure, Loading } from '../components/Common'
 import { ModuleBoundary } from '../components/ModuleBoundary'
@@ -258,7 +259,7 @@ function Start({ data, site, profile }) {
         </section>
         <aside className="watch-aside">
           <h2>{tr('也可以从这里入手', 'Other ways to begin')}</h2>
-          {['try', 'groups', 'library', 'contribute'].map((key) => (
+          {['groups', 'library', 'contribute'].map((key) => (
             <a key={key} href={pages[key].href}>
               <span>
                 <strong>{pages[key].label}</strong>
@@ -479,6 +480,10 @@ function FriendLinks() {
       <a href="https://www.producthunt.com/products/jiayu-atlas" target="_blank" rel="noopener noreferrer">
         <img src={atlasLogo} width="36" height="36" alt="" loading="lazy" />
         Jiayu Atlas <ArrowUpRight size={16} aria-hidden />
+      </a>
+      <a href="https://lean4human.org/" target="_blank" rel="noopener noreferrer">
+        <img src={lean4humanLogo} width="36" height="36" alt="" loading="lazy" />
+        Lean4Human <ArrowUpRight size={16} aria-hidden />
       </a>
     </nav>
   )

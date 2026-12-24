@@ -592,10 +592,7 @@ test('the prelude has a keyboard-accessible reduced-motion path and a working ro
     )
     assert.equal(await hero.locator('.prelude-nav button').count(), 5)
     await hero.locator('.prelude-nav button').first().press('Enter')
-    await hero.locator('.orbit-trigger').press('Enter')
-    await hero.locator('.prelude-options button').last().click()
-    assert.equal(await hero.locator('.prelude-sum').innerText(), '47 + 53 = 100')
-    assert.equal(await hero.locator('.prelude-options button[aria-pressed=true]').count(), 1)
+    assert.equal(await hero.locator('.orbit-try,.prelude-sums,.even-picker').count(), 0)
     await hero.locator('.prelude-nav button').last().click()
     const link = hero.locator('.prelude-field-0')
     await link.waitFor()
@@ -2005,6 +2002,9 @@ test('directory and scoped task deep links work on a narrow screen', async (t) =
   await page.getByText('Test login').first().waitFor({ state: 'attached' })
   await page.locator('.problem-card').click()
   await page.locator('#page-title').getByText('Legendre').waitFor()
+  assert.equal(page.url(), base + '/problems/legendre/?lang=en')
+  await settleLayout(page)
+  assert.equal(await page.evaluate(() => window.scrollY), 0)
   assert.ok(
     requests.some(
       (url) => url.pathname === '/api/frontend/desks/legendre' && url.searchParams.get('lang') === 'en',
@@ -2289,13 +2289,23 @@ test('desktop masthead keeps the site title and navigation on one line', async (
   })
   await page.locator('.masthead .account-link').getByText('知乎登录').waitFor()
   const nav = page.locator('#site-nav')
-  assert.deepEqual(await nav.locator('a').allTextContents(), ['首页', '科研成果', '更多研究', '创意工坊'])
+  assert.deepEqual(await nav.locator('a').allTextContents(), [
+    '首页',
+    '科研成果',
+    '近期进展',
+    '更多研究',
+    '创意工坊',
+  ])
   assert.deepEqual(await nav.locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href'))), [
     '#top',
     '/?view=papers&lang=zh',
+    '#updates',
     '/problems/?lang=zh',
     '/community/?lang=zh',
   ])
+  await nav.getByRole('link', { name: '近期进展' }).click()
+  await page.waitForURL((url) => url.hash === '#updates')
+  await nav.locator('a[href="#updates"][aria-current="page"]').waitFor()
   await nav.getByRole('button', { name: '全部功能' }).click()
   assert.equal(
     await page.locator('#site-panel').getByRole('link', { name: '实时判题' }).getAttribute('href'),
@@ -2466,6 +2476,9 @@ test('a long desk name leaves the shared mobile header and desk links usable', a
   await page.getByRole('button', { name: 'Menu' }).click()
   const menu = page.locator('#site-panel[open]')
   await menu.getByText('Zhihu login').waitFor()
+  await menu
+    .locator('.workspace-directory-top a[href*="view=papers"] + a[href="/?lang=en#updates"]')
+    .waitFor()
   for (const href of ['/?lang=en#top', '#join', '#lemmas', '#roadmap', '/?lang=en#updates']) {
     await menu.locator(`a[href="${href}"]`).waitFor()
   }
@@ -2533,8 +2546,8 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
     assert.deepEqual(
       await page.locator('#site-nav a').allTextContents(),
       lang === 'zh'
-        ? ['首页', '科研成果', '更多研究', '创意工坊']
-        : ['Home', 'Papers', 'More research', 'Workshop'],
+        ? ['首页', '科研成果', '近期进展', '更多研究', '创意工坊']
+        : ['Home', 'Papers', 'Updates', 'More research', 'Workshop'],
     )
     assert.equal(await page.locator('#site-nav a').first().getAttribute('href'), '/?lang=' + lang + '#top')
     await assertPageTitle(page, titles[lang])
@@ -3633,33 +3646,15 @@ test('guided community access uses the published code and public discussion link
   )
   await page.locator('.workspace-tabs a[href="#join"]').click()
   await page.locator('#copy-prompt').waitFor()
-  await page.locator('.join-guide a[href="#try"]').click()
-  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+  assert.equal(await page.locator('a[href$="#try"]').count(), 0)
 })
 
-test('guided prime example accepts a direct link, rejects odd inputs and updates the animated pairs', async (t) => {
-  for (const motion of ['reduce', 'no-preference']) {
-    const { page } = await visit(t, '/?lang=zh#try', 375, (p) => p.emulateMedia({ reducedMotion: motion }))
-    const field = page.getByRole('textbox', { name: '要拆分的偶数' })
-    await field.fill('7')
-    assert.ok(await page.locator('.even-picker button').isDisabled())
-    await field.fill('4')
-    await field.press('Enter')
-    const sum = page.locator('.prelude-sum')
-    await page.getByText('2 + 2 = 4', { exact: true }).waitFor()
-    await field.fill('10')
-    await field.press('Enter')
-    await page.locator('.prelude-options button').last().click()
-    assert.equal(await sum.innerText(), '5 + 5 = 10')
-    await field.fill('10000')
-    await field.press('Enter')
-    const first = page.locator('.prelude-options button').first()
-    const before = await first.innerText()
-    await page.locator('.pair-more').click()
-    assert.notEqual(await first.innerText(), before)
-    await page.locator('.brand').click()
-    await page.locator('.prelude-viewport[data-chapter="0"]').waitFor()
-  }
+test('retired prime demo links open the conjecture without a separate split scene', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#try', 375)
+  await page.locator('.prelude-viewport[data-chapter="0"]').waitFor()
+  assert.equal(await page.locator('.prelude-sums,.orbit-try,.even-picker').count(), 0)
+  await page.locator('.prelude-nav button').nth(1).click()
+  await page.getByRole('heading', { name: '华罗庚的讨论班' }).waitFor()
 })
 
 test('guided home keeps priority actions clear at header breakpoints in both languages', async (t) => {
@@ -3701,7 +3696,7 @@ test('guided home keeps priority actions clear at header breakpoints in both lan
   }
 })
 
-test('motion: drag rotates the dial without activating it, click selects a pair, pause and route focus still work', async (t) => {
+test('motion: drag rotates the dial without changing chapter, pause and route focus still work', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 1280, (p) =>
     p.emulateMedia({ reducedMotion: 'no-preference' }),
   )
@@ -3720,9 +3715,7 @@ test('motion: drag rotates the dial without activating it, click selects a pair,
   assert.equal(await stage.getAttribute('data-chapter'), '0')
   await orbit.press('ArrowRight')
   await orbit.click()
-  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
-  await stage.locator('.prelude-options button').last().click()
-  assert.equal(await stage.locator('.prelude-sum').innerText(), '47 + 53 = 100')
+  assert.equal(await stage.getAttribute('data-chapter'), '0')
   await stage.getByRole('button', { name: '暂停开场动画' }).click()
   await page.locator('.prelude[data-still=true]').waitFor()
   await stage.locator('.prelude-nav button').nth(2).click()
@@ -3758,44 +3751,21 @@ test('motion: navigation marker follows intent and returns after pointer leaves,
   assert.ok(seconds <= 0.00001)
   await page.locator('.prelude[data-still=true]').waitFor()
   assert.equal(await page.locator('.orbit-help').count(), 0)
-  await page.locator('.orbit-trigger').press('Enter')
+  await page.locator('.prelude-nav button').nth(1).press('Enter')
   await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
   await page.locator('.prelude-nav button').nth(2).press('Enter')
   await page.getByRole('heading', { name: '陈景润的七年' }).waitFor()
   assert.equal(await page.evaluate(() => window.scrollY), 0)
 })
 
-test('motion: tapping an arc selects its pair, including a repeated prime at the midpoint', async (t) => {
-  const { page } = await visit(t, '/?lang=zh#try', 375, undefined, undefined, true)
-  const stage = page.locator('.prelude-stage')
-  await stage.locator('.prelude-options button').last().waitFor()
-  const box = await stage.boundingBox()
-  const x = box.x + box.width / 2,
-    baseY = box.y + box.height * 0.817
-  const span = Math.min(box.width * 0.395, box.height * 0.307)
-  await page.touchscreen.tap(x, baseY - 0.95 * span * 0.66)
-  await stage.getByText('17 + 83 = 100', { exact: true }).waitFor()
-  const field = page.getByRole('textbox', { name: '要拆分的偶数' })
-  await field.fill('10')
-  await field.press('Enter')
-  await stage.getByText('3 + 7 = 10', { exact: true }).waitFor()
-  await page.touchscreen.tap(x, baseY)
-  await stage.getByText('5 + 5 = 10', { exact: true }).waitFor()
-  assert.equal(await stage.locator('.prelude-options [aria-pressed=true]').count(), 1)
-})
-
-test('motion: live theme reveal keeps the selected pair, cleans up, and respects pause', async (t) => {
-  const { page } = await visit(t, '/?lang=zh#try', 1280, (p) =>
+test('motion: live theme reveal keeps the selected chapter, cleans up, and respects pause', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#top', 1280, (p) =>
     p.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' }),
   )
   const switcher = page.locator('[data-theme-toggle]')
-  const selected = page.locator('.prelude-options button').last()
-  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
-  await selected.waitFor()
-  const pairBox = await selected.boundingBox()
-  await page.mouse.click(pairBox.x + pairBox.width / 2, pairBox.y + pairBox.height / 2)
-  await page.locator('.prelude-options button:last-child[aria-pressed=true]').waitFor()
-  assert.equal(await selected.getAttribute('aria-pressed'), 'true')
+  await page.locator('.prelude-nav button').nth(1).press('Enter')
+  const portrait = page.getByRole('heading', { name: '华罗庚的讨论班' })
+  await portrait.waitFor()
   await page.locator('html[data-theme="dark"]').waitFor()
   // Click the visible sticky control in place. Scrolling it into the middle
   // of the viewport first would move the prelude back to its opening.
@@ -3805,12 +3775,12 @@ test('motion: live theme reveal keeps the selected pair, cleans up, and respects
   }
   await toggleTheme()
   await page.locator('html[data-theme="light"]:not([data-theme-reveal])').waitFor()
-  assert.equal(await page.locator('.prelude-sum').innerText(), '47 + 53 = 100')
+  await portrait.waitFor()
   await page.getByRole('button', { name: '暂停开场动画' }).click()
   await toggleTheme()
   await page.locator('html[data-theme="dark"]').waitFor()
   assert.equal(await page.locator('html[data-theme-reveal]').count(), 0)
-  assert.equal(await selected.getAttribute('aria-pressed'), 'true')
+  await portrait.waitFor()
 })
 
 const enableMotion = (p) => p.emulateMedia({ reducedMotion: 'no-preference' })
@@ -3845,7 +3815,11 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
           ]
         })
       const frame = await read()
-      if (frame[0] === '3') {
+      if (fraction === 0.46 || fraction === 0.52) {
+        assert.equal(frame[0], fraction === 0.46 ? '1' : '2')
+        assert.equal(frame[1], 1)
+        assert.equal(frame[2], 'none')
+      } else if (frame[0] === '3') {
         assert.equal(frame[1], 1)
         assert.ok(await page.locator('.reportage-copy a').isEnabled())
       } else assert.ok(frame[1] > 0.25 && frame[1] < 0.85, JSON.stringify(frame))
@@ -4103,6 +4077,7 @@ test('V5: another page of the site opens from the pressed link, complete, and cl
   if (!(await page.evaluate(() => 'onpagereveal' in window))) return
   const card = page.locator('.problem-card').first()
   await card.waitFor()
+  assert.equal(await card.getAttribute('href'), '/problems/legendre/?lang=zh')
   await settleMotion(page)
   const box = await card.boundingBox()
   const at = { x: Math.round(box.x + 40), y: Math.round(box.y + 30) }
@@ -4671,12 +4646,12 @@ test('V5: reduced-motion deep links and browsers without transitions can navigat
         )
       }
     })
-    await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+    await page.locator('.prelude-viewport[data-chapter="0"]').waitFor()
     await openSection(page, 'records')
     await page.locator('#verification-log article').waitFor()
     assert.equal(await page.locator('[data-desk-shift]').count(), 0)
     await page.goBack()
-    await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
+    await page.locator('.prelude-viewport[data-chapter="0"]').waitFor()
     if (!fallback) {
       assert.equal(await page.locator('.prelude').getAttribute('data-still'), 'true')
       await page.locator('.workspace-join').hover()
@@ -4940,10 +4915,12 @@ test('V5 gallery: home has shared counters and working organization search', asy
   assert.deepEqual(await friends.locator('a').evaluateAll((links) => links.map((a) => a.href)), [
     'https://prove2.me/',
     'https://www.producthunt.com/products/jiayu-atlas',
+    'https://lean4human.org/',
   ])
   await friends.scrollIntoViewIfNeeded()
   await friends.locator('img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())))
-  assert.equal(await friends.locator('img').count(), 2)
+  assert.equal(await friends.locator('img').count(), 3)
+  assert.equal(await friends.getByRole('link', { name: 'Lean4Human' }).getAttribute('target'), '_blank')
   const org = page.locator('#participating')
   assert.equal(await org.locator('.emblem-spread a').count(), 4)
   assert.equal(await org.locator('.emblem-controls button').count(), 2)
@@ -5244,12 +5221,10 @@ test('effects: auto, overrides and reduced motion follow the reader across pages
   })
   const page = await context.newPage()
   await mockOrganizations(page)
-  await page.goto(base + '/?lang=zh#try')
+  await page.goto(base + '/?lang=zh#top')
   await page.locator('html[data-effects-mode=auto][data-effects=low] .prelude[data-still=true]').waitFor()
+  await page.locator('.prelude-nav button').nth(1).press('Enter')
   await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
-  const pick = await page.locator('.prelude-options button').last().boundingBox()
-  await page.mouse.click(pick.x + pick.width / 2, pick.y + pick.height / 2)
-  await page.locator('.prelude-options button:last-child[aria-pressed=true]').waitFor()
   await page.locator('#participating[data-show=board]').waitFor()
   await chooseEffects(page, 'high')
   await page.locator('.prelude[data-still=false]').waitFor()
@@ -5260,11 +5235,11 @@ test('effects: auto, overrides and reduced motion follow the reader across pages
   await page.locator('html[data-effects-mode=balanced][data-effects=low] #funding[data-show=board]').waitFor()
   assert.equal(await page.locator('.org-stage').count(), 0)
   await settleLayout(page)
-  await page.locator('.prelude-sum').getByText('47 + 53 = 100').waitFor()
+  await page.getByRole('heading', { name: '华罗庚的讨论班' }).waitFor()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.locator('html[data-effects=balanced] .prelude-viewport[data-chapter="1"]').waitFor()
   await settleLayout(page)
-  assert.equal(await page.locator('.prelude-sum').innerText(), '47 + 53 = 100')
+  await page.getByRole('heading', { name: '华罗庚的讨论班' }).waitFor()
 
   const tab = await context.newPage()
   await tab.goto(base + '/problems/legendre/?lang=en')

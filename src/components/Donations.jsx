@@ -120,7 +120,7 @@ export function Donations({ labels }) {
     <section className="donations" id="donations" aria-labelledby="donations-title">
       <div className="donations-head">
         <div>
-          <h2 id="donations-title">{tr('赞助贡献榜', 'Supporters')}</h2>
+          <h2 id="donations-title">{tr('爱发电捐款榜', 'Afdian donations')}</h2>
           <p className="donations-sub">
             {labels.sub}
             <span className="sep">/</span>

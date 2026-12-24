@@ -25,7 +25,7 @@ import { useLocation, useSectionFocus, restoringPosition } from '../features/des
 import '../css/prelude.css'
 import '../css/home-community.css'
 
-// The introduction can run without downloading the library, map or leaderboards.
+// The introduction can render independently of the boards below it.
 const chunks = {
   top: () => import('../features/desks/GoldbachPrelude'),
   status: () => import('../features/desks/TaskStatus'),
@@ -106,16 +106,15 @@ function DigestCount({ id, value, label, to }) {
     </a>
   )
 }
-// The overview already contains both counts. Keep the ranking feed lazy.
-function ContributionLink({ rankings }) {
+function ContributionHeading({ rankings, siteWide }) {
   const ready = validRankings(rankings)
   return (
-    <a className="home-contributors" href="#rankings">
+    <div className="home-contributors">
       <span className="contributor-seal" aria-hidden="true">
         <Trophy size={27} strokeWidth={1.45} />
       </span>
       <strong>{tr('贡献榜', 'Leaderboard')}</strong>
-      {ready && (
+      {ready && !siteWide && (
         <span className="contributor-totals">
           <span>
             <b>{number(rankings.contributors)}</b>{' '}
@@ -132,15 +131,22 @@ function ContributionLink({ rankings }) {
           <path key={i} d={`M0 ${54 + i * 2} C120 ${-78 + i * 11} 275 ${181 - i * 14} 480 ${17 + i * 4}`} />
         ))}
       </svg>
-      <span className="contributor-open">
-        <span>{tr('查看榜单', 'View rankings')}</span>
-        <ArrowRight size={19} aria-hidden />
-      </span>
-    </a>
+      <nav className="contributor-open" aria-label={tr('首页榜单', 'Home leaderboards')}>
+        <a href="#rankings" aria-current={!siteWide ? 'true' : undefined}>
+          {tr('本台', 'Desk')}
+        </a>
+        <a href="#site-rankings" aria-current={siteWide ? 'true' : undefined}>
+          {tr('全站', 'Site')}
+        </a>
+        <a href="#donations">{tr('赞助榜', 'Supporters')} ↓</a>
+      </nav>
+    </div>
   )
 }
 
-function Landing({ data, hash }) {
+function Landing({ query, profile, site, hash }) {
+  const { data } = query
+  const siteWide = hash === '#site-rankings'
   const active = useChangeMark(data?.desk?.active)
   const latest = useChangeMark(
     data?.results[0] &&
@@ -163,7 +169,25 @@ function Landing({ data, hash }) {
       >
         <GoldbachPrelude data={data} hash={hash} />
       </Suspense>
-      <ContributionLink rankings={data?.desk?.rankings} />
+      <ContributionHeading rankings={data?.desk?.rankings} siteWide={siteWide} />
+      <div className="home-boards">
+        <ModuleBoundary version={data} retry={query.refetch} label={strings.rankingsUnavailable}>
+          <Suspense fallback={<Loading fill="rows" />}>
+            {siteWide ? <SiteRankings /> : <DeskRankings query={query} profile={profile} />}
+          </Suspense>
+        </ModuleBoundary>
+        <ModuleBoundary version={site.data} retry={site.refetch}>
+          <Suspense fallback={<Loading />}>
+            {site.data?.donations ? (
+              <Donations labels={site.data.donations} home />
+            ) : site.isError ? (
+              <Failure query={site} />
+            ) : hash === '#donations' && site.data ? (
+              <p id="donations">{tr('暂未公布捐赠记录。', 'No donation records published yet.')}</p>
+            ) : null}
+          </Suspense>
+        </ModuleBoundary>
+      </div>
       <section className="home-digest" id="research-overview" aria-labelledby="digest-title">
         <div className="digest-heading">
           <h2 id="digest-title">{tr('研究概览', 'Research overview')}</h2>
@@ -410,7 +434,7 @@ function DeskRankings({ query, profile }) {
 
 // Keep a destination visible on a cold chunk load. Never show speculative
 // numbers, editable controls or stale rows from a different section.
-const shortPages = ['status', 'groups', 'rankings', 'site-rankings', 'contribute', 'donations']
+const shortPages = ['status', 'groups', 'contribute']
 function LoadingSection({ section }) {
   const panel = useRef(null)
   useEffect(() => {
@@ -435,7 +459,7 @@ function DeskView({ section, hash, query, site, profile, graph }) {
   const { data } = query
   switch (section) {
     case 'top':
-      return <Landing data={data} hash={hash} />
+      return <Landing query={query} profile={profile} site={site} hash={hash} />
     case 'status':
       return <TaskStatus hash={hash} overview={data} />
     case 'groups':
@@ -452,10 +476,6 @@ function DeskView({ section, hash, query, site, profile, graph }) {
       return <Community desk={data?.desk} failed={query.isError} waiting={query.isPending} />
     case 'records':
       return <Records latest={data?.results[0]} />
-    case 'rankings':
-      return <DeskRankings query={query} profile={profile} />
-    case 'site-rankings':
-      return <SiteRankings />
     case 'join':
       return <Start data={data} site={site.data} profile={profile} />
     case 'contribute':
@@ -479,12 +499,6 @@ function DeskView({ section, hash, query, site, profile, graph }) {
           <p>{tr('暂未公布合作伙伴。', 'No partners listed yet.')}</p>
         )}
       </div>
-    )
-  if (section === 'donations')
-    return site.data.donations ? (
-      <Donations labels={site.data.donations} />
-    ) : (
-      <p className="empty-state">{tr('暂未公布捐赠记录。', 'No donation records published yet.')}</p>
     )
 }
 
@@ -564,7 +578,7 @@ export default function Workspace() {
   const hash = url.hash
   const section = deskSection(hash, url.search, site.data?.walls)
   const query = useOverview(
-    ['top', 'lemmas', 'library', 'status', 'records', 'community', 'rankings', 'join'].includes(section),
+    ['top', 'lemmas', 'library', 'status', 'records', 'community', 'join'].includes(section),
   )
   const { data } = query
   useEffect(() => {

@@ -113,14 +113,14 @@ function Panel({ tab, labels, active, turn }) {
   )
 }
 
-export function Donations({ labels }) {
-  const [{ tab, turn }, setTab] = useState({ tab: 'today', turn: 0 })
+export function Donations({ labels, home = false }) {
+  const [{ tab, turn }, setTab] = useState({ tab: home && labels.tabs.all ? 'all' : 'today', turn: 0 })
   const tabs = Object.keys(labels.tabs)
   return (
     <section className="donations" id="donations" aria-labelledby="donations-title">
       <div className="donations-head">
         <div>
-          <h2 id="donations-title">{labels.title}</h2>
+          <h2 id="donations-title">{home ? tr('赞助榜', 'Supporters') : labels.title}</h2>
           <p className="donations-sub">
             {labels.sub}
             <span className="sep">/</span>

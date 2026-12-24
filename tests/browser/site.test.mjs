@@ -59,7 +59,14 @@ async function openSection(page, name) {
   await page.evaluate((id) => {
     location.hash = id
   }, name)
-  await page.locator('main[data-section="' + name + '"]').waitFor()
+  if (['rankings', 'site-rankings', 'donations'].includes(name)) {
+    await page.locator('main[data-section="top"] #' + name).waitFor()
+  } else await page.locator('main[data-section="' + name + '"]').waitFor()
+}
+
+async function openDirectoryLink(page, name) {
+  await page.locator('.workspace-primary button:visible, .workspace-menu:visible').first().click()
+  await page.locator(`#site-panel a[href^="#${name}"]`).click()
 }
 
 test('workspace defers inactive tools and handles the legacy search link on first use', async (t) => {
@@ -70,7 +77,7 @@ test('workspace defers inactive tools and handles the legacy search link on firs
     })
   })
   await page.locator('#proof-progress').waitFor()
-  const tool = /\/assets\/(?:Library|Research|ResearchMap|Records|Rankings|Donations|TaskStatus)-/
+  const tool = /\/assets\/(?:Library|Research|ResearchMap|Records|TaskStatus)-/
   assert.deepEqual(
     scripts.filter((name) => tool.test(name)),
     [],
@@ -125,12 +132,12 @@ test('workspace remembers a filtered library, supports browser history and keeps
   const listURL = page.url()
   await page.locator('.workspace-tabs').getByRole('link', { name: '引理库' }).click()
   assert.equal(page.url(), listURL)
-  await page.locator('.workspace-primary').getByRole('link', { name: '研究台', exact: true }).click()
+  await openDirectoryLink(page, 'library')
   assert.equal(page.url(), listURL)
-  await page.locator('.workspace-primary a[href="#updates"]').click()
+  await openDirectoryLink(page, 'updates')
   await page.locator('#story-news-title').waitFor()
   assert.equal(await q.count(), 0)
-  await page.locator('.workspace-primary').getByRole('link', { name: '研究台', exact: true }).click()
+  await openDirectoryLink(page, 'library')
   await page.waitForURL(listURL)
   await page.reload()
   await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
@@ -145,7 +152,7 @@ test('workspace remembers a filtered library, supports browser history and keeps
   for (const selector of [
     '.workspace-tabs a[href="#library"]',
     '.workspace-join',
-    '.workspace-primary a[href="#rankings"]',
+    '.workspace-tabs a[href="#groups"]',
   ]) {
     await page.locator(selector).click()
     await settleLayout(page)
@@ -228,7 +235,10 @@ test('workspace routes fit 320px, preserve a usable mobile directory, and do not
     const menu = page.locator('#site-panel[open]')
     assert.ok(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     await menu.locator('a[href="#' + key + '"]').click()
-    await page.locator('main[data-section="' + key + '"]').waitFor()
+    const homeBoard = ['rankings', 'site-rankings', 'donations'].includes(key)
+    await page
+      .locator(homeBoard ? 'main[data-section="top"] #' + key : 'main[data-section="' + key + '"]')
+      .waitFor()
     // Wait for the requested module, not just the updated address and navigation.
     await page.locator('.workspace-view > .is-loading').waitFor({ state: 'detached' })
     await page.locator('main h1').first().waitFor({ state: 'attached' })
@@ -238,7 +248,7 @@ test('workspace routes fit 320px, preserve a usable mobile directory, and do not
       key + ' overflows',
     )
     assert.equal(await page.locator('main h1').count(), 1, key + ' needs a page title')
-    assert.equal(await page.locator('.workspace-tabs [aria-current=page]').count(), 1)
+    if (!homeBoard) assert.equal(await page.locator('.workspace-tabs [aria-current=page]').count(), 1)
     assert.equal(await page.locator('#site-panel[open]').count(), 0)
   }
 })
@@ -390,25 +400,21 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   const { page, requests } = await visit(t, '/?lang=zh')
   await page.locator('#count-published').getByText('25').waitFor()
   assert.equal(await page.locator('#proof-progress').getAttribute('value'), '10')
-  assert.equal(
-    await page.locator('#lemmas, #rankings, #site-rankings, #records, #donations, #desk-activity').count(),
-    0,
-  )
-  assert.ok(
-    !requests.some((u) =>
-      ['/api/task-page', '/api/rankings', '/api/records', '/api/frontend/donations'].includes(u.pathname),
-    ),
-  )
-  await page.locator('.workspace-primary a[href="#lemmas"]').click()
+  await page.locator('.home-boards #rankings-list .ranking-row').first().waitFor()
+  await page.locator('.home-boards #donations [data-donations-tab=all][aria-pressed=true]').waitFor()
+  assert.equal(new URL(page.url()).hash, '')
+  assert.equal(await page.locator('#lemmas, #site-rankings, #records, #desk-activity').count(), 0)
+  assert.ok(!requests.some((u) => ['/api/task-page', '/api/records'].includes(u.pathname)))
+  await openDirectoryLink(page, 'lemmas')
   await page.locator('[data-track=prime]').waitFor()
   assert.equal(await page.locator('.prelude').count(), 0)
   await page.locator('[data-theme-toggle]').click()
   assert.equal(await page.evaluate(() => localStorage.getItem('goldbach-theme')), 'light')
-  await page.locator('.workspace-primary a[href="#rankings"]').click()
+  await openDirectoryLink(page, 'rankings')
   await page.locator('.rankings-rules summary').click()
   await page.locator('.rankings-rules .ranking-attribution').waitFor()
   await page.locator('.rankings-rules summary').click()
-  await page.locator('.workspace-tabs a[href="#site-rankings"]').click()
+  await page.locator('.contributor-open a[href="#site-rankings"]').click()
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
   const impact = page.locator('#site-rankings-list .ranking-impact')
   assert.equal(await impact.innerText(), '影响分 12.5')
@@ -458,14 +464,14 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   )
   await page.locator('[data-site-mode=all_time]').click()
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
-  await page.locator('.workspace-tabs a[href="#rankings"]').click()
+  await page.locator('.contributor-open a[href="#rankings"]').click()
   await page.locator('[data-ranking-mode=agents]').click()
   await page.locator('.provider-toggle').click()
   await page.locator('.provider-models-list').getByText('Example Model').waitFor()
   await page.locator('[data-ranking-mode=all_time]').click()
   assert.match(await page.locator('#rankings-list').innerText(), /心跳保底/)
   assert.equal(await page.locator('#rankings-list .ranking-impact').innerText(), '影响分 0')
-  await page.locator('.workspace-tabs a[href="#donations"]').click()
+  await page.locator('.contributor-open a[href="#donations"]').click()
   await page.locator('[data-donations-tab=all]').click()
   await page.locator('#donations-q').fill('Example')
   await page.getByText('Example match').waitFor()
@@ -476,7 +482,7 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   )
   await page.locator('[data-donations-panel=all] .amount.hidden').getByText('Not public').waitFor()
   assert.ok(!requests.some((url) => url.pathname.startsWith('/_web/')))
-  await page.locator('.workspace-primary a[href="#updates"]').click()
+  await openDirectoryLink(page, 'updates')
   await page.locator('.workspace-tabs a[href="#community"]').click()
   await page.locator('#activity-next').click()
   assert.equal(await page.locator('#desk-activity .activity-item').count(), 3)
@@ -655,7 +661,7 @@ test('reports are opened on demand and retain the read state and update links in
   const latest = page.locator('#stage-results-news')
   const gallery = page.locator('.story-news-heading a')
   await page.locator('.prelude').waitFor()
-  assert.equal(await page.locator('#story-title, #story-news-title, #rankings, #community-title').count(), 0)
+  assert.equal(await page.locator('#story-title, #story-news-title, #community-title').count(), 0)
   const report = 'https://zhuanlan.zhihu.com/p/2118501979664274789'
   assert.equal(await dialog.isVisible(), false)
   await page.locator('.prelude-news i').waitFor()
@@ -699,7 +705,7 @@ test('reports are opened on demand and retain the read state and update links in
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   assert.equal(await page.locator('.prelude-news').evaluate((el) => document.activeElement === el), true)
-  await page.locator('.workspace-primary a[href="#updates"]').click()
+  await openDirectoryLink(page, 'updates')
   assert.match(await latest.locator('h4').innerText(), /Goldbach/)
   assert.match(await latest.locator('p').innerText(), /17 research results in 11 days/)
   assert.equal(await latest.getByRole('link').getAttribute('href'), report)
@@ -2254,12 +2260,12 @@ test('desktop masthead keeps the site title and navigation on one line', async (
   })
   await page.locator('.masthead .account-link').getByText('知乎登录').waitFor()
   const nav = page.locator('#site-nav')
-  assert.deepEqual(await nav.locator('a').allTextContents(), [
-    '首页',
-    '研究台',
-    '研究进展',
-    '科研成果',
-    '贡献榜',
+  assert.deepEqual(await nav.locator('a').allTextContents(), ['首页', '科研成果', '更多研究', '创意工坊'])
+  assert.deepEqual(await nav.locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href'))), [
+    '#top',
+    '/?view=papers&lang=zh',
+    '/problems/?lang=zh',
+    '/community/?lang=zh',
   ])
   await nav.getByRole('button', { name: '全部功能' }).click()
   assert.equal(
@@ -3170,7 +3176,13 @@ test('graded cards form a responsive gallery and the full abstract opens separat
   await cards.first().waitFor()
   assert.equal(await page.locator('.paper-deal').count(), 0)
   await page.getByRole('heading', { name: '科研成果' }).waitFor()
-  assert.equal(await cards.first().locator('.paper-badge').evaluate((el) => el.offsetHeight), 138)
+  assert.equal(
+    await cards
+      .first()
+      .locator('.paper-badge')
+      .evaluate((el) => el.offsetHeight),
+    138,
+  )
   for (const [width, count] of [
     [1800, 3],
     [1280, 3],
@@ -3293,6 +3305,7 @@ test('tasks display battle-rating card tiers, 5D breakdown panel, and filter by 
   assert.match(panelText, /攻克即解锁此卡/)
   assert.equal(await panel.locator('.battle-dim-cell').count(), 5)
   await page.keyboard.press('Escape')
+  await page.waitForURL((url) => url.hash === '#library?rarity=SSR')
 
   await page.goto(new URL('/ratings/?lang=zh', page.url()).href)
   await page.locator('.ratings-table .battle-tier-SSR').first().waitFor()
@@ -4866,10 +4879,10 @@ test('V5 gallery: home has a separate ranking row, shared counters and working o
   await org.getByRole('searchbox').fill('缺失')
   await org.getByText('没有匹配的单位。').waitFor()
   await org.getByRole('button', { name: '收起' }).click()
-  await row.click()
-  await page.locator('#rankings-list').waitFor()
+  await page.locator('.home-boards #rankings-list').waitFor()
+  assert.equal(new URL(page.url()).hash, '')
   assert.equal(await page.locator('.presence-widget').count(), 1)
-  assert.equal(await page.locator('.sponsor-wall').count(), 0)
+  assert.equal(await page.locator('.sponsor-wall').count(), 2)
   await openSection(page, 'partners')
   assert.equal(await page.locator('#participating .emblem-spread li').count(), 29)
   assert.equal(await page.locator('#funding .emblem-spread li').count(), 7)

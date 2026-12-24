@@ -166,8 +166,24 @@ export function useSectionFocus(section, hash) {
   useLayoutEffect(() => {
     // Keep the map's own route stack and the library's filter state intact.
     if (restoringPosition() || !hash || hash.startsWith('#route=') || hash.startsWith('#library?')) return
-    const target = hash.slice(1)
+    const target = hash === '#share-card' ? 'rankings' : hash.slice(1)
     if (target === section || target === 'top') return
+    // A cold board link can arrive before either lazy chunk. The sticky
+    // introduction also needs its full scroll track before measuring the anchor.
+    if (section === 'top' && ['rankings', 'site-rankings', 'donations'].includes(target)) {
+      const main = document.getElementById('main')
+      const locate = () => {
+        const node = document.getElementById(target)
+        if (!node || !main.querySelector('.prelude') || !main.querySelector('.home-boards .rankings')) return
+        observer.disconnect()
+        node.scrollIntoView({ behavior: 'instant', block: 'start' })
+        markHeading(node)
+      }
+      const observer = new MutationObserver(locate)
+      observer.observe(main, { childList: true, subtree: true })
+      locate()
+      return () => observer.disconnect()
+    }
     const frame = requestAnimationFrame(() => {
       const node = document.getElementById(target)
       if (!node) return

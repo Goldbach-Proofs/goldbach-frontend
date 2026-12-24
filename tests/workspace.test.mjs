@@ -20,13 +20,15 @@ test('public fragments and older links resolve to one workspace section', () => 
     '#roadmap': 'research-story',
     '#stage-results-news': 'updates',
     '#hua-birmingham': 'research-story',
-    '#share-card': 'rankings',
+    '#share-card': 'top',
+    '#donations': 'top',
+    '#rankings': 'top',
     '#verification-log': 'records',
     '#core-team': 'groups',
     '#proofmesh-prompt': 'join',
     '#elastic-verification-rollout': 'contribute',
     '#desk-activity': 'community',
-    '#site-rankings': 'site-rankings',
+    '#site-rankings': 'top',
     '#__proto__': 'top',
     '#random': 'top',
   }
@@ -82,7 +84,10 @@ test('a single directory provides bilingual links inside and outside the main de
           b = nested[key]
         assert.ok(a.terms.includes(a.label.toLowerCase()))
         if (a.href.startsWith('#')) {
-          assert.equal(deskSection(a.href), key === 'try' ? 'top' : key)
+          assert.equal(
+            deskSection(a.href),
+            ['try', 'rankings', 'site-rankings', 'donations'].includes(key) ? 'top' : key,
+          )
           assert.equal(b.href, '/?lang=' + lang + a.href)
         } else assert.equal(a.href, b.href)
         assert.ok(a.hint && a.hint === b.hint)

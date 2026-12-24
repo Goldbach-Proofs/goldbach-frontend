@@ -33,18 +33,40 @@ import '../../css/interactions.css'
 import '../../css/pages.css'
 import { enterAction, leaveAction } from './accents'
 
-const inDesk = route.page === 'desk'
-const pages = navigation(lang, inDesk)
+const inDesk = route.page === 'desk' && !route.topic
+const sitePages = navigation(lang, inDesk)
+// Nested desks share the site links, but have their own research anchors and task API.
+function topicNavigation(profile) {
+  const pages = { ...sitePages }
+  for (const id of ['lemmas', 'join', 'contribute', 'community', 'records']) {
+    pages[id] = { ...pages[id], href: '#' + id }
+  }
+  if (profile.features.rankings) {
+    pages.rankings = {
+      ...pages.rankings,
+      href: '#rankings',
+      hint: tr('查看本台贡献和积分', 'See points on this desk'),
+    }
+  }
+  pages.library = { ...pages.library, href: '?lang=' + lang + '#lemma-search' }
+  pages.roadmap = {
+    id: 'roadmap',
+    href: '#roadmap',
+    label: tr('研究路线', 'Research roadmap'),
+    hint: tr('按子命题领取本台任务', 'Choose a task on this desk'),
+    terms: '研究路线 子命题 research roadmap programs',
+  }
+  return pages
+}
 const labels = {
   lemmas: tr('研究台', 'Research'),
   updates: tr('研究进展', 'Progress'),
   rankings: tr('贡献与支持', 'Contributions'),
   workshop: tr('创意工坊', 'Workshop'),
   more: tr('全部功能', 'Explore'),
-  join: pages.join.label,
+  join: sitePages.join.label,
 }
-function Destination({ id, active, label, to, guide = false, children }) {
-  const page = pages[id]
+function Destination({ id, active, label, to, guide = false, children, page = sitePages[id] }) {
   const target = to || page.href
   return (
     <a
@@ -54,7 +76,7 @@ function Destination({ id, active, label, to, guide = false, children }) {
       aria-current={id === active ? 'page' : undefined}
       onClick={(event) => {
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-        if (location.hash === target) {
+        if (!route.topic && location.hash === target) {
           event.preventDefault()
           if (target === '#try' || target === '#top') window.dispatchEvent(new Event('goldbach:revisit'))
           else if (['#rankings', '#site-rankings', '#donations'].includes(target))
@@ -82,7 +104,7 @@ function rememberedLink(id, current, recent) {
   return id === 'lemmas' && current === 'lemmas' ? undefined : recent[id]
 }
 
-function Directory({ current, locale, showcase, recent }) {
+function Directory({ current, locale, showcase, recent, pages }) {
   const sections = [
     ['join', UsersRound, tr('从这里开始', 'Getting started')],
     ['lemmas', Orbit, labels.lemmas],
@@ -107,8 +129,16 @@ function Directory({ current, locale, showcase, recent }) {
               <Icon size={17} aria-hidden />
               {heading}
             </h3>
+            {key === 'lemmas' && pages.roadmap && <Destination id="roadmap" page={pages.roadmap} guide />}
             {groups[key].map((id) => (
-              <Destination key={id} id={id} active={current} guide to={rememberedLink(id, current, recent)}>
+              <Destination
+                key={id}
+                id={id}
+                page={pages[id]}
+                active={current}
+                guide
+                to={rememberedLink(id, current, recent)}
+              >
                 {pages[id].href.startsWith('https:') && <ArrowUpRight size={14} aria-hidden />}
               </Destination>
             ))}
@@ -119,9 +149,11 @@ function Directory({ current, locale, showcase, recent }) {
   )
 }
 
-export function WorkspaceNavigation({ section, theme, showcase }) {
+export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
   const href = useLocation()
-  const current = section ?? (route.page === 'community' ? 'workshop' : route.page)
+  const pages = topicDesk ? topicNavigation(topicDesk) : sitePages
+  const current =
+    section ?? (route.topic ? 'directory' : route.page === 'community' ? 'workshop' : route.page)
   const active = groupOf(current)
   const tabs = groups[active]
   const dialog = useRef(null)
@@ -387,13 +419,20 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
               </button>
             </div>
             {showMenu ? (
-              <Directory current={current} locale={locale} showcase={showcase} recent={recent} />
+              <Directory
+                current={current}
+                locale={locale}
+                showcase={showcase}
+                recent={recent}
+                pages={pages}
+              />
             ) : (
               <Finder
                 key={searchSession}
                 activePanel={!!panel}
                 pages={pages}
                 root={inDesk ? '' : '/?lang=' + lang}
+                pageOnly={route.topic && !topicDesk}
               />
             )}
           </>

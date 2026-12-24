@@ -86,7 +86,7 @@ function RouteFilter({ routes, programs, value, change }) {
 }
 
 export function LemmaTable({ programs, routes, filters, update, openGap, disclosure, standalone = false }) {
-  const [expanded, setExpanded] = useState(standalone)
+  const [expanded, setExpanded] = useState(standalone || location.hash === '#lemma-search')
   const q = useDebounced(filters.q.trim().slice(0, 500))
   const waiting = q !== filters.q.trim()
   // Topic desks send an empty value to clear the filter. The library leaves it out.
@@ -262,7 +262,12 @@ export function LemmaTable({ programs, routes, filters, update, openGap, disclos
   )
   if (standalone) return content
   return (
-    <details className="desk-disclosure" ref={disclosure} onToggle={(e) => setExpanded(e.currentTarget.open)}>
+    <details
+      className="desk-disclosure"
+      open={expanded}
+      ref={disclosure}
+      onToggle={(e) => setExpanded(e.currentTarget.open)}
+    >
       <summary>{tr('展开全站引理总表', 'Browse all lemmas')}</summary>
       {content}
     </details>
@@ -357,7 +362,16 @@ export function Research({ profile, query, map, children }) {
   const [selected, setSelected] = useState(() =>
     topic ? new URLSearchParams(location.search).get('lemma') : null,
   )
-  const [filters, setFilters] = useState({ q: '', state: 'all', rarity: 'all', program: '', page: 1 })
+  const [filters, setFilters] = useState(() => ({
+    q:
+      topic && location.hash === '#lemma-search'
+        ? (new URLSearchParams(location.search).get('q') || '').slice(0, 500)
+        : '',
+    state: 'all',
+    rarity: 'all',
+    program: '',
+    page: 1,
+  }))
   const disclosure = useRef(null)
   const programs = useMemo(() => {
     if (!topic) return mainPrograms

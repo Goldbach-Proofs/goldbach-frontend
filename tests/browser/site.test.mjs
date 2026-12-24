@@ -2006,7 +2006,11 @@ test('directory and scoped task deep links work on a narrow screen', async (t) =
     ),
   )
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
-  await page.goto(base + '/problems/legendre/?lang=en&lemma=' + task.id)
+  await page.locator('.find-trigger').click()
+  await page.getByRole('combobox', { name: 'Find a lemma or page' }).fill(task.id)
+  const result = page.locator('#find-results a').filter({ has: page.locator('code', { hasText: task.id }) })
+  assert.equal(await result.getAttribute('href'), '?lang=en&lemma=' + task.id)
+  await result.click()
   await page.locator('#lemma-detail[open] .detail-join').waitFor()
   assert.ok(requests.some((url) => url.pathname === '/problems/legendre/api/task'))
   const prompt = await page.locator('.detail-join .join-prompt').innerText()
@@ -2016,9 +2020,8 @@ test('directory and scoped task deep links work on a narrow screen', async (t) =
   assert.match(prompt, /status_cmd/)
   assert.doesNotMatch(prompt, /goldbach_cli\.py|tools\/goldbach\.py|\{(?:gap|flag|slug|site)\}/)
   await page.keyboard.press('Escape')
-  await page.locator('.menu-toggle').click()
-  await page.locator('#site-nav.expanded').waitFor()
-  await page.locator('.locale').click()
+  await page.locator('.workspace-menu').click()
+  await page.locator('#site-panel .locale').click()
   await page.locator('#lemma-detail[open] h3').waitFor()
   const params = new URL(page.url()).searchParams
   assert.equal(params.get('lang'), 'zh')
@@ -2205,7 +2208,13 @@ test('retrying an unavailable desk restores the preview title and description', 
   await page.getByRole('heading', { name: desk.title }).waitFor()
   await assertPageTitle(page, desk.title)
   assert.equal(await page.locator('meta[name="description"]').getAttribute('content'), desk.question)
-  assert.equal(await page.locator('.header-title').innerText(), desk.title)
+  assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
+  assert.equal(await page.locator('.brand').getAttribute('href'), '/?lang=zh#top')
+  assert.equal(await page.locator('.workspace-join').getAttribute('href'), '/?lang=zh#join')
+  await page.locator('.workspace-menu').click()
+  assert.equal(await page.locator('#site-panel a[href="#roadmap"]').count(), 0)
+  await page.locator('#site-panel a[href="/?lang=zh#top"]').click()
+  await page.locator('.prelude').waitFor()
 })
 
 test('an empty 404 respects the legacy fallback setting', async (t) => {
@@ -2414,7 +2423,7 @@ test('directory and desk content fits with unbroken names and missing titles', a
   assert.equal(await page.locator('#lemma-title').textContent(), 'unnamed · Research map')
 })
 
-test('a long desk name leaves the menu and mobile controls on two rows', async (t) => {
+test('a long desk name leaves the shared mobile header and desk links usable', async (t) => {
   const { page } = await visit(t, '/problems/legendre/?lang=en', 320, async (p) => {
     await p.route('**/api/frontend/desks/legendre?*', (route) =>
       route.fulfill({ json: { slug: 'legendre', title: 'A long desk name '.repeat(5).trim() } }),
@@ -2423,23 +2432,37 @@ test('a long desk name leaves the menu and mobile controls on two rows', async (
       route.fulfill({ json: { label: 'Zhihu login', url: '/auth/zhihu' } }),
     )
   })
-  await page.getByText('Zhihu login').first().waitFor()
+  await page.locator('#page-title').waitFor()
+  assert.equal(await page.locator('.brand').getAttribute('href'), '/?lang=en#top')
+  assert.equal(await page.locator('.workspace-join').getAttribute('href'), '#join')
   for (const width of [320, 366, 375, 390]) {
     await page.setViewportSize({ width, height: 800 })
     await settleLayout(page)
-    const positions = await page.locator('.masthead-inner').evaluate((header) => {
-      const middle = (selector) => {
-        const el = header.querySelector(selector)
-        return el.offsetTop + el.offsetHeight / 2
-      }
-      return ['.header-title', '.menu-toggle', '.mcp-link', '.account-link'].map(middle)
+    const fits = await page.locator('.workspace-bar').evaluate((header) => {
+      const box = (selector) => header.querySelector(selector).getBoundingClientRect()
+      return (
+        header.scrollWidth <= header.clientWidth + 1 &&
+        box('.header-title svg').right <= box('.find-trigger').left &&
+        box('.co-brand svg').top >= box('.header-title svg').bottom &&
+        box('.workspace-menu').width > 0
+      )
     })
-    const [name, menu, mcp, login] = positions
-    assert.ok(Math.abs(name - menu) < 2 && menu < mcp && Math.abs(mcp - login) < 2, String(width))
+    assert.ok(fits, String(width))
   }
   await page.getByRole('button', { name: 'Menu' }).click()
-  await page.locator('#site-nav.expanded').waitFor()
-  assert.equal(await page.locator('#site-nav a:visible').count(), 6)
+  const menu = page.locator('#site-panel[open]')
+  await menu.getByText('Zhihu login').waitFor()
+  for (const href of ['/?lang=en#top', '#join', '#lemmas', '#roadmap', '/?lang=en#updates']) {
+    await menu.locator(`a[href="${href}"]`).waitFor()
+  }
+  await menu.locator('a[href="#roadmap"]').click()
+  await page.waitForURL((url) => url.hash === '#roadmap')
+  await page.locator('.find-trigger').click()
+  await page.getByRole('combobox', { name: 'Find a lemma or page' }).fill('prime + q')
+  await page.locator('#find-results a').last().click()
+  await page.locator('.desk-disclosure[open] #lemma-search').waitFor()
+  assert.equal(await page.locator('#lemma-search').inputValue(), 'prime + q')
+  assert.equal(new URL(page.url()).pathname, '/problems/legendre/')
 })
 
 test('large formulas stay in the desk without stretching the desktop masthead', async (t) => {
@@ -2451,8 +2474,8 @@ test('large formulas stay in the desk without stretching the desktop masthead', 
   await page.locator('.topic-formula').waitFor()
   assert.equal(await page.locator('#page-title').textContent(), title)
   assert.equal(await page.locator('#page-title .desk-title-note').textContent(), '【复合母题已被外部证伪】')
-  assert.equal(await page.locator('.masthead .wordmark').isVisible(), false)
-  assert.equal(await page.locator('.header-title').textContent(), title)
+  assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
+  assert.equal(await page.locator('.co-brand svg').getAttribute('aria-label'), '知乎科学')
 })
 
 test('desk formulas preserve English word spacing in KaTeX', async (t) => {
@@ -2492,8 +2515,14 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
     ['en', [1541, 1600, 1760, 1920, 2400]],
   ]) {
     if (lang === 'en') await page.goto(base + '/problems/tfc/?lang=en')
-    const title = page.locator('.masthead .header-title').filter({ hasText: titles[lang] })
-    assert.equal(await title.getAttribute('title'), titles[lang])
+    await page.locator('#page-title').waitFor()
+    assert.deepEqual(
+      await page.locator('#site-nav a').allTextContents(),
+      lang === 'zh'
+        ? ['首页', '科研成果', '更多研究', '创意工坊']
+        : ['Home', 'Papers', 'More research', 'Workshop'],
+    )
+    assert.equal(await page.locator('#site-nav a').first().getAttribute('href'), '/?lang=' + lang + '#top')
     await assertPageTitle(page, titles[lang])
     assert.equal(await page.locator('#page-title').textContent(), titles[lang])
     assert.match(await page.locator('#page-title .desk-title-note').textContent(), /Thomas–Fermi–Choquard/)
@@ -2501,8 +2530,8 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 })
       await settleLayout(page)
-      const layout = await page.locator('.masthead-inner').evaluate((header) => {
-        const label = header.querySelector('.header-title')
+      const layout = await page.locator('.workspace-bar').evaluate((header) => {
+        const label = header.querySelector('.workspace-identity')
         const links = [...header.querySelectorAll('#site-nav a')]
         return {
           titleVisible:
@@ -2512,9 +2541,7 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
           fits: header.scrollWidth <= header.clientWidth + 1,
         }
       })
-      if (width === 1241 || width === 2400) {
-        assert.equal(await page.locator('.masthead .wordmark').isVisible(), width === 2400)
-      }
+      assert.equal(await page.locator('.masthead .wordmark').isVisible(), true)
       assert.deepEqual(layout, { titleVisible: true, oneRow: true, fits: true }, `${lang} ${width}`)
     }
   }
@@ -2536,8 +2563,8 @@ test('ratings navigation goes directly to the board and preserves language', asy
   await page.locator('#site-panel').waitFor({ state: 'hidden' })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(base + '/problems/legendre/?lang=en#roadmap')
-  await page.locator('.menu-toggle').click()
-  await page.locator('#site-nav').getByRole('link', { name: 'Ratings', exact: true }).click()
+  await page.locator('.workspace-menu').click()
+  await page.locator('#site-panel').getByRole('link', { name: 'Ratings', exact: true }).click()
   await page.locator('.ratings-table').getByText('L-prime-weight').waitFor()
   assert.equal(new URL(page.url()).searchParams.get('view'), 'ratings')
   assert.equal(new URL(page.url()).searchParams.get('lang'), 'en')
@@ -3573,7 +3600,9 @@ test('guided community access uses the published code and public discussion link
       }),
     )
   })
-  await page.locator('.prelude-actions a[href="#groups"]').click()
+  await page.locator('.prelude-opening .hero-description').getByText(/一百万人也能一起做数学/).waitFor()
+  assert.equal(await page.locator('.prelude-actions .prelude-link').innerText(), '查看研究地图')
+  await openDirectoryLink(page, 'groups')
   await page.getByRole('button', { name: '复制群号' }).click()
   assert.equal(await page.evaluate(() => window.copied), '1234567')
   assert.ok(
@@ -3637,12 +3666,12 @@ test('guided home keeps priority actions clear at header breakpoints in both lan
         if (bar.scrollWidth > bar.clientWidth + 1) out.push('header overflow')
         const a = rect('.prelude-actions'),
           b = rect('.orbit-trigger')
-        if (a.top < stage.top || a.bottom > stage.bottom || rect('.prelude-opening h1').top < stage.top)
+        const viewport = rect('.prelude-viewport')
+        if (a.top < viewport.top || a.bottom > stage.bottom || rect('.prelude-opening h1').top < viewport.top)
           out.push('clipped headline or actions')
         if (a.right > b.left && a.bottom > b.top + 4) out.push('overlap between actions and orbit')
         if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page overflow')
-        if (innerHeight > 640 && rect('.home-tools').bottom > innerHeight + 2)
-          out.push('shortcuts not on screen')
+        if (rect('.home-tools').bottom > viewport.bottom + 2) out.push('shortcuts clipped')
         if (!rect('.watch-link').width) out.push('status hidden')
         return out
       })
@@ -5204,7 +5233,7 @@ test('effects: auto, overrides and reduced motion follow the reader across pages
 
   const tab = await context.newPage()
   await tab.goto(base + '/problems/legendre/?lang=en')
-  await tab.locator('html[data-effects=balanced] .masthead-inner [data-effects-toggle]').waitFor()
+  await tab.locator('html[data-effects=balanced] .workspace-bar [data-effects-toggle]').waitFor()
   await chooseEffects(tab, 'low')
   await page.locator('html[data-effects-mode=low] #participating[data-show=board]').waitFor()
   await chooseEffects(page, 'auto', 'low')

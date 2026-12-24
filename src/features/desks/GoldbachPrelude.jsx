@@ -40,10 +40,34 @@ import {
 } from './prelude.mjs'
 
 const steps = tr(
-  ['猜想', '华罗庚的讨论班', '陈景润的七年', '研究路线'],
-  ['Conjecture', 'Hua’s seminar', 'Chen’s seven years', 'Research routes'],
+  ['猜想', '华罗庚的讨论班', '陈景润的七年', '徐迟笔下的陈景润', '研究路线'],
+  ['Conjecture', 'Hua’s seminar', 'Chen’s seven years', 'Xu Chi on Chen', 'Research routes'],
 )
-const shortSteps = tr(['猜想', '华罗庚', '陈景润', '路线'], ['Idea', 'Hua', 'Chen', 'Map'])
+const shortSteps = tr(['猜想', '华罗庚', '陈景润', '徐迟', '路线'], ['Idea', 'Hua', 'Chen', 'Xu Chi', 'Map'])
+const routeChapter = chapters.length - 1
+const reportage = 'https://www.163.com/dy/article/F1HBHO1I0511C3KH.html'
+
+function Reportage() {
+  return (
+    <figure className="reportage">
+      <div className="history-date">1978 · {tr('徐迟笔下的陈景润', 'Xu Chi on Chen Jingrun')}</div>
+      <blockquote cite={reportage} lang="zh">
+        <span>他只知攀登，在千仞深渊之上；</span>
+        <span>他只管攀登，在无限风光之间。</span>
+      </blockquote>
+      <figcaption>
+        <cite>{tr('徐迟 · 报告文学《哥德巴赫猜想》', 'Xu Chi · Goldbach’s Conjecture')}</cite>
+        <span>
+          {tr('原载《人民文学》1978 年第 1 期', 'First published in People’s Literature, January 1978')}
+        </span>
+      </figcaption>
+      <a href={reportage} target="_blank" rel="noopener noreferrer">
+        {tr('阅读原文', 'Read in Chinese')} <ArrowUpRight size={17} aria-hidden />
+      </a>
+      <small>{tr('网易转载版', 'Reprinted on NetEase')}</small>
+    </figure>
+  )
+}
 
 const archive = [
   {
@@ -215,7 +239,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
     }
     resume.current = still
   }, [still])
-  const highlighted = chapter === 3 ? (fieldHover ?? fieldFocus) : null
+  const highlighted = chapter === routeChapter ? (fieldHover ?? fieldFocus) : null
   const line = useMovingLine(chapter)
   const model = useMemo(() => {
     if (!data) return null
@@ -599,7 +623,10 @@ export function GoldbachPrelude({ data, hash, credits }) {
           <div {...scene(2, 'prelude-history')}>
             <HistoryFrame entry={archive[1]} />
           </div>
-          <div {...scene(3, 'prelude-network')}>
+          <div {...scene(3, 'prelude-reportage')}>
+            <Reportage />
+          </div>
+          <div {...scene(routeChapter, 'prelude-network')}>
             <div className="prelude-map-heading">
               <h2>{tr('哥德巴赫研究路线', 'Research routes')}</h2>
               <p>
@@ -695,17 +722,19 @@ export function GoldbachPrelude({ data, hash, credits }) {
             <button
               type="button"
               aria-label={
-                chapter === 3 ? tr('进入研究概览', 'Go to research overview') : tr('下一幕', 'Next scene')
+                chapter === routeChapter
+                  ? tr('进入研究概览', 'Go to research overview')
+                  : tr('下一幕', 'Next scene')
               }
               onClick={() =>
-                chapter === 3
+                chapter === routeChapter
                   ? document
                       .getElementById('research-overview')
                       ?.scrollIntoView({ behavior: still ? 'instant' : 'smooth' })
                   : go(chapter + 1)
               }
             >
-              {chapter === 3 ? <ArrowDown size={17} /> : <ArrowRight size={17} />}
+              {chapter === routeChapter ? <ArrowDown size={17} /> : <ArrowRight size={17} />}
             </button>
           </div>
         </div>

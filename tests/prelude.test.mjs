@@ -26,8 +26,8 @@ test('the arcs enumerate every unordered prime pair for 100 exactly once', () =>
 })
 
 test('each chapter marker lands inside its own scene in either direction', () => {
-  assert.deepEqual(chapters.map(chapterAt), [0, 1, 2, 3])
-  assert.deepEqual([...chapters].reverse().map(chapterAt), [3, 2, 1, 0])
+  assert.deepEqual(chapters.map(chapterAt), [0, 1, 2, 3, 4])
+  assert.deepEqual([...chapters].reverse().map(chapterAt), [4, 3, 2, 1, 0])
 })
 
 test('the playhead follows the exact scroll target, including reversals between chapters', () => {

@@ -580,6 +580,12 @@ test('the prelude has a keyboard-accessible reduced-motion path and a working ro
       assert.match(await frame.locator('h2').innerText(), i === 1 ? /华罗庚|Hua/ : /陈景润|Chen/)
       assert.ok(await frame.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     }
+    await hero.locator('.prelude-nav button').nth(3).press('Enter')
+    const quote = hero.locator('.reportage blockquote')
+    await quote.waitFor()
+    assert.match(await quote.innerText(), /他只知攀登/)
+    assert.equal(await hero.locator('.reportage a').getAttribute('href'), await quote.getAttribute('cite'))
+    assert.equal(await hero.locator('.prelude-nav button').count(), 5)
     await hero.locator('.prelude-nav button').first().press('Enter')
     await hero.locator('.orbit-trigger').press('Enter')
     await hero.locator('.prelude-options button').last().click()
@@ -635,7 +641,9 @@ test('scrolling reveals the prelude in both directions and the map shortcut skip
   for (const [step, pos] of [
     [1, 0.39],
     [2, 0.63],
-    [3, 0.91],
+    [3, 0.76],
+    [4, 0.91],
+    [3, 0.76],
     [1, 0.39],
     [0, 0],
   ]) {
@@ -3803,7 +3811,7 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
     const viewport = page.locator('.prelude-viewport')
     await viewport.waitFor()
     const positions = new Map()
-    for (const fraction of [0.16, 0.26, 0.5, 0.568, 0.72, 0.8, 0.72, 0.5, 0.16]) {
+    for (const fraction of [0.16, 0.26, 0.46, 0.52, 0.659, 0.711, 0.808, 0.867, 0.711, 0.46, 0.16]) {
       const target = await viewport.evaluate((el, p) => {
         const block = el.parentElement
         const start = scrollY + block.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)
@@ -3831,7 +3839,7 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
       assert.ok(frame[1] > 0.25 && frame[1] < 0.85, JSON.stringify(frame))
       if (positions.has(fraction)) assert.deepEqual(frame, positions.get(fraction))
       positions.set(fraction, frame)
-      if (fraction === 0.568 || fraction === 0.8) {
+      if (fraction === 0.52 || fraction === 0.808) {
         // Idle longer than the old automatic return to a chapter marker.
         await page.waitForTimeout(650)
         assert.deepEqual(await read(), frame)

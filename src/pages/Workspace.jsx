@@ -4,6 +4,8 @@ import { Navigation } from '../components/Navigation'
 import { useDesk } from '../features/desks/useDesk'
 import { CreditsLine, OriginNote, Presence } from '../components/WebContent'
 import { Wall } from '../components/OrganizationWall'
+import proveLogo from '../components/prove2me.svg?no-inline'
+import atlasLogo from '../components/jiayu-atlas.svg?no-inline'
 import { CommunityEntrance } from '../features/desks/CommunityEntrance'
 import { Failure, Loading } from '../components/Common'
 import { ModuleBoundary } from '../components/ModuleBoundary'
@@ -502,6 +504,22 @@ function DeskView({ section, hash, query, site, profile, graph }) {
     )
 }
 
+function FriendLinks() {
+  return (
+    <nav className="shell friend-links" aria-labelledby="friend-links-title">
+      <h2 id="friend-links-title">{tr('友情链接', 'Friends')}</h2>
+      <a href="https://prove2.me/" target="_blank" rel="noopener noreferrer">
+        <img src={proveLogo} width="36" height="36" alt="" loading="lazy" />
+        Prove2Me <ArrowUpRight size={16} aria-hidden />
+      </a>
+      <a href="https://www.producthunt.com/products/jiayu-atlas" target="_blank" rel="noopener noreferrer">
+        <img src={atlasLogo} width="36" height="36" alt="" loading="lazy" />
+        Jiayu Atlas <ArrowUpRight size={16} aria-hidden />
+      </a>
+    </nav>
+  )
+}
+
 function FooterLinks() {
   return (
     <>
@@ -561,6 +579,7 @@ function WorkspaceEnd({ home, site }) {
           {site?.walls?.map((wall) => (
             <Wall key={wall.id} wall={wall} />
           ))}
+          <FriendLinks />
           <div className="shell workspace-foot home-foot">
             <a href="#partners">{pages.partners.label}</a>
             <FooterLinks />

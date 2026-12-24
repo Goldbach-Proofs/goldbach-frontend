@@ -7,12 +7,12 @@ const report = {
   id: '2119461558631789802',
   date: '2026-12-24',
   title: tr(
-    '接棒陶哲轩！一起来证明哥德巴赫猜想活动发表AI领域论文《AI时代大规模协作数学》',
-    'Following Terence Tao’s lead, the Goldbach project publishes “Large-Scale Collaborative Mathematics in the AI Era”',
+    '接棒陶哲轩！一起来证明哥德巴赫猜想活动发布AI领域论文预印本《AI时代大规模协作数学》',
+    'Following Terence Tao’s lead, the Goldbach project releases the preprint “Large-Scale Collaborative Mathematics in the AI Era”',
   ),
   summary: tr(
-    '一百万人如何一起做数学？这篇论文以哥猜项目为例，介绍参与者如何与 AI 助手分工证明引理，再用 Lean 核验，让其他人接着做下去。',
-    'How could a million people do mathematics together? The paper describes how Goldbach project participants work with AI assistants on individual lemmas and use Lean to check proofs that others can build on.',
+    '一百万人如何一起做数学？这篇预印本以哥猜项目为例，介绍参与者如何与 AI 助手分工证明引理，再用 Lean 核验，让其他人接着做下去。',
+    'How could a million people do mathematics together? The preprint describes how Goldbach project participants work with AI assistants on individual lemmas and use Lean to check proofs that others can build on.',
   ),
 }
 const december22 = {

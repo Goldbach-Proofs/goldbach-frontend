@@ -17,7 +17,7 @@ function smooth(a, b, n) {
   return k * k * (3 - 2 * k)
 }
 
-// A single particle set forms the sphere, infinity symbol and research areas.
+// A single particle set forms the infinity symbol and research areas.
 // Motion is a function of scroll position, so reversing it needs no animation queue.
 export function createSky(canvas) {
   const screen = canvas.getContext('2d')
@@ -27,15 +27,11 @@ export function createSky(canvas) {
     H = 0,
     mobile = false,
     dpr = 1,
-    cx = 0,
-    cy = 0,
-    R = 0,
     loopX = 0,
     loopY = 0,
     loopW = 0,
     loopH = 0,
     clusters = [],
-    dial,
     dots
   let dark = false,
     orrery
@@ -97,9 +93,6 @@ export function createSky(canvas) {
     if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     mobile = window.matchMedia('(max-width: 760px)').matches
-    cx = W * (mobile ? 0.5 : 0.725)
-    cy = H * (mobile ? 0.726 : 0.5)
-    R = Math.min(W * (mobile ? 0.316 : 0.192), H * (mobile ? 0.207 : 0.39))
     loopX = W * 0.5
     loopY = H * (mobile ? 0.666 : 0.713)
     loopW = Math.min(W * (mobile ? 0.402 : 0.347), H * (mobile ? 0.47 : 0.62))
@@ -113,8 +106,6 @@ export function createSky(canvas) {
       link.style.setProperty('--orbit-r', r + 'px')
     }
     // What keeps its shape is drawn once and shown again in every frame.
-    const rim = R * 1.16 + 8
-    dial = picture(cx - rim, cy - rim, rim * 2, rim * 2, paintDial)
     dots = picture(mobile ? 0 : W * 0.31, 0, W, H, paintDots)
   }
   // The edges fall on whole pixels, so at rest the copy is exact.
@@ -168,11 +159,6 @@ export function createSky(canvas) {
     ctx.arc(x, y, r, 0, tau)
     ctx.fill()
   }
-  function ellipse(x, y, rx, ry, tilt, c, w, a) {
-    ctx.beginPath()
-    ctx.ellipse(x, y, rx, ry, tilt, 0, tau)
-    path(c, w, a)
-  }
   function star(x, y, r, c, a) {
     glow(x, y, r * 2.5, c, 0.28 * a * 1.15)
     ctx.beginPath()
@@ -194,36 +180,8 @@ export function createSky(canvas) {
       for (let y = (H * 0.5) % step; y < H; y += step) ctx.fillRect(x, y, 1, 1)
     }
   }
-  // Rings and 120 ticks around the globe.
-  function paintDial() {
+  function background(t, f, graph, flight) {
     const c = colors
-    ctx.translate(cx, cy)
-    ctx.rotate(-0.32)
-    ellipse(0, 0, R, R, 0, c.sea, 0.75, 0.57)
-    ellipse(0, 0, R * 1.026, R * 1.026, 0, c.sea, 0.65, 0.25)
-    ellipse(0, 0, R * 1.16, R * 1.16, 0, c.metal, 0.65, 0.26)
-    ctx.setLineDash([1, 6])
-    ellipse(0, 0, R * 1.1, R * 1.1, 0, c.sea, 1, 0.56)
-    ctx.setLineDash([])
-    for (let i = 0; i < 120; i++) {
-      const th = (i * tau) / 120,
-        big = i % 10 === 0,
-        l = R * 1.16 + (big ? 6 : 2)
-      line(
-        R * 1.16 * cos(th),
-        R * 1.16 * sin(th),
-        l * cos(th),
-        l * sin(th),
-        big ? c.metal : c.sub,
-        big ? 1 : 0.57,
-        big ? 0.78 : 0.42,
-      )
-    }
-  }
-  function background(t, f, opening, graph, flight) {
-    const c = colors
-    glow(cx, cy, R * 1.74, c.sea, (dark ? 0.147 : 0.099) * opening)
-    glow(cx - R * 0.47, cy + R * 0.44, R * 1.11, c.metal, 0.078 * opening)
     glow(W * 0.5, H * 0.5, W * 0.54, c.sea, 0.082 * (graph + flight))
     if (flight < 1) show(dots, 1 - flight)
     for (let i = 0; i < dust.length; i++) {
@@ -236,92 +194,6 @@ export function createSky(canvas) {
       ctx.globalAlpha = mask * (0.12 + 0.28 * z) * (0.77 + 0.23 * sin(i + z * t))
       ctx.fillRect(x * W + sin(t * 0.2 + i) * 2, y * H, side, side)
     }
-  }
-  function globe(t, alpha, split, pose) {
-    const c = colors,
-      swell = 1 + split * 0.1,
-      r = R * swell,
-      a = alpha
-    ctx.save()
-    ctx.translate(cx, cy)
-    ctx.rotate(split * 0.47 + pose.pitch * 0.21)
-    ctx.scale(swell, swell)
-    ctx.translate(-cx, -cy)
-    show(dial, a)
-    ctx.translate(cx, cy)
-    ctx.scale(1 / swell, 1 / swell)
-    ctx.rotate(-0.32)
-    // Illuminate only the rim nearest the pointer, below the type.
-    if (pose.light > 0.01) {
-      const sun = Math.atan2(pose.pitch, pose.yaw) + 0.32
-      const light = pose.light * a
-      glow(cos(sun) * r * 0.93, sin(sun) * r * 0.93, r * 0.63, c.sea, 0.32 * light)
-      for (let k = 0; k < 32; k++) {
-        const th = sun + (k - 16) * 0.048
-        ctx.beginPath()
-        ctx.arc(0, 0, r * 1.027, th, th + 0.049)
-        path(c.metal, 1.55, light * Math.sin((k * pi) / 32) * 0.78)
-      }
-    }
-    // Grazing light on the edge, in front of a family of inclined orbital planes.
-    const halo = ctx.createRadialGradient(0, 0, r * 0.74, 0, 0, r * 1.2)
-    halo.addColorStop(0, translucent[c.sea])
-    halo.addColorStop(0.47, c.sea)
-    halo.addColorStop(0.57, c.sea)
-    halo.addColorStop(1, translucent[c.sea])
-    ctx.globalAlpha = a * (dark ? 0.13 : 0.08)
-    ctx.fillStyle = halo
-    ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4)
-    for (let i = 0; i < 8; i++) {
-      const phase = i * 0.14 + t * 0.055
-      ctx.beginPath()
-      ctx.ellipse(
-        0,
-        0,
-        r * (1.02 + i * 0.03),
-        r * (0.66 + 0.045 * cos(phase)),
-        0.9 + i * 0.1,
-        0.43 + phase,
-        1.73 + phase,
-      )
-      path(c.sea, 0.85, a * (0.14 + 0.13 * cos(i)))
-    }
-    // Meridians and parallels in a single stroke.
-    ctx.beginPath()
-    for (let i = 1; i <= 8; i++) {
-      const x = r * Math.abs(cos((i * pi) / 8 + t * 0.046 + split * 1.4 - pose.rotation * (1 - split)))
-      ctx.moveTo(x, 0)
-      ctx.ellipse(0, 0, x, r, 0, 0, tau)
-    }
-    for (let i = -4; i <= 4; i++) {
-      const v = i * 0.192,
-        d = Math.sqrt(1 - v * v) * r
-      ctx.moveTo(d, v * r * 0.96)
-      ctx.ellipse(0, v * r * 0.96, d, d * 0.27, 0, 0, tau)
-    }
-    path(c.sea, 0.64, 0.2 * a)
-    ctx.rotate(-0.14)
-    // Two bright ends of the orbit stay diametrically opposite.
-    for (let i = 0; i < 2; i++) {
-      const theta = -0.28 + i * pi + t * 0.093 + split * 1.76 + pose.rotation * 0.58 * (1 - split)
-      for (let j = 0; j < 16; j++) {
-        const end = theta - j * 0.042
-        ctx.beginPath()
-        ctx.ellipse(0, 0, r * 1.34, r * 0.52, 0, end - 0.042, end)
-        path(c.metal, 1.65, a * (1 - j / 16) * 0.8)
-      }
-    }
-    ellipse(0, 0, r * 1.34, r * 0.52, 0, c.metal, 0.98, 0.75 * a)
-    ellipse(0, 0, r * 1.37, r * 0.54, 0, c.metal, 0.54, 0.32 * a)
-    ellipse(0, 0, r * 1.27, r * 0.66, 1.28, c.sea, 0.68, 0.43 * a)
-    for (let i = 0; i < 2; i++) {
-      const theta = -0.28 + i * pi + t * 0.093 + split * 1.76 + pose.rotation * 0.58 * (1 - split)
-      const x = cos(theta) * r * 1.34,
-        y = sin(theta) * r * 0.52
-      star(x, y, mobile ? 8 : 12, c.metal, a)
-      disk(x, y, mobile ? 1.4 : 2.2, c.metal, a)
-    }
-    ctx.restore()
   }
   function infinity(t, alpha, enter, exit) {
     const c = colors
@@ -396,24 +268,16 @@ export function createSky(canvas) {
     }
     ctx.restore()
   }
-  function particles(t, split, enter, exit, flight, pose) {
+  function particles(t, enter, exit, flight) {
     let found = 0
     const zoom = (enter + exit) * 0.5
     const onLoop = enter * (1 - exit)
     const loopTurn = t * 0.23,
       lc = cos(loopTurn),
       ls = sin(loopTurn)
-    const bank = pose.pitch * 0.21 * (1 - split)
-    const c = colors,
-      turn = t * 0.046 + split * 1.73 - pose.rotation * (1 - split),
-      ca = cos(turn),
-      sa = sin(turn)
-    const tilt = -0.31 + split * 0.32 + bank,
-      ct = cos(tilt),
-      st = sin(tilt)
+    const c = colors
     const light = dark ? 1.16 : 1,
       depth = 0.98
-    const swish = sin(pi * split)
     const night = smooth(0.58, 0.95, exit)
     // After a desktop-to-phone resize the original field has twice as many
     // particles. Thin the small spheres gradually instead of respawning them.
@@ -423,18 +287,9 @@ export function createSky(canvas) {
       const p = points[k],
         i = p.index
       if (thin && night === 1 && i % 2) continue
-      const front = p.z * ca + p.x * sa,
-        x1 = p.x * ca - p.z * sa
-      const y1 = p.y * 0.96 - front * 0.28,
-        z = front * 0.96 + p.y * 0.28
-      const wide = x1 * ct - y1 * st,
-        high = x1 * st + y1 * ct
-      const x = cx + R * wide,
-        y = cy + R * high
-      const a = clamp(split + (p.e - 0.5) * 0.25 * swish)
       const b = clamp(zoom + (p.a - 0.5) * 0.25 * flight)
-      const tx = lerp(x, W * p.a, a) + (p.b - 0.5) * swish * R * 0.83
-      const ty = lerp(y, H * p.b, a) - swish * (0.14 + p.a * 0.46) * R
+      const tx = W * p.a
+      const ty = H * p.b
       const ux = p.ux * lc + p.uy * ls,
         uy = p.uy * lc - p.ux * ls
       const scatter = (p.a - 0.5) * (p.e > 0.89 ? 1.1 : 0.26)
@@ -450,11 +305,8 @@ export function createSky(canvas) {
       const px = lerp(lerp(tx, ix, arrive), mx, depart) + flight * depth * W * p.vx * 0.52
       const py = lerp(lerp(ty, iy, arrive), my, depart) + flight * depth * H * p.vy * 0.78
       if (px < -5 || px > W + 5 || py < -5 || py > H + 5) continue
-      const outer = smooth(0.19, 0.96, wide * wide + high * high)
-      const clearText = smooth(0.08, 0.45, Math.abs(high) + Math.abs(wide) * 0.11)
-      const baseLight = (0.11 + outer * 0.57 + z * 0.23 + p.a * 0.15) * (0.24 + 0.76 * clearText)
       const midLight = 0.17 * (0.35 + 0.9 * p.b)
-      let opacity = lerp(lerp(baseLight, midLight, a), 0.33 + 0.6 * p.e, b)
+      let opacity = lerp(midLight, 0.33 + 0.6 * p.e, b)
       const edge = Math.max(Math.abs(px / W - 0.5) * 2, Math.abs(py / H - 0.5) * 2)
       opacity = lerp(opacity, (0.12 + 0.68 * p.b) * smooth(0.31, 0.85, edge), flight)
       opacity = lerp(opacity, (dark ? 0.36 : 0.28) + p.e * 0.53, onLoop * (1 - flight))
@@ -464,7 +316,7 @@ export function createSky(canvas) {
           : 0
         opacity = lerp(opacity, thin && i % 2 ? 0 : brightness, night)
       }
-      opacity = clamp((opacity + 0.13 * swish) * light)
+      opacity = clamp(opacity * light)
       const gold =
         onLoop > 0.36 + p.e * 0.38
           ? ux > 0.04 || (ux > -0.08 && p.star)
@@ -482,7 +334,7 @@ export function createSky(canvas) {
             ? c.metal
             : c.sea
       const radius =
-        lerp(0.65 + p.b * 1.13 + 0.3 * z, 0.73 + p.a * 1.06, b) * (mobile ? 0.82 : 1) +
+        lerp(0.65 + p.b * 1.13, 0.73 + p.a * 1.06, b) * (mobile ? 0.82 : 1) +
         flight * p.e * 1.4 +
         night * (0.46 + 0.35 * frontSide)
       if (flight > 0.09 && i % 4 === 0) {
@@ -499,16 +351,14 @@ export function createSky(canvas) {
         ctx.globalAlpha = opacity
         ctx.fillRect(px - radius * 0.5, py - radius * 0.5, radius, radius)
       }
-      if (i % 113 === 0 && opacity > 0.24 && a < 0.9) star(px, py, 2.4 + p.b * 3, c.metal, opacity)
     }
     if (flight > 0.09) drawTails()
     if (found) drawGems(found)
   }
   let lastTime = 0
-  function draw(p, t, pose, hovered, animate) {
+  function draw(p, t, hovered, animate) {
     if (!W || !H) return
-    const a = smooth(0.07, 0.33, p),
-      enter = smooth(0.473, 0.609, p),
+    const enter = smooth(0.473, 0.609, p),
       exit = smooth(0.663, 0.859, p),
       flight = sin(pi * enter) + sin(pi * exit)
     const graph = smooth(0.765, 0.862, p)
@@ -519,17 +369,9 @@ export function createSky(canvas) {
     for (let i = 0; i < 5; i++) fieldLight[i] += (Number(hovered === i) - fieldLight[i]) * ease
     ctx.globalAlpha = 1
     ctx.clearRect(0, 0, W, H)
-    if (night < 1) background(t, enter, 1 - a, graph, flight)
-    if (a > 0 && a < 1) {
-      const shift = Math.pow(sin(pi * a), 3)
-      ctx.save()
-      ctx.translate((W * 0.5 - cx) * shift, mobile ? -H * 0.17 * shift : 0)
-    }
-    if (a < 0.999) globe(t, 1 - a, a, pose)
+    if (night < 1) background(t, enter, graph, flight)
     if (night > 0) orrery.draw(t, night, graph, fieldLight)
-    particles(t, a, enter, exit, flight, pose)
-    if (a < 1) glow(cx, cy, R * 0.81, colors.paper, (1 - a) * 0.9)
-    if (a > 0 && a < 1) ctx.restore()
+    particles(t, enter, exit, flight)
     if (flight > 0.12) {
       ctx.save()
       ctx.translate(W * 0.5, H * 0.5)

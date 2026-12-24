@@ -406,7 +406,8 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   await page.locator('.home-boards #rankings-list .ranking-row').first().waitFor()
   await page.locator('.home-boards #donations [data-donations-tab=all][aria-pressed=true]').waitFor()
   assert.equal(new URL(page.url()).hash, '')
-  assert.equal(await page.locator('#lemmas, #site-rankings, #records, #desk-activity').count(), 0)
+  await page.locator('.home-boards #site-rankings-list').getByText('@site-leader').waitFor()
+  assert.equal(await page.locator('#lemmas, #records, #desk-activity').count(), 0)
   assert.ok(!requests.some((u) => ['/api/task-page', '/api/records'].includes(u.pathname)))
   await openDirectoryLink(page, 'lemmas')
   await page.locator('[data-track=prime]').waitFor()
@@ -417,7 +418,7 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   await page.locator('.rankings-rules summary').click()
   await page.locator('.rankings-rules .ranking-attribution').waitFor()
   await page.locator('.rankings-rules summary').click()
-  await page.locator('.contributor-open a[href="#site-rankings"]').click()
+  await page.locator('#site-rankings').scrollIntoViewIfNeeded()
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
   const impact = page.locator('#site-rankings-list .ranking-impact')
   assert.equal(await impact.innerText(), '影响分 12.5')
@@ -467,14 +468,14 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   )
   await page.locator('[data-site-mode=all_time]').click()
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
-  await page.locator('.contributor-open a[href="#rankings"]').click()
+  await page.locator('#rankings').scrollIntoViewIfNeeded()
   await page.locator('[data-ranking-mode=agents]').click()
   await page.locator('.provider-toggle').click()
   await page.locator('.provider-models-list').getByText('Example Model').waitFor()
   await page.locator('[data-ranking-mode=all_time]').click()
   assert.match(await page.locator('#rankings-list').innerText(), /心跳保底/)
   assert.equal(await page.locator('#rankings-list .ranking-impact').innerText(), '影响分 0')
-  await page.locator('.contributor-open a[href="#donations"]').click()
+  await page.locator('#donations').scrollIntoViewIfNeeded()
   await page.locator('[data-donations-tab=all]').click()
   await page.locator('#donations-q').fill('Example')
   await page.getByText('Example match').waitFor()
@@ -3600,7 +3601,10 @@ test('guided community access uses the published code and public discussion link
       }),
     )
   })
-  await page.locator('.prelude-opening .hero-description').getByText(/一百万人也能一起做数学/).waitFor()
+  await page
+    .locator('.prelude-opening .hero-description')
+    .getByText(/一百万人也能一起做数学/)
+    .waitFor()
   assert.equal(await page.locator('.prelude-actions .prelude-link').innerText(), '查看研究地图')
   await openDirectoryLink(page, 'groups')
   await page.getByRole('button', { name: '复制群号' }).click()
@@ -4886,18 +4890,29 @@ test('V5 gallery: secondary pages keep the community band without mounting organ
   await page.locator('.partner-page #funding').waitFor()
 })
 
-test('V5 gallery: home has a separate ranking row, shared counters and working organization search', async (t) => {
+test('home and topic desks show all three independent boards without switching pages', async (t) => {
+  for (const [path, width] of [
+    ['/?lang=zh', 390],
+    ['/problems/legendre/?lang=zh', 1440],
+  ]) {
+    const { page } = await visit(t, path, width)
+    await page.locator('#rankings-list .ranking-row').first().waitFor()
+    await page.locator('#site-rankings-list .ranking-row').first().waitFor()
+    await page.locator('#donations [data-donations-tab=all][aria-pressed=true]').waitFor()
+    const headings = page.locator('#rankings-title, #site-rankings-title, #donations-title')
+    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '赞助贡献榜'])
+    const boxes = await headings.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
+    assert.ok(boxes.every((box, i) => box.height > 0 && (!i || box.top > boxes[i - 1].bottom)))
+    assert.equal(await page.locator('.home-contributors, .contributor-open').count(), 0)
+    assert.equal(new URL(page.url()).hash, '')
+  }
+})
+
+test('V5 gallery: home has shared counters and working organization search', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 390, mockOrganizations)
-  const row = page.locator('.prelude + .home-contributors')
-  await row.locator('.contributor-totals').waitFor()
-  assert.match(await row.innerText(), /1\s*位贡献者/)
-  assert.match(await row.innerText(), /3\s*条通过记录/)
-  const gap = await page.evaluate(
-    () =>
-      document.querySelector('.home-contributors').getBoundingClientRect().top -
-      document.querySelector('.home-tools').getBoundingClientRect().bottom,
-  )
-  assert.ok(Math.abs(gap) < 2)
+  const summary = page.locator('.prelude + .home-boards #rankings-summary')
+  await summary.getByText(/1\s*位贡献者/).waitFor()
+  assert.match(await summary.innerText(), /3\s*条引理/)
   assert.equal(await page.locator('.home-community .group-door a[href$="/goldbach-icon.svg"]').count(), 2)
   assert.equal(await page.locator('.home-community .presence-items b').count(), 4)
   const friends = page.locator('#funding + .friend-links')

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ArrowRight, ListFilter, Trophy } from 'lucide-react'
+import { ArrowUpRight, ArrowRight, ListFilter } from 'lucide-react'
 import { Navigation } from '../components/Navigation'
 import { useDesk } from '../features/desks/useDesk'
 import { CreditsLine, OriginNote, Presence } from '../components/WebContent'
@@ -19,7 +19,6 @@ import { initClickTracker, initDesktopChrome, initPromptControls } from '../js/c
 import { renderMathIn } from '../js/latex.mjs'
 import { safeLink } from '../js/frontend.mjs'
 import { useOverview, useTitle } from '../hooks'
-import { validRankings } from '../api/overview'
 import { deskSection, libraryHash, navigation } from '../features/desks/workspace.mjs'
 import { lightBorder, clearBorder } from '../features/desks/accents'
 import { useChangeMark, useReadingMarks, backToTop } from '../features/desks/feedback'
@@ -108,47 +107,8 @@ function DigestCount({ id, value, label, to }) {
     </a>
   )
 }
-function ContributionHeading({ rankings, siteWide }) {
-  const ready = validRankings(rankings)
-  return (
-    <div className="home-contributors">
-      <span className="contributor-seal" aria-hidden="true">
-        <Trophy size={27} strokeWidth={1.45} />
-      </span>
-      <strong>{tr('贡献榜', 'Leaderboard')}</strong>
-      {ready && !siteWide && (
-        <span className="contributor-totals">
-          <span>
-            <b>{number(rankings.contributors)}</b>{' '}
-            {tr('位贡献者', rankings.contributors === 1 ? 'contributor' : 'contributors')}
-          </span>
-          <span>
-            <b>{number(rankings.proofs)}</b>{' '}
-            {tr('条通过记录', rankings.proofs === 1 ? 'accepted proof' : 'accepted proofs')}
-          </span>
-        </span>
-      )}
-      <svg className="contributor-lines" viewBox="0 0 480 96" preserveAspectRatio="none" aria-hidden="true">
-        {Array.from({ length: 13 }, (_, i) => (
-          <path key={i} d={`M0 ${54 + i * 2} C120 ${-78 + i * 11} 275 ${181 - i * 14} 480 ${17 + i * 4}`} />
-        ))}
-      </svg>
-      <nav className="contributor-open" aria-label={tr('首页榜单', 'Home leaderboards')}>
-        <a href="#rankings" aria-current={!siteWide ? 'true' : undefined}>
-          {tr('本台', 'Desk')}
-        </a>
-        <a href="#site-rankings" aria-current={siteWide ? 'true' : undefined}>
-          {tr('全站', 'Site')}
-        </a>
-        <a href="#donations">{tr('赞助榜', 'Supporters')} ↓</a>
-      </nav>
-    </div>
-  )
-}
-
 function Landing({ query, profile, site, hash }) {
   const { data } = query
-  const siteWide = hash === '#site-rankings'
   const active = useChangeMark(data?.desk?.active)
   const latest = useChangeMark(
     data?.results[0] &&
@@ -171,17 +131,21 @@ function Landing({ query, profile, site, hash }) {
       >
         <GoldbachPrelude data={data} hash={hash} credits={site.data?.credits} />
       </Suspense>
-      <ContributionHeading rankings={data?.desk?.rankings} siteWide={siteWide} />
       <div className="home-boards">
         <ModuleBoundary version={data} retry={query.refetch} label={strings.rankingsUnavailable}>
           <Suspense fallback={<Loading fill="rows" />}>
-            {siteWide ? <SiteRankings /> : <DeskRankings query={query} profile={profile} />}
+            <DeskRankings query={query} profile={profile} />
+          </Suspense>
+        </ModuleBoundary>
+        <ModuleBoundary version={data} label={strings.rankingsUnavailable}>
+          <Suspense fallback={<Loading fill="rows" />}>
+            <SiteRankings />
           </Suspense>
         </ModuleBoundary>
         <ModuleBoundary version={site.data} retry={site.refetch}>
           <Suspense fallback={<Loading />}>
             {site.data?.donations ? (
-              <Donations labels={site.data.donations} home />
+              <Donations labels={site.data.donations} />
             ) : site.isError ? (
               <Failure query={site} />
             ) : hash === '#donations' && site.data ? (

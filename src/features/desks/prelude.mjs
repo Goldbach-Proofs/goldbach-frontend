@@ -11,14 +11,11 @@ export function followScroll(position, target, elapsed) {
   return Math.abs(remaining) < 0.00005 ? target : target + remaining
 }
 
-// Text clears the stage briefly while the particles change shape. Fade
-// to zero on both sides of each cut so two headings can never overlap.
-const fadeIn = [0, 0.296, 0.55, 0.738, 0.9]
-const fadeOut = [0.114, 0.43, 0.632, 0.782, 1]
+// The opening and research map fade. The three historical scenes cut directly.
+const fadeIn = [0, 0.296, cuts[1], cuts[2], 0.9]
+const fadeOut = [0.114, cuts[1], cuts[2], 0.782, 1]
 export function captionAt(p) {
   const i = chapterAt(p)
-  // Cut directly between the two historical portraits, even when scrolling backwards.
-  if (p >= chapters[1] && p <= chapters[2]) return { chapter: i, opacity: 1, y: 0 }
   const entering = p < fadeIn[i]
   const k = entering
     ? (fadeIn[i] - p) / (fadeIn[i] - cuts[i - 1])

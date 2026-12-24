@@ -3818,7 +3818,10 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
     const viewport = page.locator('.prelude-viewport')
     await viewport.waitFor()
     const positions = new Map()
-    for (const fraction of [0.16, 0.26, 0.46, 0.52, 0.659, 0.711, 0.808, 0.867, 0.711, 0.46, 0.16]) {
+    for (const fraction of [
+      0.16, 0.26, 0.46, 0.52, 0.659, 0.683, 0.687, 0.711, 0.808, 0.867, 0.711, 0.687, 0.683, 0.659, 0.46,
+      0.16,
+    ]) {
       const target = await viewport.evaluate((el, p) => {
         const block = el.parentElement
         const start = scrollY + block.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)
@@ -3843,8 +3846,8 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
           ]
         })
       const frame = await read()
-      if (fraction === 0.46 || fraction === 0.52) {
-        assert.equal(frame[0], fraction === 0.46 ? '1' : '2')
+      if (fraction >= 0.46 && fraction <= 0.711) {
+        assert.equal(frame[0], fraction < 0.49 ? '1' : fraction < 0.685 ? '2' : '3')
         assert.equal(frame[1], 1)
         assert.equal(frame[2], 'none')
       } else if (frame[0] === '3') {

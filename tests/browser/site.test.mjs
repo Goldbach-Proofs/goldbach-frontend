@@ -2289,13 +2289,23 @@ test('desktop masthead keeps the site title and navigation on one line', async (
   })
   await page.locator('.masthead .account-link').getByText('知乎登录').waitFor()
   const nav = page.locator('#site-nav')
-  assert.deepEqual(await nav.locator('a').allTextContents(), ['首页', '科研成果', '更多研究', '创意工坊'])
+  assert.deepEqual(await nav.locator('a').allTextContents(), [
+    '首页',
+    '科研成果',
+    '近期进展',
+    '更多研究',
+    '创意工坊',
+  ])
   assert.deepEqual(await nav.locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href'))), [
     '#top',
     '/?view=papers&lang=zh',
+    '#updates',
     '/problems/?lang=zh',
     '/community/?lang=zh',
   ])
+  await nav.getByRole('link', { name: '近期进展' }).click()
+  await page.waitForURL((url) => url.hash === '#updates')
+  await nav.locator('a[href="#updates"][aria-current="page"]').waitFor()
   await nav.getByRole('button', { name: '全部功能' }).click()
   assert.equal(
     await page.locator('#site-panel').getByRole('link', { name: '实时判题' }).getAttribute('href'),
@@ -2466,6 +2476,9 @@ test('a long desk name leaves the shared mobile header and desk links usable', a
   await page.getByRole('button', { name: 'Menu' }).click()
   const menu = page.locator('#site-panel[open]')
   await menu.getByText('Zhihu login').waitFor()
+  await menu
+    .locator('.workspace-directory-top a[href*="view=papers"] + a[href="/?lang=en#updates"]')
+    .waitFor()
   for (const href of ['/?lang=en#top', '#join', '#lemmas', '#roadmap', '/?lang=en#updates']) {
     await menu.locator(`a[href="${href}"]`).waitFor()
   }
@@ -2533,8 +2546,8 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
     assert.deepEqual(
       await page.locator('#site-nav a').allTextContents(),
       lang === 'zh'
-        ? ['首页', '科研成果', '更多研究', '创意工坊']
-        : ['Home', 'Papers', 'More research', 'Workshop'],
+        ? ['首页', '科研成果', '近期进展', '更多研究', '创意工坊']
+        : ['Home', 'Papers', 'Updates', 'More research', 'Workshop'],
     )
     assert.equal(await page.locator('#site-nav a').first().getAttribute('href'), '/?lang=' + lang + '#top')
     await assertPageTitle(page, titles[lang])

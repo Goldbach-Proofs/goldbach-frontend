@@ -1,3 +1,4 @@
+import { TeamWordmark } from './TeamWordmark'
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Github, Globe, Moon, Sun } from '../content/Icons'
@@ -143,7 +144,7 @@ function ScopedNavigation({ desk, title, formula, showcase = false }) {
               </span>
             )}
             <span className="header-title" title={deskName}>
-              {deskName || tr('哥德巴赫研究台', 'Goldbach Research')}
+              {deskName || <TeamWordmark />}
             </span>
           </a>
           {desk && (

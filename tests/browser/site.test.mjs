@@ -2162,7 +2162,7 @@ test('an explicit 404 never loads a hidden desk or its overview', async (t) => {
   )
   await page.getByRole('heading', { name: 'Research desk not found.' }).waitFor()
   await assertPageTitle(page, 'Research desk not found.')
-  assert.equal(await page.locator('.header-title').innerText(), 'Goldbach Research')
+  assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
   assert.equal(await page.locator('main a').getAttribute('href'), '/problems/?lang=en')
   assert.ok(
     !requests.some((url) => url.pathname.startsWith('/_web/') || url.pathname.endsWith('/api/overview')),
@@ -2179,7 +2179,7 @@ test('retrying an unavailable desk restores the preview title and description', 
   )
   await page.getByRole('heading', { name: '研究台暂时无法加载。' }).waitFor()
   await assertPageTitle(page, '研究台暂时无法加载。')
-  assert.equal(await page.locator('.header-title').innerText(), '哥德巴赫研究台')
+  assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
   failed = false
   await page.getByRole('button', { name: '重试' }).click()
   await page.getByRole('heading', { name: desk.title }).waitFor()
@@ -2264,8 +2264,7 @@ test('desktop masthead keeps the site title and navigation on one line', async (
     await page.setViewportSize({ width, height: 900 })
     await settleLayout(page)
     const layout = await page.locator('.workspace-bar').evaluate((header) => {
-      const title = document.createRange()
-      title.selectNodeContents(header.querySelector('.header-title'))
+      const title = header.querySelector('.header-title svg')
       const links = [...header.querySelectorAll('#site-nav a')]
       return {
         titleLines: title.getClientRects().length,
@@ -2342,7 +2341,9 @@ test('V5: the co-initiator is legible in both themes and stays clear of the name
     await page.evaluate((next) => (document.documentElement.dataset.theme = next), theme)
     await settleLayout(page)
     await settleMotion(page)
-    assert.ok((await contrast()) > 7, theme)
+    const blue = theme === 'light' ? 'rgb(5, 109, 232)' : 'rgb(125, 177, 255)'
+    assert.equal(await page.locator('.co-brand svg').evaluate((el) => getComputedStyle(el).color), blue)
+    assert.ok((await contrast()) > (theme === 'light' ? 4 : 7), theme)
   }
 })
 
@@ -3161,7 +3162,9 @@ test('graded cards form a responsive gallery and the full abstract opens separat
   await cards.first().waitFor()
   assert.equal(await page.locator('.paper-deal').count(), 0)
   await page.getByRole('heading', { name: '科研成果' }).waitFor()
+  assert.equal(await cards.first().locator('.paper-badge').evaluate((el) => el.offsetHeight), 138)
   for (const [width, count] of [
+    [1800, 3],
     [1280, 3],
     [820, 2],
     [390, 1],

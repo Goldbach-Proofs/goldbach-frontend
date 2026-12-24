@@ -866,21 +866,23 @@ export default function Papers() {
     <>
       <Navigation />
       <main id="main" className="shell paper-library">
-        {manage && <a href={publicPage}>← {tr('科研成果', 'Research Results')}</a>}
-        <div className="workspace-title">
-          <div>
-            <h1>{title}</h1>
-            {!manage && (
-              <p>
-                {tr(
-                  '浏览论文、预印本与形式化证明。评级由社区管理员评定，仅供参考，不代表同行评审或获奖。',
-                  'Explore papers, preprints and formal proofs. Community ratings do not imply peer review or awards.',
-                )}
-              </p>
-            )}
-          </div>
-        </div>
-        {manage ? <Settings /> : <PublicLibrary />}
+        <a href={manage ? publicPage : '/?lang=' + lang}>
+          ← {manage ? tr('科研成果', 'Research Results') : tr('返回首页', 'Home')}
+        </a>
+        <h1>{title}</h1>
+        {manage ? (
+          <Settings />
+        ) : (
+          <>
+            <p>
+              {tr(
+                '浏览论文、预印本与形式化证明。评级由社区管理员评定，仅供参考，不代表同行评审或获奖。',
+                'Explore papers, preprints and formal proofs. Community ratings do not imply peer review or awards.',
+              )}
+            </p>
+            <PublicLibrary />
+          </>
+        )}
       </main>
     </>
   )

@@ -9,6 +9,7 @@ import prompts from '../src/content/prompts.mjs'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { taskQuery, taskPageQuery, mapQueries, invalidateTasks } from '../src/api/tasks.mjs'
 import { ApiError, fetchPublicJson, nextPoll, retryPublicRead } from '../src/api/http.mjs'
+import { fetchTaskWalls, reactTaskWall, submitTaskWall } from '../src/js/api.mjs'
 import { battleRatingSummary, feedbackCharLength, normalizeFeedbackInput, ratingSummaryBadge } from '../src/js/tasks.mjs'
 
 test('desk links preserve the requested lemma, language and graph state', () => {
@@ -377,4 +378,49 @@ test('invalid task responses do not overwrite the previous good snapshot', async
   }
   await assert.rejects(client.fetchQuery({ ...taskQuery('L-test'), retry: false }), /Invalid task detail/)
   assert.throws(() => mergeOverview(null, { counts: {}, results: [] }), /Invalid overview/)
+})
+
+test('fetchTaskWalls degrades gracefully on 404 and wall mutations target expected endpoints', async (t) => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    calls.push({ url, method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null })
+    if (calls.length === 1) return new Response('', { status: 404 })
+    if (calls.length === 2) {
+      return Response.json({
+        task_id: 'L-wall-1',
+        summary: { total: 1, active_count: 1, overridden_count: 0, by_category: { spec_defect: 1 } },
+        walls: [{ wall_id: 'w-1', category: 'spec_defect' }],
+        viewer: { authenticated: true },
+      })
+    }
+    if (calls.length === 3) {
+      return Response.json({ wall: { wall_id: 'w-2' }, summary: { total: 2 } }, { status: 201 })
+    }
+    return Response.json({ reaction: { stance: 'confirm' }, wall: { wall_id: 'w-2', confirm_count: 1 } })
+  })
+
+  assert.deepEqual(await fetchTaskWalls('L-wall-1'), {
+    unsupported: true,
+    summary: null,
+    walls: [],
+    viewer: { authenticated: false },
+  })
+  const loaded = await fetchTaskWalls('L-wall-1')
+  assert.equal(loaded.summary.total, 1)
+  assert.equal(loaded.walls[0].wall_id, 'w-1')
+  const created = await submitTaskWall('L-wall-1', {
+    category: 'open_math_wall',
+    attempted_route: 'Sieve split',
+    exact_blocker: 'Parity barrier hit',
+    evidence: 'Reduced skeleton leaves single parity lemma open.',
+  })
+  assert.equal(created.wall.wall_id, 'w-2')
+  const reacted = await reactTaskWall('w-2', { stance: 'confirm', evidence: 'Reproduced locally on SHA.' })
+  assert.equal(reacted.wall.confirm_count, 1)
+
+  assert.match(calls[0].url, /\/api\/v1\/tasks\/L-wall-1\/walls\?optional=1$/)
+  assert.match(calls[2].url, /\/api\/v1\/tasks\/L-wall-1\/walls$/)
+  assert.equal(calls[2].method, 'POST')
+  assert.match(calls[3].url, /\/api\/v1\/walls\/w-2\/react$/)
+  assert.equal(calls[3].method, 'POST')
 })

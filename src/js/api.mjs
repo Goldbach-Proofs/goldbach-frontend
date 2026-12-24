@@ -1,4 +1,4 @@
-import { fetchPublicJson, request } from '../api/http.mjs'
+import { ApiError, fetchPublicJson, request } from '../api/http.mjs'
 
 export async function loadRunDiagnostic(run, signal) {
   // The cursor excludes its upper bound. Activity events omit the attempt, so start
@@ -76,6 +76,36 @@ export function fetchTaskRating(taskId, signal) {
 
 export function submitTaskRating(taskId, payload) {
   return controlJson('tasks/' + encodeURIComponent(taskId) + '/rating', 'Rating submission failed', {
+    payload,
+  })
+}
+
+export async function fetchTaskWalls(taskId, signal) {
+  try {
+    return await controlJson(
+      'tasks/' + encodeURIComponent(taskId) + '/walls?optional=1',
+      'Task wall reports unavailable',
+      {
+        signal,
+        timeout: 12000,
+      },
+    )
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return { unsupported: true, summary: null, walls: [], viewer: { authenticated: false } }
+    }
+    throw error
+  }
+}
+
+export function submitTaskWall(taskId, payload) {
+  return controlJson('tasks/' + encodeURIComponent(taskId) + '/walls', 'Wall report submission failed', {
+    payload,
+  })
+}
+
+export function reactTaskWall(wallId, payload) {
+  return controlJson('walls/' + encodeURIComponent(wallId) + '/react', 'Wall reaction submission failed', {
     payload,
   })
 }

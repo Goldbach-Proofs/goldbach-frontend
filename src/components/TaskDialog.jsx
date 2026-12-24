@@ -29,6 +29,7 @@ import { openDialog } from '../js/origin.mjs'
 import { SaveTask } from '../features/desks/SavedTasks'
 import { BattleRatingChip, BattleRatingPanel } from './BattleRatingWidgets'
 import { RatingLabelChip, TaskRatingPanel } from './RatingWidgets'
+import { WallReportsPanel } from './WallReportsPanel'
 
 export function Verdict({ gap }) {
   const { style, label } = gapStatus(gap)
@@ -331,6 +332,7 @@ function Detail({ gap, programs, unavailable, stale }) {
         <FlagForm id={gap.id} unavailable={unavailable || !canFlag} setEditing={setEditingFlag} />
       )}
       <TaskRatingPanel unavailable={unavailable} taskId={gap.id} initialSummary={gap.rating_summary} />
+      <WallReportsPanel unavailable={unavailable} taskId={gap.id} />
     </>
   )
 }

@@ -27,9 +27,9 @@ import { useMovingLine } from './useMovingLine'
 import { effectsLevel, subscribeEffects } from '../../js/effects.mjs'
 import { pacer, sharpness } from '../../js/frames.mjs'
 import { createSky } from './prelude-sky.mjs'
-import hua from './Hua_Luogeng_1956.jpg'
-import chen from './Chen_Jingrun.jpg'
-import chenReading from './chen-reading.jpg'
+import hua from './Hua_Luogeng_1956-color.webp'
+import chen from './Chen_Jingrun-color.webp'
+import chenReading from './chen-reading-color.webp'
 import {
   pairPage,
   primePairs,
@@ -47,6 +47,10 @@ const steps = tr(
 const shortSteps = tr(['猜想', '华罗庚', '陈景润', '徐迟', '路线'], ['Idea', 'Hua', 'Chen', 'Xu Chi', 'Map'])
 const routeChapter = chapters.length - 1
 const reportage = 'https://www.163.com/dy/article/F1HBHO1I0511C3KH.html'
+const restorationNote = tr(
+  '黑白原照经 AI 技术修复并上色',
+  'Black-and-white original restored and colorized using AI',
+)
 
 function Reportage() {
   return (
@@ -54,8 +58,8 @@ function Reportage() {
       <figure className="reportage-portrait">
         <img
           src={chenReading}
-          width="500"
-          height="384"
+          width="1431"
+          height="1099"
           alt={tr('陈景润在书架前翻阅书籍', 'Chen Jingrun reading at a desk in front of bookshelves')}
           decoding="async"
           fetchPriority="low"
@@ -68,6 +72,7 @@ function Reportage() {
           >
             {tr('陈景润读书照 · 图源：中国科学院', 'Chen Jingrun reading · Chinese Academy of Sciences')}
           </a>
+          <small className="restoration-note">{restorationNote}</small>
         </figcaption>
       </figure>
       <div className="reportage-copy">
@@ -143,6 +148,7 @@ function HistoryFrame({ entry }) {
           <a href={'https://commons.wikimedia.org/wiki/File:' + entry.file} target="_blank" rel="noopener">
             {entry.credit}
           </a>
+          <small className="restoration-note">{restorationNote}</small>
         </figcaption>
       </figure>
       <div className="history-script">

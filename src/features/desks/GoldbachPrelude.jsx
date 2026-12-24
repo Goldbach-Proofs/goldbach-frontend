@@ -47,25 +47,49 @@ const shortSteps = tr(['猜想', '华罗庚', '陈景润', '徐迟', '路线'], 
 const routeChapter = chapters.length - 1
 const reportage = 'https://www.163.com/dy/article/F1HBHO1I0511C3KH.html'
 
-function Reportage() {
+function Reportage({ portrait }) {
   return (
-    <figure className="reportage">
-      <div className="history-date">1978 · {tr('徐迟笔下的陈景润', 'Xu Chi on Chen Jingrun')}</div>
-      <blockquote cite={reportage} lang="zh">
-        <span>他只知攀登，在千仞深渊之上；</span>
-        <span>他只管攀登，在无限风光之间。</span>
-      </blockquote>
-      <figcaption>
-        <cite>{tr('徐迟 · 报告文学《哥德巴赫猜想》', 'Xu Chi · Goldbach’s Conjecture')}</cite>
-        <span>
+    <article className="reportage">
+      <figure className="reportage-portrait">
+        <img
+          src={portrait.photo}
+          alt={tr('青年陈景润肖像', 'Portrait of the young Chen Jingrun')}
+          decoding="async"
+        />
+        <figcaption>
+          <a
+            href={'https://commons.wikimedia.org/wiki/File:' + portrait.file}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {portrait.credit}
+          </a>
+        </figcaption>
+      </figure>
+      <div className="reportage-copy">
+        <div className="history-date">1978 · {tr('徐迟笔下的陈景润', 'Xu Chi on Chen Jingrun')}</div>
+        <blockquote cite={reportage} lang="zh">
+          <p>他独独爱上了数学。</p>
+          <p>他跋涉在数学的崎岖山路，吃力地迈动步伐。</p>
+          <p className="reportage-peak">
+            他只知攀登，在千仞深渊之上；
+            <br />
+            他只管攀登，在无限风光之间。
+          </p>
+          <p>一张又一张的运算稿纸，像漫天大雪似的飞舞，铺满了大地。</p>
+        </blockquote>
+        <cite>
+          {tr('徐迟 · 报告文学《哥德巴赫猜想》节选', 'Excerpts from Xu Chi’s Goldbach’s Conjecture')}
+        </cite>
+        <small>
           {tr('原载《人民文学》1978 年第 1 期', 'First published in People’s Literature, January 1978')}
-        </span>
-      </figcaption>
-      <a href={reportage} target="_blank" rel="noopener noreferrer">
-        {tr('阅读原文', 'Read in Chinese')} <ArrowUpRight size={17} aria-hidden />
-      </a>
-      <small>{tr('网易转载版', 'Reprinted on NetEase')}</small>
-    </figure>
+        </small>
+        <a href={reportage} target="_blank" rel="noopener noreferrer">
+          {tr('阅读原文', 'Read in Chinese')} <ArrowUpRight size={17} aria-hidden />
+        </a>
+        <small>{tr('网易转载版', 'Reprinted on NetEase')}</small>
+      </div>
+    </article>
   )
 }
 
@@ -352,10 +376,13 @@ export function GoldbachPrelude({ data, hash, credits }) {
           setChapter(step)
         }
         const scene = scenes[step]
-        scene.style.opacity = String(caption.opacity)
-        scene.style.translate = caption.y ? '0 ' + caption.y + 'px' : ''
+        // A reader may stop anywhere in the quotation. Never leave the sky
+        // showing through the text or disable its reading link mid-scroll.
+        const reading = scene.classList.contains('prelude-reportage')
+        scene.style.opacity = reading ? '1' : String(caption.opacity)
+        scene.style.translate = !reading && caption.y ? '0 ' + caption.y + 'px' : ''
         // Keep faded controls out of the tab order. The rail stays usable.
-        stage.toggleAttribute('inert', caption.opacity < 0.15)
+        stage.toggleAttribute('inert', !reading && caption.opacity < 0.15)
         // Set on the bar itself. Any higher and everything below is restyled.
         bar.style.setProperty('--journey', String(position))
       }
@@ -624,7 +651,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
             <HistoryFrame entry={archive[1]} />
           </div>
           <div {...scene(3, 'prelude-reportage')}>
-            <Reportage />
+            <Reportage portrait={archive[1]} />
           </div>
           <div {...scene(routeChapter, 'prelude-network')}>
             <div className="prelude-map-heading">

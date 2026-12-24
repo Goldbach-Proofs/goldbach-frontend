@@ -67,16 +67,18 @@ export function CreditsLine({ credits, footer = false }) {
   )
 }
 
-export function OriginNote({ credits }) {
+export function OriginNote({ credits, showOrigin = true }) {
   if (!credits?.project_url) return null
   return (
     <div className="hero-origin">
-      <p>
-        {tr(
-          '这项活动由知乎答主 @lifesize 在 AI4S 讨论社群「知乎研 Club」发起，与知乎科学共同推动。',
-          'Zhihu creator @lifesize launched this effort in the Zhihu AI4S community with Zhihu Science.',
-        )}
-      </p>
+      {showOrigin && (
+        <p>
+          {tr(
+            '这项活动由知乎答主 @lifesize 在 AI4S 讨论社群「知乎研 Club」发起，与知乎科学共同推动。',
+            'Zhihu creator @lifesize launched this effort in the Zhihu AI4S community with Zhihu Science.',
+          )}
+        </p>
+      )}
       <p>
         {tr(
           '知乎科学持续支持研究者交流、公开讨论和成果传播。',

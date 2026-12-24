@@ -2002,6 +2002,9 @@ test('directory and scoped task deep links work on a narrow screen', async (t) =
   await page.getByText('Test login').first().waitFor({ state: 'attached' })
   await page.locator('.problem-card').click()
   await page.locator('#page-title').getByText('Legendre').waitFor()
+  assert.equal(page.url(), base + '/problems/legendre/?lang=en')
+  await settleLayout(page)
+  assert.equal(await page.evaluate(() => window.scrollY), 0)
   assert.ok(
     requests.some(
       (url) => url.pathname === '/api/frontend/desks/legendre' && url.searchParams.get('lang') === 'en',
@@ -4074,6 +4077,7 @@ test('V5: another page of the site opens from the pressed link, complete, and cl
   if (!(await page.evaluate(() => 'onpagereveal' in window))) return
   const card = page.locator('.problem-card').first()
   await card.waitFor()
+  assert.equal(await card.getAttribute('href'), '/problems/legendre/?lang=zh')
   await settleMotion(page)
   const box = await card.boundingBox()
   const at = { x: Math.round(box.x + 40), y: Math.round(box.y + 30) }

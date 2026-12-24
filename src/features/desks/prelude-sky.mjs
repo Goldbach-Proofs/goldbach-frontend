@@ -91,8 +91,8 @@ export function createSky(canvas) {
     W = canvas.clientWidth
     H = canvas.clientHeight
     if (!W || !H) return
-    dark = document.documentElement.dataset.theme === 'dark'
     const style = getComputedStyle(canvas)
+    dark = style.colorScheme === 'dark'
     for (const key of ['ink', 'sub', 'metal', 'sea', 'paper']) {
       const rgb = style.getPropertyValue('--star-' + key).trim()
       colors[key] = 'rgb(' + rgb + ')'

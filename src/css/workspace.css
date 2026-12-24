@@ -1,4 +1,4 @@
-/* Only the main site uses the workspace. Topic desks keep their original chrome. */
+/* The home page and individual desks share the same masthead. */
 .workspace-head {
   border-color: var(--line);
   background: color-mix(in srgb, var(--sheet) 94%, transparent);

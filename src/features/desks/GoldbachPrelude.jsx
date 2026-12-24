@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Pause,
   Play,
-  MessagesSquare,
   Mouse,
   Orbit,
   MoveHorizontal,
@@ -17,6 +16,8 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { lang, locale, tr } from '../../js/config.mjs'
+import { GoldbachIntro, DiscussionLink } from '../../content/Introduction'
+import { CreditsLine, OriginNote } from '../../components/WebContent'
 import { researchMap } from '../../js/overview.mjs'
 import { mainPrograms } from './profile'
 import { enterAction, leaveAction } from './accents'
@@ -155,7 +156,7 @@ function QuickLinks({ data }) {
   )
 }
 
-export function GoldbachPrelude({ data, hash }) {
+export function GoldbachPrelude({ data, hash, credits }) {
   const panel = useRef(null),
     viewport = useRef(null),
     layer = useRef(null)
@@ -242,6 +243,7 @@ export function GoldbachPrelude({ data, hash }) {
       sticky = viewport.current,
       canvas = layer.current
     const stage = canvas.parentElement
+    const copy = stage.querySelector('.prelude-opening .prelude-copy')
     const scenes = stage.querySelectorAll('.prelude-scene')
     const bar = sticky.querySelector('.prelude-progress')
     const sky = createSky(canvas)
@@ -360,7 +362,16 @@ export function GoldbachPrelude({ data, hash }) {
         behavior: jump ? 'instant' : 'smooth',
       })
     }
+    // On narrow or short screens the full introduction can be taller than
+    // its slot. Scroll the excess with the document before pinning the sky.
+    const fitIntro = () => {
+      const room = stage.clientHeight * (matchMedia('(max-width:760px)').matches ? 0.5 : 1)
+      const extra = Math.max(0, Math.ceil(copy.offsetHeight + 36 - room))
+      sticky.style.setProperty('--intro-extra', extra + 'px')
+    }
+    fitIntro()
     const resize = new ResizeObserver(() => {
+      fitIntro()
       // Reduced motion or a short viewport removes the scroll track in CSS.
       // Preserve the displayed chapter across that change. Use the previous
       // position because the shorter page may have already clamped scrollY.
@@ -373,6 +384,7 @@ export function GoldbachPrelude({ data, hash }) {
     resize.observe(block)
     resize.observe(sticky)
     resize.observe(canvas)
+    resize.observe(copy)
     const style = new MutationObserver(measure)
     style.observe(root, { attributes: true, attributeFilter: ['data-theme', 'style'] })
     const visibility = new IntersectionObserver(([entry]) => {
@@ -427,16 +439,8 @@ export function GoldbachPrelude({ data, hash }) {
           <canvas ref={layer} aria-hidden="true" />
           <div {...scene(0, 'prelude-opening')}>
             <div className="prelude-copy">
-              <div className="prelude-eyebrow">
-                <a href="#community">
-                  <i className="live-light" aria-hidden />
-                  {data?.desk?.active != null
-                    ? tr(
-                        '本台 ' + number(data.desk.active) + ' 个会话在线',
-                        number(data.desk.active) + ' active sessions on this desk',
-                      )
-                    : tr('开放数学协作', 'Open mathematics')}
-                </a>
+              <div className="hero-lead-bar">
+                <CreditsLine credits={credits} />
               </div>
               <h1 id="page-title">
                 {tr(
@@ -448,25 +452,32 @@ export function GoldbachPrelude({ data, hash }) {
                   'Goldbach’s Conjecture',
                 )}
               </h1>
-              <p>
+              <p className="hero-question">
                 {tr(
                   '每个不小于 4 的偶数，都是两个素数之和吗？',
                   'Is every even integer of at least 4 a sum of two primes?',
                 )}
               </p>
-              <div className="prelude-actions">
+              <GoldbachIntro />
+              <OriginNote credits={credits} />
+              <p className="hero-counters">
+                <b>{number(data?.desk?.sessions)}</b> {tr('次累计会话', 'agent sessions so far')}{' '}
+                <span>·</span> <b>{number(data?.available)}</b>{' '}
+                {tr('条引理可领取', 'lemmas available to claim')}
+              </p>
+              <div className="prelude-actions hero-links">
                 <a
-                  href="#join"
+                  href="#lemmas"
                   className="prelude-link"
                   onPointerEnter={enterAction}
                   onPointerLeave={leaveAction}
                 >
-                  {tr('参与研究', 'Participate in research')}
+                  {tr('查看研究地图', 'Explore the map')}
                   <ArrowRight size={18} aria-hidden />
                 </a>
-                <a href="#groups" className="prelude-social">
-                  <MessagesSquare size={17} aria-hidden />
-                  {tr('加入社区', 'Community')}
+                <DiscussionLink />
+                <a href="#community" className="text-link hero-activity-link">
+                  {tr('查看实时动态', 'Follow live activity')} <span aria-hidden="true">→</span>
                 </a>
               </div>
             </div>

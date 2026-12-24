@@ -15,7 +15,7 @@
   border-radius: var(--r-xs);
   font-size: var(--text-lg);
 }
-body:not([data-problem]) .brand .wordmark {
+body .brand .wordmark {
   width: 2.2rem;
   height: 2.2rem;
   min-width: 0;

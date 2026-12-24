@@ -1,20 +1,24 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, CornerDownLeft, FileText, Search } from 'lucide-react'
-import { lang, tr } from '../../js/config.mjs'
+import { lang, topic, tr } from '../../js/config.mjs'
+import { taskHref } from '../../js/dom.mjs'
 import { gapStatus } from '../../js/tasks.mjs'
 import { localize } from '../../js/overview.mjs'
 import { useDebounced, useTaskPage } from '../../hooks'
 import { useGrowth } from './feedback'
 import { libraryHash } from './workspace.mjs'
 
-export function Finder({ pages, root, activePanel = true }) {
+export function Finder({ pages, root, activePanel = true, pageOnly = false }) {
   const [input, setInput] = useState('')
   const [cursor, setCursor] = useState(0)
   const list = useRef(null)
   const term = input.trim()
   const q = useDebounced(term, 260)
-  const lookup = useTaskPage({ q, state: 'all', page: 1 }, activePanel && Boolean(q) && q === term)
-  const searching = term && (q !== term || lookup.isPending)
+  const lookup = useTaskPage(
+    { q, state: 'all', page: 1 },
+    !pageOnly && activePanel && Boolean(q) && q === term,
+  )
+  const searching = !pageOnly && term && (q !== term || lookup.isPending)
   const views = term
     ? Object.values(pages)
         .filter((page) => page.terms.includes(term.toLowerCase()))
@@ -22,7 +26,7 @@ export function Finder({ pages, root, activePanel = true }) {
     : ['library', 'lemmas', 'status', 'join', 'groups', 'records'].map((key) => pages[key])
   const entries = views.map((view) => ({ ...view, sub: view.hint }))
   if (term) {
-    if (!searching) {
+    if (!pageOnly && !searching) {
       for (const item of lookup.data?.gaps.slice(0, 6) ?? []) {
         entries.push({
           id: item.id,
@@ -30,14 +34,17 @@ export function Finder({ pages, root, activePanel = true }) {
           sub: item.id,
           status: gapStatus(item).label,
           task: true,
-          href: root + libraryHash({ q, lemma: item.id }),
+          href: topic ? taskHref(item.id) : root + libraryHash({ q, lemma: item.id }),
         })
       }
     }
     entries.push({
       id: 'all',
       label: tr('在引理库搜索', 'Search the library') + ' “' + term + '”',
-      href: root + libraryHash({ q: term }),
+      href:
+        topic && !pageOnly
+          ? '?' + new URLSearchParams({ lang, q: term }) + '#lemma-search'
+          : root + libraryHash({ q: term }),
       sub: tr('全部结果', 'All results'),
     })
   }
@@ -95,7 +102,7 @@ export function Finder({ pages, root, activePanel = true }) {
         />
       </label>
       <div className="finder-label" role="status" aria-busy={!!searching}>
-        {!term
+        {!term || pageOnly
           ? tr('常用入口', 'Shortcuts')
           : searching
             ? tr('正在查找引理…', 'Searching…')

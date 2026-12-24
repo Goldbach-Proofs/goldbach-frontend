@@ -169,7 +169,7 @@ function Landing({ query, profile, site, hash }) {
           </div>
         }
       >
-        <GoldbachPrelude data={data} hash={hash} />
+        <GoldbachPrelude data={data} hash={hash} credits={site.data?.credits} />
       </Suspense>
       <ContributionHeading rankings={data?.desk?.rankings} siteWide={siteWide} />
       <div className="home-boards">

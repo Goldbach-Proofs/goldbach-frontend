@@ -31,7 +31,7 @@
   color:rgb(var(--star-ink));
   background:radial-gradient(ellipse 56% 83% at 72% 54%,rgb(var(--star-sea) / .047),transparent 90%),rgb(var(--star-paper));
 }
-.prelude-stage { position:relative; min-width:0; overflow:clip; }
+.prelude-stage { position:relative; min-width:0; }
 .prelude canvas,.prelude-scene {position:absolute; inset:0;width:100%;height:100%}
 .prelude canvas {pointer-events:none}
 .prelude-scene {
@@ -379,8 +379,40 @@ html:lang(en) .prelude-copy p {max-width:35ch}
 
 .prelude-sums[data-on-arc] { cursor:pointer }
 @media (max-width:760px) { .orbit-help { top:88%; font-size:.68rem } }
-html:lang(zh) .prelude-opening h1 {font-size:min(4.8vw,9svh,5.7rem);line-height:1.24}
-@media(max-width:760px){html:lang(zh) .prelude-opening h1 {font-size:min(9.1vw,5.45svh,3rem)}}
+.prelude-viewport {
+  --intro-space:var(--intro-extra,0px);
+  box-sizing:content-box; padding-top:var(--intro-space); overflow:clip;
+  top:calc(var(--masthead-h) - var(--intro-space));
+}
+@media (prefers-reduced-motion:reduce), (max-height:560px) {
+  .prelude-viewport {top:0}
+  .prelude-viewport:not([data-chapter="0"]) {--intro-space:0px}
+}
+.prelude-opening .prelude-copy {
+  position:absolute; left:var(--inset); width:min(44%,49rem);
+  top:calc(50% - var(--intro-space) / 2); transform:translateY(-50%);
+}
+.prelude-opening .hero-lead-bar {margin:0}
+.prelude-opening h1 {margin:.27em 0 .2em}
+html:lang(zh) .prelude-opening h1 {font-size:min(4.45vw,7.1svh,5.25rem);line-height:1.17}
+.prelude-opening .prelude-copy p {max-width:none;text-wrap:pretty;margin-inline:0}
+.prelude-opening .hero-question {font:500 clamp(1rem,1.4vw,1.35rem)/1.5 var(--serif)}
+.prelude-opening .prelude-copy .hero-description {font:400 clamp(.9rem,1.05vw,1.1rem)/1.6 var(--sans);margin-top:.65rem}
+.prelude-opening .hero-description > span + span {margin-top:.4rem}
+.prelude-opening .hero-description a {margin-left:.4em;text-underline-offset:.2em}
+.prelude-opening .hero-origin {max-width:none;margin-top:.7rem;padding-top:.55rem}
+.prelude-opening .hero-origin p {font:400 var(--text-sm)/1.55 var(--sans);color:var(--muted)}
+.prelude-opening .prelude-copy .hero-counters {font:400 var(--text-sm)/1.5 var(--sans);margin-top:.7rem}
+.prelude-opening .prelude-actions {margin-top:.8rem;flex-wrap:wrap;gap:.5rem .85rem}
+.prelude-opening .prelude-actions :is(.prelude-link,.button) {min-height:2.75rem;padding:.6rem 1rem}
+@media(max-width:760px){
+  .prelude-opening .prelude-copy {width:auto;text-align:left;top:calc(25% - var(--intro-space) / 2)}
+  html:lang(zh) .prelude-opening h1 {font-size:min(9.1vw,5.45svh,3rem);margin:.45em 0 .3em}
+  .prelude-opening .prelude-actions {justify-content:flex-start}
+  .prelude-opening .prelude-actions :is(.prelude-link,.button) {padding:.55rem .7rem}
+  .prelude-opening .hero-lead-bar .colophon-credits {font-size:var(--text-base)}
+  .prelude-opening .hero-counters span {margin:0 .15rem}
+}
 
 /* Archive plates: leave the photographs still and let the scroll track cut between scenes. */
 .prelude-history {padding:0; background:#101a18; color:#faf2df; container-type:size}

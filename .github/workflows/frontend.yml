@@ -12,13 +12,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: frontend/checks
+  build:
+    name: frontend/build
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
       VITE_WEB_FRAGMENTS: 'false'
-      CHROME_PATH: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -28,25 +27,60 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: Test the same relative build that staging will serve
+      - name: Build and validate the relative bundle once
         run: |
           npm test
           npm run build -- --base=./ --manifest
           python3 deploy/staging/cdn.py dist
           python3 deploy/staging/upload.py dist >/dev/null
-          npm run test:e2e
       - run: python3 -m unittest discover -s deploy/staging -p 'test_*.py'
       - run: python3 -m unittest discover -s deploy/production -p 'test_*.py'
-      - if: >-
-          github.event_name == 'push' ||
-          (github.base_ref == 'main' && github.head_ref == 'dev' &&
-           github.event.pull_request.head.repo.full_name == github.repository)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: frontend
           path: dist/
           if-no-files-found: error
           retention-days: 7
+
+  browser:
+    name: frontend/browser ${{ matrix.shard }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: frontend
+          path: dist
+      - name: Test the exact bundle that will be published
+        env:
+          VITE_WEB_FRAGMENTS: 'false'
+          CHROME_PATH: /usr/bin/google-chrome
+          BROWSER_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
+        run: node --test tests/browser/*.test.mjs
+
+  # Keep the release monitors' stable check name. A failed or skipped matrix
+  # must fail the gate rather than silently skipping a required check.
+  checks:
+    name: frontend/checks
+    needs: [build, browser]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test '${{ needs.build.result }}' = success && test '${{ needs.browser.result }}' = success
 
   production:
     name: production/plan

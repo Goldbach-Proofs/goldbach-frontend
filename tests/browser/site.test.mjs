@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { test, before, after } from 'node:test'
+import { test as register, before, after } from 'node:test'
+import { partition } from './partition.mjs'
 import { loadEnv, preview } from 'vite'
 import { chromium } from 'playwright-core'
 import { fitFocus } from '../../src/js/atlas-camera.mjs'
 import { atlasGraph, atlasLayout, traceAtlas } from '../../src/js/atlas-layout.mjs'
 import { mockAtlas, mockBackend, overview, task } from './fixtures.mjs'
 
+const test = partition(register, process.env.BROWSER_SHARD)
 let server, browser, base
 before(async () => {
   server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })

@@ -287,10 +287,10 @@ export function createSky(canvas) {
   let lastTime = 0
   function draw(p, t, hovered, animate) {
     if (!W || !H) return
-    const exit = smooth(0.76, 0.859, p)
+    const exit = smooth(0.8, 0.915, p)
     const flight = sin(pi * exit)
-    const graph = smooth(0.765, 0.862, p)
-    const night = smooth(0.76, 0.835, p)
+    const graph = smooth(0.808, 0.922, p)
+    const night = smooth(0.8, 0.89, p)
     const ease = animate ? 1 - Math.exp(-12 * (t - lastTime)) : 1
     lastTime = t
     for (let i = 0; i < 5; i++) fieldLight[i] += (Number(hovered === i) - fieldLight[i]) * ease

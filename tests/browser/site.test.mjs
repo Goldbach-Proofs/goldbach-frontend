@@ -7,7 +7,8 @@ import { fitFocus } from '../../src/js/atlas-camera.mjs'
 import { atlasGraph, atlasLayout, traceAtlas } from '../../src/js/atlas-layout.mjs'
 import { mockAtlas, mockBackend, overview, task } from './fixtures.mjs'
 
-const test = partition(register, process.env.BROWSER_SHARD)
+// The CLI timeout also covers the whole file. Limit individual cases separately.
+const test = partition((name, fn) => register(name, { timeout: 60000 }, fn), process.env.BROWSER_SHARD)
 let server, browser, base
 before(async () => {
   server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
@@ -1203,8 +1204,11 @@ test('Goldbach opens the complete lemma atlas and lets readers inspect a lemma i
 })
 
 // Let the browser apply media query changes and the resulting resize/paint.
+// A suspended renderer must not hold the entire shard until the CI job timeout.
 const settleLayout = (page) =>
-  page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  page.waitForFunction(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))),
+  )
 // Rows and panels keep moving for up to half a second while they arrive.
 const settleMotion = (page) =>
   page.waitForFunction(
@@ -4867,6 +4871,15 @@ test('V5 gallery: home has a separate ranking row, shared counters and working o
   assert.ok(Math.abs(gap) < 2)
   assert.equal(await page.locator('.home-community .group-door a[href$="/goldbach-icon.svg"]').count(), 2)
   assert.equal(await page.locator('.home-community .presence-items b').count(), 4)
+  const friends = page.locator('#funding + .friend-links')
+  assert.equal(await friends.locator('h2').innerText(), '友情链接')
+  assert.deepEqual(await friends.locator('a').evaluateAll((links) => links.map((a) => a.href)), [
+    'https://prove2.me/',
+    'https://www.producthunt.com/products/jiayu-atlas',
+  ])
+  await friends.scrollIntoViewIfNeeded()
+  await friends.locator('img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())))
+  assert.equal(await friends.locator('img').count(), 2)
   const org = page.locator('#participating')
   assert.equal(await org.locator('.emblem-spread a').count(), 4)
   assert.equal(await org.locator('.emblem-controls button').count(), 2)

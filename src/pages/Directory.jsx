@@ -37,20 +37,17 @@ export default function Directory() {
         {problems.isLoading && <Loading fill="space" />}
         {problems.isError && <Failure query={problems} />}
         <div className="problem-list" ref={list}>
-          {problems.data?.items.map((card) => {
-            const hash = card.preview ? '' : card.slug === 'goldbach' ? '#lemmas' : '#roadmap'
-            return (
-              <a className="problem-card" key={card.slug} href={deskPath(card.slug) + '?lang=' + lang + hash}>
-                <Formula className="problem-formula" whole inline={false}>
-                  {formulaText(card.formula)}
-                </Formula>
-                <h2>
-                  <DeskTitle title={getDeskTitle(card)} />
-                </h2>
-                <Formula as="p">{card.question}</Formula>
-              </a>
-            )
-          })}
+          {problems.data?.items.map((card) => (
+            <a className="problem-card" key={card.slug} href={deskPath(card.slug) + '?lang=' + lang}>
+              <Formula className="problem-formula" whole inline={false}>
+                {formulaText(card.formula)}
+              </Formula>
+              <h2>
+                <DeskTitle title={getDeskTitle(card)} />
+              </h2>
+              <Formula as="p">{card.question}</Formula>
+            </a>
+          ))}
         </div>
       </main>
       <CommunityBand site={site.data} />

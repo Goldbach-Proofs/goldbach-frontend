@@ -31,7 +31,43 @@
   color:rgb(var(--star-ink));
   background:radial-gradient(ellipse 56% 83% at 72% 54%,rgb(var(--star-sea) / .047),transparent 90%),rgb(var(--star-paper));
 }
-.prelude-stage { position:relative; min-width:0; }
+/* Keep the film and its sky on one dark ground, independent of the page theme.
+   Extend it behind the extra copy above the sticky stage on short screens. */
+.prelude-stage {
+  position:relative;min-width:0;
+  --star-paper: 13 35 29;
+  --star-ink: 250 242 223;
+  --star-sub: 202 220 207;
+  --star-sea: 124 224 192;
+  --star-metal: 232 193 126;
+  --accent-brass: rgb(var(--star-metal));
+  color:rgb(var(--star-ink));
+  color-scheme:dark;
+}
+.prelude-stage::before {
+  content:'';position:absolute;inset:calc(-1 * var(--intro-space)) 0 0;pointer-events:none;
+  background:radial-gradient(ellipse at 73% 52%,#174337 0%,transparent 56%),
+    linear-gradient(115deg,#101a18,#0e2b23 60%,#0b201b);
+}
+.prelude-opening {
+  --ink:rgb(var(--star-ink));--muted:#b5cbbd;--line:#cedec335;
+  --blue:#f1d49d;--btn-primary-ink:#112c24;--desk-dark:#102a22;
+}
+.prelude-opening .coinitiator-logo {color:#7db1ff}
+.prelude-opening .prelude-copy :is(.hero-question,strong) {color:var(--ink)}
+.prelude-opening .prelude-copy :is(.hero-description,.hero-origin) a {color:#f1d49d}
+.prelude-opening .prelude-copy :is(.hero-description,.hero-origin) a:hover {color:#fff4dd}
+.prelude .prelude-opening .prelude-link,.prelude .prelude-sums .even-picker button {
+  background:#e7c38a;color:#102a22;
+}
+.prelude .prelude-opening .prelude-link:hover {background:#f6d8a5}
+.prelude-opening .hero-links .secondary {background:#ffffff08;color:#fcf3df;border:1px solid #dac69c88}
+.prelude-opening .hero-links .secondary:hover {background:#ffffff1c}
+.prelude-opening .hero-activity-link {color:#f3dfbc}
+.prelude-stage :focus-visible {outline-color:#ffda95}
+@media(max-width:760px){
+  .prelude-stage::before {background:radial-gradient(ellipse at 50% 84%,#174337,transparent 55%),#101f1b}
+}
 .prelude canvas,.prelude-scene {position:absolute; inset:0;width:100%;height:100%}
 .prelude canvas {pointer-events:none}
 .prelude-scene {
@@ -76,7 +112,6 @@ html:lang(en) .prelude-copy p {max-width:35ch}
   background:var(--blue);color:var(--btn-primary-ink);font-weight:600;
   transition:background-color .18s,transform .25s;
 }
-:root[data-theme="dark"] .prelude-link {background:var(--desk-gold);color:var(--desk-dark)}
 .prelude-link svg {transition:transform .22s}
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
   .prelude[data-still=false] .prelude-link:hover svg {transform:translate(2px,-2px)}

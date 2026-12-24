@@ -440,24 +440,13 @@ button.evidence-link {
 .colophon-person strong, .colophon-org strong { font-weight: 600; letter-spacing: -.01em; }
 .colophon-person:hover strong, .colophon-org:hover strong { text-decoration: underline; text-underline-offset: .18em; }
 .colophon-person { min-width: 0; }
-.colophon-person svg { display: block; width: 12.5em; max-width: 100%; height: auto; }
+.colophon-person svg { display: block; width: 8.53em; max-width: 100%; height: auto; }
 .colophon-person:hover svg { filter: brightness(1.14); }
 .colophon-credits { container-type: inline-size; }
 @container (max-width: 31rem) {
   .colophon-credits .colophon-sep { display: none; }
 }
-.coinitiator-logo {
-  height: 1.9em;
-  width: auto;
-  max-width: 8em;
-  object-fit: contain;
-  display: block;
-  margin: -.383em -.42em -.133em -.48em;
-  transform: translateY(-.04em);
-  mix-blend-mode: var(--colophon-logo-blend);
-  background: var(--colophon-logo-bg);
-  border-radius: var(--r-xs);
-}
+.coinitiator-logo { display: block; height: 1.38em; width: auto; margin: .15em 0 0 .4em; }
 .colophon-sep {
   width: 1px;
   height: 1.08em;

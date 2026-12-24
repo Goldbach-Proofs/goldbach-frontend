@@ -17,20 +17,17 @@
 }
 .workspace-bar .brand { flex: none; gap: .55rem; font-size: var(--text-md); letter-spacing: .01em; }
 .workspace-bar .brand .header-title { display: inline; max-width: none; }
-/* The co-initiator's mark takes the ink of the theme and shows its own blue
-   when pointed at. Wide headers set it beside the name, narrow ones below it. */
+.header-title > svg { display: block; width: 6.8rem; max-width: 100%; height: auto; }
+.co-brand, .coinitiator-logo { color: #056de8; }
+:root[data-theme="dark"] :is(.co-brand, .coinitiator-logo) { color: #7db1ff; }
 .workspace-identity { position: relative; display: flex; flex: none; align-items: center; }
 .co-brand {
-  --mark: #204136;
-  --mark-lit: #0759c9;
   display: flex;
   align-items: center;
   align-self: stretch;
   margin-left: .8rem;
   padding: .35rem .2rem .35rem .8rem;
-  color: var(--mark);
   position: relative;
-  transition: color .28s var(--ease-out);
 }
 .co-brand::before {
   content: "";
@@ -41,8 +38,6 @@
   background: var(--line-strong);
 }
 .co-brand svg { display: block; width: auto; height: 1.38rem; margin-top: .16rem; }
-.co-brand:is(:hover,:focus-visible) { color: var(--mark-lit); }
-:root[data-theme="dark"] .co-brand { --mark: #ece6d3; --mark-lit: #7db1ff; }
 .workspace-primary, .workspace-tabs > div { gap: clamp(.9rem, 1.75vw, 2.3rem); }
 .workspace-primary { align-self: stretch; }
 .workspace-primary :is(a,button), .workspace-tabs a {

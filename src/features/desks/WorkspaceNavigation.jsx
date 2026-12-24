@@ -1,3 +1,4 @@
+import { TeamWordmark } from '../../components/TeamWordmark'
 import { useEffect, useRef, useState, useLayoutEffect } from 'react'
 import {
   Activity,
@@ -257,7 +258,9 @@ export function WorkspaceNavigation({ section, theme, showcase }) {
               <span className="wordmark" aria-hidden="true">
                 p + q ?
               </span>
-              <span className="header-title">{tr('哥德巴赫研究台', 'Goldbach Research')}</span>
+              <span className="header-title">
+                <TeamWordmark />
+              </span>
             </a>
             <a
               className="co-brand"

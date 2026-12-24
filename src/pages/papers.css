@@ -27,7 +27,7 @@
 .paper-library button,
 .paper-library a,
 .paper-library summary {
-  font: 600 var(--text-base)/1.5 var(--sans);
+  font: 600 14px/1.5 var(--sans);
   color: var(--blue);
   cursor: pointer;
   text-decoration: none;
@@ -64,7 +64,7 @@
   align-items: center;
   flex-wrap: wrap;
   color: var(--muted);
-  font-size: var(--text-base);
+  font-size: 14px;
 }
 .paper-tools input {
   flex: 1 1 230px;
@@ -90,18 +90,18 @@
 }
 .paper-label {
   color: var(--green);
-  font-weight: 600;
+  font-weight: 700;
   background: var(--green-pale);
   padding: 3px 9px;
   border-radius: 4px;
 }
 .paper-entry .paper-authors {
   color: var(--blue);
-  font-size: var(--text-md);
+  font-size: 15px;
   margin-bottom: 16px;
 }
 .paper-summary {
-  font: var(--text-md)/1.75 var(--sans);
+  font: 16px/1.75 var(--serif);
 }
 .paper-summary.collapsed {
   display: -webkit-box;
@@ -232,7 +232,7 @@
 }
 .paper-grip {
   cursor: grab;
-  font-size: var(--text-xl);
+  font-size: 23px;
 }
 .paper-grade-editor {
   margin: 18px 0;
@@ -401,18 +401,18 @@
   display: grid;
   gap: 4px;
   color: #fff;
-  font: 600 var(--text-lg)/1.3 var(--sans);
+  font: 700 20px/1.3 var(--serif);
   letter-spacing: 0.06em;
   text-shadow: 0 1px 4px #170721;
 }
 .tier-stars {
-  font: var(--text-lg)/1.2 var(--sans);
+  font: 18px/1.2 var(--sans);
   letter-spacing: 0.14em;
   color: var(--spark);
   filter: drop-shadow(0 0 4px var(--foil));
 }
 .tier-english {
-  font: italic 600 var(--text-sm) var(--serif);
+  font: italic 700 13px var(--serif);
   letter-spacing: 0.17em;
   text-transform: uppercase;
   position: absolute;
@@ -475,11 +475,11 @@
     font-size: 46px;
   }
   .tier-caption {
-    font-size: var(--text-md);
+    font-size: 16px;
     max-width: 48%;
   }
   .tier-stars {
-    font-size: var(--text-base);
+    font-size: 14px;
   }
   .paper-chart {
     height: 94px;
@@ -496,12 +496,12 @@
     font-size: 39px;
   }
   .tier-caption {
-    font-size: var(--text-base);
+    font-size: 14px;
     letter-spacing: 0;
     max-width: 47%;
   }
   .tier-stars {
-    font-size: var(--text-xs);
+    font-size: 12px;
   }
   .paper-chart {
     height: 80px;
@@ -512,7 +512,7 @@
     display: none;
   }
   .paper-entry .paper-tools {
-    font-size: var(--text-sm);
+    font-size: 13px;
   }
 }
 @media (max-width: 355px) {
@@ -548,67 +548,58 @@
     transform 0.2s,
     box-shadow 0.2s;
 }
-/* The collection uses a compact edition mark. Keep the full artwork in the grade editor. */
-.paper-library .paper-grid .paper-entry[data-grade]:not([data-grade='']) {
-  background: var(--sheet);
-  border: 1px solid var(--line);
-  box-shadow: none;
-  border-radius: 10px;
-}
 .paper-grid .paper-head {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
-.paper-grid .paper-entry[data-grade] .paper-badge {
-  background: linear-gradient(105deg, color-mix(in srgb, var(--foil) 6%, var(--sheet)), var(--sheet));
-  padding: 10px var(--pad);
-  min-height: 64px;
-  gap: 14px;
-  border: 0;
-  border-top: 3px solid color-mix(in srgb, var(--foil) 66%, var(--line));
-  border-bottom: 1px solid var(--line-soft);
-  box-shadow: none;
+.paper-grid .paper-badge {
+  height: 138px;
+  gap: 0;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  padding: 15px 20px;
+  background:
+    radial-gradient(ellipse 34% 67% at 79% 48%, var(--foil), transparent 99%),
+    linear-gradient(
+      120deg,
+      transparent 33%,
+      #fff1 33.5%,
+      transparent 38%,
+      transparent 48%,
+      #fff2 48.3%,
+      transparent 50%
+    ),
+    linear-gradient(117deg, #151131, var(--sky) 36%, #131227 59%, var(--sky));
 }
-.paper-grid .paper-badge::before,
-.paper-grid .paper-badge::after {
-  content: none;
+.paper-grid .paper-entry[data-grade='EX'] .paper-badge {
+  background: linear-gradient(118deg, #1a183f, #802acc, #d14594, #3952b5, #1b1342);
 }
 .paper-grid .paper-badge strong {
-  color: var(--accent);
-  background: none;
-  filter: none;
-  font:
-    italic 600 25px/1.1 Georgia,
-    serif;
-  transform: none;
-  -webkit-text-stroke: 0;
+  font-size: 54px;
+  line-height: 1.05;
 }
 .paper-grid .tier-caption {
-  color: var(--body);
-  font: 500 var(--text-base)/1.35 var(--sans);
-  text-shadow: none;
-  gap: 2px;
-  max-width: 56%;
+  font-size: 16px;
+  gap: 3px;
+  max-width: 61%;
 }
 .paper-grid .tier-stars {
-  color: var(--accent);
-  font-size: 10px;
-  filter: none;
+  font-size: 14px;
 }
 .paper-grid .tier-english {
   display: none;
 }
 .paper-grid .paper-chart {
   top: 50%;
-  right: 9%;
-  height: 74px;
-  transform: translate(32%, -50%);
-  opacity: 0.65;
+  right: 21%;
+  height: 145px;
+  transform: translate(32.26%, -50%);
   display: block;
   mask-image: linear-gradient(to left, black 0 38%, transparent 60%);
 }
 .paper-grid .paper-tools:not(.paper-head) {
   gap: 6px 10px;
-  font-size: var(--text-xs);
+  font-size: 12px;
 }
 .paper-grid .paper-id {
   max-width: 42%;
@@ -626,17 +617,17 @@
   padding: 2px 6px;
 }
 .paper-grid h2 {
-  font-size: var(--text-xl);
+  font-size: 22px;
   line-height: 1.22;
   margin: 14px 0 7px;
 }
 .paper-grid .paper-authors {
-  font-size: var(--text-base);
+  font-size: 14px;
   line-height: 1.5;
   margin: 0 0 10px;
 }
 .paper-excerpt-slot {
-  font: var(--text-md)/1.65 var(--sans);
+  font: 15px/1.65 var(--serif);
   flex: 1 0 4lh;
   contain: size;
   min-height: 0;
@@ -661,7 +652,7 @@
 }
 .paper-grid .paper-links :is(a, button),
 .paper-library .paper-expand {
-  font-size: var(--text-sm);
+  font-size: 13px;
 }
 .paper-detail {
   max-width: min(740px, 94vw);
@@ -708,10 +699,16 @@
   .paper-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .paper-grid .paper-badge {
+    height: 124px;
+  }
+  .paper-grid .paper-chart {
+    height: 127px;
+  }
 }
 @media (max-width: 380px) {
   .paper-grid .paper-chart {
-    height: 55px;
+    height: 100px;
   }
   .paper-grid .paper-id {
     max-width: 35%;
@@ -772,20 +769,5 @@
   48.1%,
   100% {
     opacity: 0;
-  }
-}
-
-/* Multi-line titles retain their line breaks and native link outline. */
-@media (prefers-reduced-motion:no-preference) {
-  .paper-library .paper-entry h2 a {
-    background: linear-gradient(var(--gold-text),var(--gold-text)) left bottom / 0 1px no-repeat;
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
-    transition: background-size .21s var(--ease-out), color .14s;
-  }
-  .paper-library .paper-entry h2 a:is(:focus-visible,:hover) {
-    color:var(--blue);
-    background-size:100% 1px;
-    text-decoration:none;
   }
 }

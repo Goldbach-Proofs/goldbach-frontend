@@ -1,8 +1,21 @@
 import { openReading, useListChange } from '../features/desks/feedback'
-import { Children, useId, useRef, useState } from 'react'
+import { Children, useEffect, useId, useRef, useState } from 'react'
 import { lang, tr } from '../js/config.mjs'
+import { openDialog } from '../js/origin.mjs'
 
 const report = {
+  id: '2119461558631789802',
+  date: '2026-12-24',
+  title: tr(
+    '接棒陶哲轩！一起来证明哥德巴赫猜想活动发表AI领域论文《AI时代大规模协作数学》',
+    'Following Terence Tao’s lead, the Goldbach project publishes “Large-Scale Collaborative Mathematics in the AI Era”',
+  ),
+  summary: tr(
+    '一百万人如何一起做数学？这篇论文以哥猜项目为例，介绍参与者如何与 AI 助手分工证明引理，再用 Lean 核验，让其他人接着做下去。',
+    'How could a million people do mathematics together? The paper describes how Goldbach project participants work with AI assistants on individual lemmas and use Lean to check proofs that others can build on.',
+  ),
+}
+const december22 = {
   id: '2118501979664274789',
   date: '2026-12-22',
   title: tr(
@@ -15,6 +28,7 @@ const report = {
   ),
 }
 const seenKey = 'goldbach.stage-news.zhihu-' + report.id
+let dismissed = false
 
 function ReportLink({ id = report.id, placement, ...props }) {
   return (
@@ -35,6 +49,7 @@ function ReportLink({ id = report.id, placement, ...props }) {
 export function Announcement() {
   const dialog = useRef(null)
   const [unread, setUnread] = useState(() => {
+    if (dismissed) return false
     try {
       return localStorage.getItem(seenKey) !== '1'
     } catch {
@@ -42,7 +57,20 @@ export function Announcement() {
     }
   })
 
+  useEffect(() => {
+    const el = dialog.current
+    // Keep direct links to sections, tasks and other dialogs unobstructed.
+    if (
+      !unread ||
+      (location.hash && location.hash !== '#top') ||
+      new URLSearchParams(location.search).has('lemma')
+    )
+      return
+    if (el && !document.querySelector('dialog[open]')) openDialog(el)
+  }, [unread])
+
   function remember() {
+    dismissed = true
     setUnread(false)
     try {
       localStorage.setItem(seenKey, '1')
@@ -155,6 +183,21 @@ export function RecentUpdates() {
           title={report.title}
           summary={report.summary}
           source={<ReportLink placement="story_discussion" />}
+        >
+          <ExternalSource
+            href="https://www.zhihu.com/question/2119473587954508719/answer/2119477730517443636"
+            data-partner-id="zhihu"
+            data-placement-id="story_discussion"
+            data-destination-id="q2119473587954508719"
+          >
+            {tr('lifesize 的知乎回答', 'lifesize’s answer on Zhihu')}
+          </ExternalSource>
+        </Update>
+        <Update
+          date={december22.date}
+          title={december22.title}
+          summary={december22.summary}
+          source={<ReportLink id={december22.id} placement="story_discussion" />}
         />
         <Update
           date="2026-12-14"

@@ -23,8 +23,25 @@ after(async () => {
   await server?.close()
 })
 
-async function visit(t, path, width = 1440, configure, expected404 = () => false, touch = false) {
+const latestReport = '2119461558631789802'
+function readReport(id = latestReport) {
+  return {
+    cookies: [],
+    origins: [{ origin: base, localStorage: [{ name: 'goldbach.stage-news.zhihu-' + id, value: '1' }] }],
+  }
+}
+
+async function visit(
+  t,
+  path,
+  width = 1440,
+  configure,
+  expected404 = () => false,
+  touch = false,
+  reportId = latestReport,
+) {
   const page = await browser.newPage({
+    storageState: readReport(reportId),
     viewport: { width, height: 900 },
     locale: 'zh-CN',
     hasTouch: touch,
@@ -667,25 +684,21 @@ test('scrolling reveals the prelude in both directions and the map shortcut skip
   await page.waitForFunction(() => document.querySelector('#lemmas').getBoundingClientRect().top < 200)
 })
 
-test('reports are opened on demand and retain the read state and update links in both languages', async (t) => {
-  const { page } = await visit(t, '/?lang=zh', 1440, (page) =>
-    page.addInitScript(() => localStorage.setItem('goldbach.stage-news.zhihu-2115910517739082842', '1')),
-  )
+test('a new report opens once on arrival and remains available in both languages', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1440, undefined, undefined, false, '2118501979664274789')
   const dialog = page.locator('#stage-news-dialog')
   const latest = page.locator('#stage-results-news')
   const gallery = page.locator('.story-news-heading a')
   await page.locator('.prelude').waitFor()
   assert.equal(await page.locator('#story-title, #story-news-title, #community-title').count(), 0)
-  const report = 'https://zhuanlan.zhihu.com/p/2118501979664274789'
-  assert.equal(await dialog.isVisible(), false)
-  await page.locator('.prelude-news i').waitFor()
-  await page.locator('.prelude-news').click()
+  const report = 'https://zhuanlan.zhihu.com/p/' + latestReport
   await dialog.waitFor()
-  assert.equal(await dialog.locator('time').getAttribute('datetime'), '2026-12-22')
+  await page.locator('.prelude-news i').waitFor()
+  assert.equal(await dialog.locator('time').getAttribute('datetime'), '2026-12-24')
   const title = await dialog.locator('h2').textContent()
   const summary = await dialog.locator('p').textContent()
-  assert.equal(title, '一起来证明哥德巴赫猜想活动 2026.12.22 进展汇报')
-  assert.match(summary, /11 天内公布了 17 项数学研究成果/)
+  assert.equal(title, '接棒陶哲轩！一起来证明哥德巴赫猜想活动发表AI领域论文《AI时代大规模协作数学》')
+  assert.match(summary, /AI 助手.*Lean/)
   for (const [section, placement] of [
     [dialog, 'news_dialog'],
     [latest, 'story_discussion'],
@@ -696,17 +709,17 @@ test('reports are opened on demand and retain the read state and update links in
       await page.waitForFunction(() => document.activeElement.id === 'stage-results-news')
       assert.equal(await gallery.getAttribute('href'), '/?view=papers&lang=zh')
       assert.equal(await page.locator('.story-news > li').first().getAttribute('id'), 'stage-results-news')
-      assert.equal(await latest.locator('time').getAttribute('datetime'), '2026-12-22')
+      assert.equal(await latest.locator('time').getAttribute('datetime'), '2026-12-24')
       assert.equal(await latest.locator('h4').textContent(), title)
       assert.equal(await latest.locator('p').textContent(), summary)
     }
-    const link = section.locator('[data-partner-id="zhihu"]')
+    const link = section.locator('a[href^="https://zhuanlan.zhihu.com/p/"]')
     assert.equal(await link.getAttribute('href'), report)
     assert.equal(await link.getAttribute('data-placement-id'), placement)
-    assert.equal(await link.getAttribute('data-destination-id'), 'p2118501979664274789')
+    assert.equal(await link.getAttribute('data-destination-id'), 'p' + latestReport)
   }
   await page.waitForFunction(
-    () => localStorage.getItem('goldbach.stage-news.zhihu-2118501979664274789') === '1',
+    () => localStorage.getItem('goldbach.stage-news.zhihu-2119461558631789802') === '1',
   )
   await page.goto(base + '/?lang=en')
   await page.locator('.prelude-news').waitFor()
@@ -715,15 +728,26 @@ test('reports are opened on demand and retain the read state and update links in
   await page.locator('.prelude-news').click()
   await dialog.waitFor()
   assert.match(await dialog.locator('h2').innerText(), /Goldbach/)
-  assert.match(await dialog.locator('p').innerText(), /17 research results in 11 days/)
+  assert.match(await dialog.locator('p').innerText(), /AI assistants.*Lean/)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   assert.equal(await page.locator('.prelude-news').evaluate((el) => document.activeElement === el), true)
   await openDirectoryLink(page, 'updates')
   assert.match(await latest.locator('h4').innerText(), /Goldbach/)
-  assert.match(await latest.locator('p').innerText(), /17 research results in 11 days/)
-  assert.equal(await latest.getByRole('link').getAttribute('href'), report)
-  const previous = page.locator('.story-news > li').nth(1)
+  assert.match(await latest.locator('p').innerText(), /AI assistants.*Lean/)
+  assert.equal(await latest.getByRole('link', { name: /Read on Zhihu/ }).getAttribute('href'), report)
+  await latest.getByRole('button', { name: 'More sources (1)' }).click()
+  assert.equal(
+    await latest.getByRole('link', { name: /lifesize/ }).getAttribute('href'),
+    'https://www.zhihu.com/question/2119473587954508719/answer/2119477730517443636',
+  )
+  const lastReport = page.locator('.story-news > li').nth(1)
+  assert.equal(await lastReport.locator('time').getAttribute('datetime'), '2026-12-22')
+  assert.equal(
+    await lastReport.getByRole('link').getAttribute('href'),
+    'https://zhuanlan.zhihu.com/p/2118501979664274789',
+  )
+  const previous = page.locator('.story-news > li').nth(2)
   assert.equal(await previous.locator('time').getAttribute('datetime'), '2026-12-14')
   assert.equal(
     await previous.getByRole('link').getAttribute('href'),
@@ -787,11 +811,11 @@ test('recent results keep supplemental sources accessible on a narrow screen', a
   assert.equal(await page.locator('#stage-news-dialog').isVisible(), false)
   assert.deepEqual(
     await items.evaluateAll((rows) => rows.map((row) => row.querySelectorAll('[popover] a').length)),
-    [0, 2, 9, 0, 2, 2, 1, 1],
+    [1, 0, 2, 9, 0, 2, 2, 1, 1],
   )
-  const sources = items.nth(1).locator('[popover]')
+  const sources = items.nth(2).locator('[popover]')
   assert.equal(await sources.isVisible(), false)
-  await items.nth(1).getByRole('button', { name: 'More sources (2)' }).click()
+  await items.nth(2).getByRole('button', { name: 'More sources (2)' }).click()
   await sources.waitFor()
   assert.equal(
     await sources.getByText('Independent reproduction report').getAttribute('href'),
@@ -799,10 +823,10 @@ test('recent results keep supplemental sources accessible on a narrow screen', a
   )
   await sources.getByRole('button', { name: 'Close' }).click()
   await sources.waitFor({ state: 'hidden' })
-  await items.nth(2).getByRole('button', { name: 'More sources (9)' }).click()
-  await items.nth(2).locator('[popover]').waitFor()
+  await items.nth(3).getByRole('button', { name: 'More sources (9)' }).click()
+  await items.nth(3).locator('[popover]').waitFor()
   await page.keyboard.press('Escape')
-  await items.nth(2).locator('[popover]').waitFor({ state: 'hidden' })
+  await items.nth(3).locator('[popover]').waitFor({ state: 'hidden' })
 })
 
 test('map drill-down, lemma filters, pagination, detail and flag refresh', async (t) => {
@@ -5211,7 +5235,7 @@ async function chooseEffects(page, choice, effective = choice) {
 }
 
 test('effects: auto, overrides and reduced motion follow the reader across pages and tabs', async (t) => {
-  const context = await browser.newContext({ reducedMotion: 'no-preference' })
+  const context = await browser.newContext({ reducedMotion: 'no-preference', storageState: readReport() })
   t.after(() => context.close())
   context.setDefaultTimeout(7000)
   await context.route('**/*', mockBackend(base, []))
@@ -5262,6 +5286,7 @@ test('effects: mobile keyboard controls work without storage, even with system m
       })
     }),
   )
+  await page.locator('#stage-news-dialog[open]').getByRole('button', { name: 'Close' }).click()
   const trigger = page.getByRole('button', { name: 'Effects settings' })
   await trigger.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Effects settings' })

@@ -57,7 +57,7 @@
 .prelude-opening .prelude-copy :is(.hero-question,strong) {color:var(--ink)}
 .prelude-opening .prelude-copy :is(.hero-description,.hero-origin) a {color:#f1d49d}
 .prelude-opening .prelude-copy :is(.hero-description,.hero-origin) a:hover {color:#fff4dd}
-.prelude .prelude-opening .prelude-link,.prelude .prelude-sums .even-picker button {
+.prelude .prelude-opening .prelude-link {
   background:#e7c38a;color:#102a22;
 }
 .prelude .prelude-opening .prelude-link:hover {background:#f6d8a5}
@@ -80,13 +80,6 @@
 .prelude-scene[aria-hidden="true"] { visibility:hidden; pointer-events:none }
 .prelude[data-still="false"] .prelude-scene[aria-hidden="false"] { will-change:opacity,translate }
 .prelude-copy { width:51%;max-width:54rem; }
-.prelude-eyebrow {
-  display:flex;align-items:center;gap:.94rem;
-  color:var(--accent-brass);
-  font:500 clamp(.84rem,1vw,1.16rem)/1.45 var(--sans);
-  letter-spacing:.12em;
-}
-.prelude-eyebrow::before {content:'';width:2.65em;height:1px;background:currentColor}
 .prelude h1,.prelude h2 {
   color:inherit;
   font:500 clamp(2.7rem,min(5.55vw,10svh),6.5rem)/1.18 var(--display);
@@ -117,26 +110,15 @@ html:lang(en) .prelude-copy p {max-width:35ch}
   .prelude[data-still=false] .prelude-link:hover svg {transform:translate(2px,-2px)}
   .prelude[data-still=false] .prelude-actions .prelude-link:hover {transform:translateY(-2px)}
 }
-.prelude-equation,.prelude-sum {
+.prelude-equation {
   position:absolute;top:50%;left:72.5%;
   transform:translate(-50%,-50%);
   display:flex;align-items:center;gap:.155em;white-space:nowrap;
   font:400 clamp(4.3rem,min(8vw,15.5svh),9rem)/1 var(--serif);
 }
-.prelude-equation i,.prelude-sum i{font-family:"Goldbach Variables",var(--serif)}
+.prelude-equation i{font-family:"Goldbach Variables",var(--serif)}
 .prelude-equation span{font-size:.71em;opacity:.83;transform:translateY(.06em)}
 .prelude-equation i:last-child{color:var(--accent-brass)}
-.prelude-sums h2 {font-size:clamp(2.15rem,4.5vw,5.8rem); margin-block:.42em .72em}
-.prelude-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:min(90%,29rem);gap:.65rem}
-.prelude-options button {
-  font:500 clamp(1.2rem,2.01vw,1.95rem)/1 var(--serif);
-  min-height:clamp(3.1rem,4.45vw,4.3rem);white-space:nowrap;gap:.3em;
-  border-radius:var(--r-sm);color:rgb(var(--star-sub));
-  border:1px solid rgb(var(--star-sub) / .18);
-  background:rgb(var(--star-sea)/.044);
-}
-.prelude-options button[aria-pressed="true"] {font-weight:600;color:rgb(var(--star-paper));background:var(--accent-brass);border-color:transparent}
-.prelude-sum{top:84%;font-size:clamp(1.75rem,min(3.35vw,6svh),4rem);font-variant-numeric:tabular-nums}
 .prelude-network {display:block;color:#fff9e9}
 .prelude-stage[data-no-sky] .prelude-network {background:#072c28}
 .prelude-map-heading,.prelude-network .prelude-link {position:absolute;top:5%}
@@ -225,18 +207,12 @@ html:lang(en) .prelude-copy p {max-width:35ch}
   .prelude-viewport {height:clamp(33rem,calc(100svh - var(--masthead-h)),54rem);background:radial-gradient(ellipse at 50% 73%,rgb(var(--star-sea) / .048),transparent 76%),rgb(var(--star-paper))}
   .prelude-scene {align-items:start}
   .prelude-copy {width:auto;text-align:center;position:absolute;top:23.5%;left:var(--inset);right:var(--inset);transform:translateY(-50%)}
-  .prelude-eyebrow {font-size:.76rem;justify-content:center;gap:.7rem;letter-spacing:.08em}
-  .prelude-eyebrow::before,.prelude-eyebrow::after {content:'';height:1px;width:1.45rem;background:currentColor;opacity:.72}
   .prelude h1 {font-size:clamp(2rem,min(10vw,6.55svh),3.4rem);margin:.28em 0}
   html:lang(en) .prelude h1 {font-size:clamp(1.72rem,min(8.1vw,5.8svh),3rem)}
   .prelude-copy p {font-size:.9rem;line-height:1.65;margin-inline:auto;max-width:25em}
   .prelude-actions {margin-top:.85rem;justify-content:center;gap:1.3rem;font-size:.84rem}
   .prelude-link {min-height:2.75rem}
   .prelude-equation {left:50%;top:72.6%;font-size:clamp(3.5rem,min(13.7vw,8.6svh),5.45rem)}
-  .prelude-sums h2 {font-size:clamp(1.85rem,7.45vw,2.7rem);margin:.41em 0 .6em}
-  .prelude-sum {top:93%;left:50%;font-size:clamp(1.6rem,6vw,2.25rem)}
-  .prelude-options {max-width:24rem;margin:auto;gap:.46rem}
-  .prelude-options button {min-height:2.82rem;font-size:1.26rem}
   .prelude-map-heading {top:4%;left:0;right:0;text-align:center}
   .prelude-map-heading h2 {font-size:clamp(1.45rem,5.4vw,2.4rem);margin-bottom:.25em}
   .prelude .prelude-network .prelude-link {right:auto;top:93%;left:50%;transform:translate(-50%,-50%);font-size:.85rem;white-space:nowrap}
@@ -266,15 +242,12 @@ html:lang(en) .prelude-copy p {max-width:35ch}
   .prelude-rail {padding-inline:3vw}
   .prelude-actions {gap:.77rem;font-size:.8rem}
 
-  .prelude-options button{font-size:1.12rem}
-  :lang(en) .prelude-eyebrow {font-size:.67rem;letter-spacing:0}
 }
 @media(max-width:365px){
   .prelude-nav button{min-width:1.71rem;font-size:.74rem}
   .prelude-controls button{width:1.95rem;height:1.95rem}
   .prelude-actions {font-size:.77rem}
   .prelude-link{padding-inline:.56rem}
-  .prelude-eyebrow::before,.prelude-eyebrow::after {display:none}
 }
 @media (prefers-reduced-motion:reduce), (max-height:560px) {
   .prelude {--travel:0px}
@@ -286,43 +259,18 @@ html:lang(en) .prelude-copy p {max-width:35ch}
 }
 
 /* First screen. Keep the two visitor paths and frequent tools outside the animation. */
-.prelude-eyebrow a{display:inline-flex;align-items:center;gap:.65rem;color:inherit;text-decoration:none}
-.prelude-eyebrow a:hover{text-decoration:underline}
 .prelude-social{
   display:inline-flex;gap:.65rem;align-items:center;color:inherit;justify-content:center;
   padding:.75rem 1.18rem;min-height:3rem;border:1px solid rgb(var(--star-sub)/.39);
   border-radius:var(--r-sm);text-decoration:none;font-weight:600;transition:background .2s;
 }
-.prelude-social:hover,.prelude .orbit-trigger:is(:hover,:focus-visible) .orbit-try{background:rgb(var(--star-sea)/.1)}
+.prelude-social:hover{background:rgb(var(--star-sea)/.1)}
 .prelude-actions{gap:.85rem}
 .prelude .orbit-trigger{
   display:block;position:absolute;left:72.5%;top:50%;transform:translate(-50%,-50%);
-  width:min(38vw,58svh);height:min(38vw,58svh);border-radius:50%;cursor:pointer;
+  width:min(38vw,58svh);height:min(38vw,58svh);border-radius:50%;
 }
-.orbit-trigger .prelude-equation{left:50%;top:46%}
-.orbit-try{
-  display:inline-flex;align-items:center;gap:.4rem;position:absolute;white-space:nowrap;
-  top:71%;left:50%;transform:translate(-50%,-50%);border:1px solid rgb(var(--star-sea)/.32);
-  padding:.5rem .9rem;border-radius:2rem;background:rgb(var(--star-paper)/.86);
-  font:500 clamp(.8rem,1vw,1rem)/1.3 var(--sans);color:rgb(var(--star-sea));transition:background .2s;
-}
-.orbit-try svg{transition:transform .3s}
-.prelude[data-still=false] .orbit-trigger:hover .orbit-try svg{transform:translateY(2px)}
-.prelude-sums h2{font-size:clamp(1.9rem,min(3.76vw,7.6svh),4.5rem);margin-block:.44em .48em}
-.even-picker{display:flex;max-width:18rem;gap:.65rem}
-.even-picker input,.prelude .even-picker button{
-  min-width:0;min-height:2.8rem;font:500 1rem/1 var(--sans);color:inherit;
-  padding:.6rem .88rem;flex:1;background:rgb(var(--star-paper)/.88);
-  border:1px solid rgb(var(--star-sub)/.42);border-radius:var(--r-sm);
-}
-.even-picker input[aria-invalid=true]{border-color:var(--accent-brass)}
-.prelude .even-picker button{flex:none;background:var(--blue);color:var(--btn-primary-ink);border-color:transparent}
-.prelude .even-picker button:disabled{cursor:default;opacity:.55}
-.prelude #pair-help{font-size:.85rem;margin-block:.6rem .9rem;max-width:none;line-height:1.55}
-.prelude-options{max-width:min(96%,31rem)}
-.prelude-options button{min-height:clamp(2.85rem,min(4.6vw,7svh),4rem);font-size:clamp(.95rem,1.65vw,1.55rem)}
-.prelude .pair-more{color:rgb(var(--star-sub));margin-top:.6rem;min-height:2rem;font-size:.81rem}
-.prelude .pair-more:hover{color:var(--accent-brass)}
+.orbit-trigger .prelude-equation{left:50%}
 .prelude-rail{min-height:clamp(3.35rem,7.6svh,5rem);padding-block:.25rem;background:none}
 .home-tools{
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-inline:var(--inset);
@@ -360,20 +308,9 @@ html:lang(en) .prelude-copy p {max-width:35ch}
 }
 @media(max-width:760px){
   .prelude .orbit-trigger{left:50%;top:72.6%;width:min(64vw,31svh);height:min(64vw,31svh)}
-  .orbit-trigger .prelude-equation{top:42%;font-size:clamp(2.75rem,min(13.7vw,7.55svh),5.25rem)}
-  .orbit-try{font-size:.74rem;padding:.34rem .7rem;top:73%}
+  .orbit-trigger .prelude-equation{top:50%;font-size:clamp(2.75rem,min(13.7vw,7.55svh),5.25rem)}
   .prelude-social,.prelude-link{gap:.48rem;padding-inline:1rem;min-height:2.75rem}
   .prelude-opening .prelude-copy{top:25.5%}
-  .prelude-sums .prelude-copy{top:27%}
-  .prelude-sums h2{font-size:clamp(1.45rem,min(6.6vw,4.3svh),2.4rem);margin:.34em 0 .44em}
-  .prelude-sums .prelude-eyebrow{display:none}
-  .prelude #pair-help{font-size:.77rem;margin:.44rem 0 .67rem}
-  .prelude .pair-more{margin-top:.36rem}
-  .even-picker{margin:auto;justify-content:center;max-width:15rem}
-  .even-picker input,.prelude .even-picker button{min-height:2.55rem}
-  .prelude-options{max-width:24rem;gap:.34rem}
-  .prelude-options button{min-height:2.55rem;font-size:clamp(.92rem,4vw,1.15rem);gap:.18em}
-  .prelude-sum{font-size:clamp(1.25rem,5.8vw,2rem)}
   .home-tools{padding-inline:1.6vw;min-height:clamp(4.5rem,10svh,6rem)}
   .home-tools a,.home-tools a:first-child,.home-tools a:last-child{flex-direction:column;text-align:center;padding:0 .12rem;gap:.35rem}
   .home-tools svg{height:1.34rem}
@@ -382,15 +319,10 @@ html:lang(en) .prelude-copy p {max-width:35ch}
   .digest-progress{font-size:.77rem;gap:.55rem}
 }
 @media(max-width:760px) and (max-height:725px){
-  .prelude-opening .prelude-eyebrow{display:none}
   .prelude-opening .prelude-copy{top:26%}
   .prelude-copy p{font-size:.8rem;line-height:1.5}
   .prelude h1{font-size:clamp(1.7rem,5.25svh,2.25rem)}
-  .prelude-sums h2{font-size:1.39rem}
   .prelude-actions{margin-top:.68rem}
-  .prelude .pair-more{margin:0}
-  .even-picker input,.prelude .even-picker button,.prelude-options button{min-height:2.22rem}
-  .prelude #pair-help{margin-block:.28rem .4rem}
 }
 @media(max-height:565px){
   .workspace-main .prelude-viewport{height:35rem;min-height:35rem}
@@ -409,10 +341,6 @@ html:lang(en) .prelude-copy p {max-width:35ch}
 }
 .orbit-trigger:is(:hover,:focus-visible) .orbit-help { color:var(--accent-brass) }
 .orbit-trigger[data-dragging] .orbit-help { opacity:0 }
-.prelude-sum > span { display:inline-block }
-
-
-.prelude-sums[data-on-arc] { cursor:pointer }
 @media (max-width:760px) { .orbit-help { top:88%; font-size:.68rem } }
 .prelude-viewport {
   --intro-space:var(--intro-extra,0px);
@@ -530,10 +458,6 @@ html:lang(zh) .prelude-opening h1 {font-size:min(4.45vw,7.1svh,5.25rem);line-hei
 @media (prefers-reduced-motion:no-preference) {
   @keyframes sky-dawn { from {opacity:0; scale:.964} }
   @keyframes sky-text { from {opacity:0; translate:0 .64rem} }
-  @keyframes pair-answer {
-    from { opacity:.32; translate:0 .18em; scale:.96; color:var(--accent-brass) }
-    55% { scale:1.02 }
-  }
   /* Keep the same animation names when pausing. The still rule above
      completes the entrance so resuming does not remount a fading sky. */
   .prelude canvas { animation:sky-dawn .92s cubic-bezier(.2,.72,.2,1) backwards }
@@ -543,23 +467,17 @@ html:lang(zh) .prelude-opening h1 {font-size:min(4.45vw,7.1svh,5.25rem);line-hei
   .prelude-opening .prelude-copy > :nth-child(2) { animation-delay:.055s }
   .prelude-opening .prelude-copy > :nth-child(3) { animation-delay:.11s }
   .prelude-opening .prelude-copy > :nth-child(n+4) { animation-delay:.165s }
-  .prelude .prelude-sum > span { animation:pair-answer .36s var(--ease-out) backwards }
-  .prelude[data-still=false] :is(.prelude-field,.prelude-options button,.orbit-help,.orbit-try,.prelude-social,.prelude-controls button,.home-tools a>svg:first-child) {
+  .prelude[data-still=false] :is(.prelude-field,.orbit-help,.prelude-social,.prelude-controls button,.home-tools a>svg:first-child) {
     transition:color .2s, background-color .23s, border-color .24s, box-shadow .32s, opacity .22s,
       scale .29s var(--ease-out), translate .3s var(--ease-out);
   }
-  .prelude[data-still=false] :is(.prelude-field svg,.prelude-social svg,.prelude-controls svg,.pair-more svg) {
+  .prelude[data-still=false] :is(.prelude-field svg,.prelude-social svg,.prelude-controls svg) {
     transition:translate .29s var(--ease-out),rotate .4s var(--ease-out);
   }
   .prelude[data-still=false] .prelude-field strong {transition:translate .26s}
   .prelude[data-still=false] .prelude-field[data-lit] strong {translate:0 -2px}
   .prelude[data-still=false] .prelude-field[data-lit] svg { translate:1px -1px }
-  .prelude[data-still=false] .orbit-trigger[data-dragging] .orbit-try { opacity:.48; scale:.96 }
-  .prelude[data-still=false] .prelude-options button[aria-pressed=true] {
-    box-shadow:0 .3rem 1.2rem rgb(var(--star-metal) / .17); scale:1.035;
-  }
-  .prelude[data-still=false] :is(.prelude-controls,.prelude-options,.even-picker) button:enabled:active { scale:.98 }
-  .prelude[data-still=false] .pair-more:is(:hover,:focus-visible) svg { rotate:130deg }
+  .prelude[data-still=false] .prelude-controls button:enabled:active { scale:.98 }
   .prelude[data-still=false] .home-tools a:is(:hover,:focus-visible)>svg:first-child {
     color:var(--accent-brass); translate:0 -2px; scale:1.11;
   }

@@ -469,7 +469,6 @@ export default function Counterexample() {
               '过程和结论由页面预设，不构成数学证明或平台核验。',
               'Both the process and the verdict are scripted. This provides no proof or official verification. ',
             )}
-            <a href={'/?lang=' + lang + '#try'}>{tr('实际拆分一个小偶数', 'Compute real prime pairs')} →</a>
           </p>
           <form className="ce-form" onSubmit={handleStart} noValidate>
             <label className="ce-field-label" htmlFor="ce-even-input">

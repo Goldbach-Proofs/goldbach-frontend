@@ -3,9 +3,6 @@ import { test } from 'node:test'
 import { fieldPaths, fieldLayout } from '../src/features/desks/prelude-map.mjs'
 import { coast } from '../src/features/desks/orbit.mjs'
 import {
-  pairPage,
-  primePairs,
-  pairs,
   chapterAt,
   chapters,
   captionAt,
@@ -13,17 +10,6 @@ import {
   routePreview,
   routeOptions,
 } from '../src/features/desks/prelude.mjs'
-
-test('the arcs enumerate every unordered prime pair for 100 exactly once', () => {
-  function prime(n) {
-    if (n < 2) return false
-    for (let k = 2; k * k <= n; k++) if (n % k === 0) return false
-    return true
-  }
-  const expected = []
-  for (let p = 2; p <= 50; p++) if (prime(p) && prime(100 - p)) expected.push(p)
-  assert.deepEqual(pairs, expected)
-})
 
 test('each chapter marker lands inside its own scene in either direction', () => {
   assert.deepEqual(chapters.map(chapterAt), [0, 1, 2, 3, 4])
@@ -59,7 +45,8 @@ test('captions fade continuously in both directions, with complete text at chapt
     const current = captionAt(i / 10000)
     assert.ok(current.opacity >= 0 && current.opacity <= 1)
     assert.ok(Math.abs(current.opacity - before.opacity) < 0.003)
-    if (current.chapter !== before.chapter) assert.ok(Math.max(current.opacity, before.opacity) < 0.001)
+    if (i / 10000 >= chapters[1] && i / 10000 <= chapters[2]) assert.equal(current.opacity, 1)
+    else if (current.chapter !== before.chapter) assert.ok(Math.max(current.opacity, before.opacity) < 0.001)
     else assert.ok(Math.abs(current.y - before.y) < 0.06)
     before = current
   }
@@ -80,23 +67,6 @@ test('representative routes follow published groups and actual cross-field links
   )
   assert.deepEqual(model.links, [[0, 1]])
   assert.equal(routePreview([]).count, 0)
-})
-
-test('the interactive example counts equal primes once, honors limits and rejects invalid input', () => {
-  assert.deepEqual(primePairs(4), [2])
-  assert.deepEqual(primePairs(10), [3, 5])
-  assert.deepEqual(primePairs(10000).length, 127)
-  for (const invalid of [1, 2, 5, 9.9, 10002, NaN, '10']) assert.deepEqual(primePairs(invalid), [])
-})
-
-test('prime arc pages spread out endpoints and cover every unordered pair exactly once', () => {
-  const all = primePairs(10000)
-  const pages = Array.from({ length: Math.ceil(all.length / 6) }, (_, i) => pairPage(all, i))
-  assert.ok(pages.every((row) => row.length >= 1 && row.length <= 6))
-  assert.deepEqual(
-    pages.flat().sort((a, b) => a - b),
-    all,
-  )
 })
 
 test('the orbit coasts the same distance across refresh rates and slows without reversing', () => {

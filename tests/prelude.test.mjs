@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fieldPaths, fieldLayout } from '../src/features/desks/prelude-map.mjs'
-import { coast } from '../src/features/desks/orbit.mjs'
 import {
   chapterAt,
   chapters,
@@ -67,24 +66,6 @@ test('representative routes follow published groups and actual cross-field links
   )
   assert.deepEqual(model.links, [[0, 1]])
   assert.equal(routePreview([]).count, 0)
-})
-
-test('the orbit coasts the same distance across refresh rates and slows without reversing', () => {
-  for (const velocity of [-4, 0, 6]) {
-    const [expectedDistance, expectedSpeed] = coast(velocity, 1)
-    for (const fps of [30, 60, 120]) {
-      let distance = 0,
-        speed = velocity
-      for (let i = 0; i < fps; i++) {
-        const [increment, next] = coast(speed, 1 / fps)
-        assert.ok(Math.abs(next) <= Math.abs(speed) && next * speed >= 0)
-        distance += increment
-        speed = next
-      }
-      assert.ok(Math.abs(distance - expectedDistance) < 1e-10)
-      assert.ok(Math.abs(speed - expectedSpeed) < 1e-10)
-    }
-  }
 })
 
 test('field paths combine repeated feeds without inventing reverse directions', () => {

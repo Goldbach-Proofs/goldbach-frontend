@@ -10,7 +10,6 @@ import {
   Play,
   Mouse,
   Orbit,
-  MoveHorizontal,
   LibraryBig,
   ClipboardCheck,
 } from 'lucide-react'
@@ -21,7 +20,7 @@ import { researchMap } from '../../js/overview.mjs'
 import { mainPrograms } from './profile'
 import { enterAction, leaveAction } from './accents'
 import { restoringPosition } from './location'
-import { bindOrbit } from './orbit.mjs'
+import { FieldPhoto } from './FieldPhoto'
 import { useMovingLine } from './useMovingLine'
 import { effectsLevel, subscribeEffects } from '../../js/effects.mjs'
 import { pacer, sharpness } from '../../js/frames.mjs'
@@ -210,7 +209,6 @@ export function GoldbachPrelude({ data, hash, credits }) {
     viewport = useRef(null),
     layer = useRef(null)
   const driver = useRef(null)
-  const planet = useRef(null)
   const [fieldHover, setFieldHover] = useState(null)
   const [fieldFocus, setFieldFocus] = useState(null)
   const [chapter, setChapter] = useState(0)
@@ -259,7 +257,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
     const bar = sticky.querySelector('.prelude-progress')
     const sky = createSky(canvas)
     stage.toggleAttribute('data-no-sky', !sky)
-    const orbit = bindOrbit(planet.current, () => !!sky && !renderState.current.still)
+    const photo = stage.querySelector('.field-photo')
     let frame = 0,
       active = true,
       resized = true,
@@ -294,8 +292,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
       frame = 0
       if (!active || document.hidden) return
       const { model, still, level } = renderState.current
-      // Change the budget in place. Preserve the scroll position, dial pose,
-      // and the user's pause setting across quality changes.
+      // Preserve the scroll position and pause setting across quality changes.
       if (level !== previousLevel) {
         previousLevel = level
         due = pacer(level === 'balanced' ? 50 : 120)
@@ -348,10 +345,10 @@ export function GoldbachPrelude({ data, hash, credits }) {
       }
       if (animate) clock += elapsed * 0.001
       last = time
-      const pose = orbit.tick(elapsed * 0.001, animate)
-      sky?.draw(position, clock, pose, renderState.current.highlighted, animate)
+      // The photograph covers the sky until the first scroll. Let the canvas rest.
+      if (position > 0) sky?.draw(position, clock, renderState.current.highlighted, animate)
       moved = false
-      if (animate) wake()
+      if (animate && (position > 0 || progress > 0)) wake()
     }
     function go(index, instant = false) {
       if (index < 0 || index >= chapters.length) return
@@ -376,8 +373,8 @@ export function GoldbachPrelude({ data, hash, credits }) {
     // On narrow or short screens the full introduction can be taller than
     // its slot. Scroll the excess with the document before pinning the sky.
     const fitIntro = () => {
-      const room = stage.clientHeight * (matchMedia('(max-width:760px)').matches ? 0.5 : 1)
-      const extra = Math.max(0, Math.ceil(copy.offsetHeight + 36 - room))
+      const photoHeight = getComputedStyle(photo).position === 'absolute' ? 0 : photo.offsetHeight
+      const extra = Math.max(0, copy.offsetHeight + photoHeight + 36 - stage.clientHeight)
       sticky.style.setProperty('--intro-extra', extra + 'px')
     }
     fitIntro()
@@ -396,6 +393,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
     resize.observe(sticky)
     resize.observe(canvas)
     resize.observe(copy)
+    resize.observe(photo)
     const style = new MutationObserver(measure)
     style.observe(root, { attributes: true, attributeFilter: ['data-theme', 'style'] })
     const visibility = new IntersectionObserver(([entry]) => {
@@ -409,7 +407,6 @@ export function GoldbachPrelude({ data, hash, credits }) {
     driver.current = { go, refresh: scroll }
     measure()
     return () => {
-      orbit.destroy()
       resize.disconnect()
       style.disconnect()
       visibility.disconnect()
@@ -482,31 +479,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
                 </a>
               </div>
             </div>
-            <div
-              role="img"
-              tabIndex={still ? undefined : 0}
-              className="orbit-trigger"
-              ref={planet}
-              aria-describedby={still ? undefined : 'orbit-help'}
-              aria-label={tr('哥德巴赫猜想，p 加 q 等于 n', 'Goldbach’s conjecture, p plus q equals n')}
-            >
-              <span className="prelude-equation" aria-hidden>
-                <i>p</i>
-                <span>+</span>
-                <i>q</i>
-                <span>=</span>
-                <i>n</i>
-              </span>
-              {!still && (
-                <span className="orbit-help" id="orbit-help">
-                  <MoveHorizontal size={15} aria-hidden />
-                  {tr('拖动旋转', 'Drag to rotate')}
-                  <span className="sr-only">
-                    {tr('，也可以使用左右方向键', ' or use left and right arrow keys')}
-                  </span>
-                </span>
-              )}
-            </div>
+            <FieldPhoto />
           </div>
           <div {...scene(1, 'prelude-history')}>
             <HistoryFrame entry={archive[0]} />

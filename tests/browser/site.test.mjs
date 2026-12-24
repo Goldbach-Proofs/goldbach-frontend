@@ -3705,11 +3705,13 @@ test('guided home keeps priority actions clear at header breakpoints in both lan
         const bar = document.querySelector('.workspace-bar')
         if (bar.scrollWidth > bar.clientWidth + 1) out.push('header overflow')
         const a = rect('.prelude-actions'),
-          b = rect('.orbit-trigger')
+          b = rect('.field-caption')
         const viewport = rect('.prelude-viewport')
         if (a.top < viewport.top || a.bottom > stage.bottom || rect('.prelude-opening h1').top < viewport.top)
           out.push('clipped headline or actions')
-        if (a.right > b.left && a.bottom > b.top + 4) out.push('overlap between actions and orbit')
+        if (b.top < viewport.top - 1 || b.bottom > stage.bottom + 1) out.push('clipped caption')
+        const copy = rect('.prelude-opening .prelude-copy')
+        if (copy.right > b.left && copy.top < b.bottom) out.push('overlap between text and photo credit')
         if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page overflow')
         if (rect('.home-tools').bottom > viewport.bottom + 2) out.push('shortcuts clipped')
         if (!rect('.watch-link').width) out.push('status hidden')
@@ -3720,25 +3722,27 @@ test('guided home keeps priority actions clear at header breakpoints in both lan
   }
 })
 
-test('motion: drag rotates the dial without changing chapter, pause and route focus still work', async (t) => {
+test('opening: compare the original photo without changing chapter, then pause and focus a route', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 1280, (p) =>
     p.emulateMedia({ reducedMotion: 'no-preference' }),
   )
   const stage = page.locator('.prelude-viewport')
-  const orbit = stage.locator('.orbit-trigger')
-  await orbit.waitFor()
-  const box = await orbit.boundingBox()
-  const x = box.x + box.width * 0.36,
-    y = box.y + box.height * 0.5
-  await page.mouse.move(x, y)
-  await page.mouse.down()
-  await page.mouse.move(x + 95, y + 3, { steps: 5 })
-  assert.equal(await orbit.getAttribute('data-dragging'), '')
-  await page.mouse.up()
-  assert.equal(await orbit.getAttribute('data-dragging'), null)
-  assert.equal(await stage.getAttribute('data-chapter'), '0')
-  await orbit.press('ArrowRight')
-  await orbit.click()
+  assert.equal(await stage.locator('.orbit-trigger,.prelude-equation').count(), 0)
+  const photo = stage.locator('.field-photo img')
+  await photo.evaluate((img) => img.decode())
+  const caption = stage.getByRole('button', { name: /华罗庚在农村讲解推广优选法/ })
+  assert.match(await caption.textContent(), /黑白原照经 AI 修复上色/)
+  await caption.click()
+  const viewer = page.getByRole('dialog', { name: '华罗庚在农村讲解推广优选法' })
+  const image = viewer.locator('img')
+  assert.equal(await image.getAttribute('src'), await photo.getAttribute('src'))
+  await viewer.getByRole('button', { name: '黑白原照' }).click()
+  await image.evaluate((img) => img.decode())
+  assert.notEqual(await image.getAttribute('src'), await photo.getAttribute('src'))
+  await viewer.getByRole('button', { name: 'AI 彩色复原' }).click()
+  assert.equal(await image.getAttribute('src'), await photo.getAttribute('src'))
+  await page.keyboard.press('Escape')
+  await viewer.waitFor({ state: 'hidden' })
   assert.equal(await stage.getAttribute('data-chapter'), '0')
   await stage.getByRole('button', { name: '暂停开场动画' }).click()
   await page.locator('.prelude[data-still=true]').waitFor()

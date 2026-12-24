@@ -194,8 +194,8 @@ function VerificationStory({ counts }) {
         <p>
           <strong>{tr('Lean 核验推理。', 'Check the logic. ')}</strong>
           {tr(
-            '把命题和证明写成代码，Lean 逐步检查结论能否从给定条件推出。',
-            'Lean checks that the proof derives the stated conclusion from the given assumptions.',
+            '论文和课本可以用「同理可得」「不难得到」「读者可自证」略去推导。在 Lean 中，证明要从公理和题设出发，严格遵守逻辑规则。工具可以自动补全推导，但每一步都必须通过内核检查。',
+            'Papers can leave steps to the reader. Lean proofs start from axioms and assumptions. Tools can fill in steps, but the kernel checks every inference against the rules of logic.',
           )}
         </p>
         <p>

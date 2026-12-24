@@ -584,7 +584,12 @@ test('the prelude has a keyboard-accessible reduced-motion path and a working ro
     const quote = hero.locator('.reportage blockquote')
     await quote.waitFor()
     assert.match(await quote.innerText(), /他只知攀登/)
-    assert.equal(await hero.locator('.reportage a').getAttribute('href'), await quote.getAttribute('cite'))
+    assert.equal(await quote.locator('p').count(), 4)
+    await hero.locator('.reportage-portrait img').evaluate((img) => img.decode())
+    assert.equal(
+      await hero.locator('.reportage-copy a').getAttribute('href'),
+      await quote.getAttribute('cite'),
+    )
     assert.equal(await hero.locator('.prelude-nav button').count(), 5)
     await hero.locator('.prelude-nav button').first().press('Enter')
     await hero.locator('.orbit-trigger').press('Enter')
@@ -3836,7 +3841,10 @@ test('V5: slow scrolling, stopping and reversing keep the same intermediate comp
           ]
         })
       const frame = await read()
-      assert.ok(frame[1] > 0.25 && frame[1] < 0.85, JSON.stringify(frame))
+      if (frame[0] === '3') {
+        assert.equal(frame[1], 1)
+        assert.ok(await page.locator('.reportage-copy a').isEnabled())
+      } else assert.ok(frame[1] > 0.25 && frame[1] < 0.85, JSON.stringify(frame))
       if (positions.has(fraction)) assert.deepEqual(frame, positions.get(fraction))
       positions.set(fraction, frame)
       if (fraction === 0.52 || fraction === 0.808) {

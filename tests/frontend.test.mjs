@@ -177,6 +177,13 @@ test('both languages compare same-desk challenges and require proof reuse', () =
       assert.match(text, /goldbach-cli imports.*Mathlib.*GitHub.*arXiv/)
     }
   }
+  for (const { home, problem, guardAndCompliance } of Object.values(prompts)) {
+    for (const text of [home, problem, guardAndCompliance]) {
+      assert.match(text, /T → C/)
+      assert.match(text, /先独立提方案再看失败记录|before seeing failed attempts/)
+      assert.match(text, /仅主 Agent 报备和提交|Only the lead reports activity and submits/)
+    }
+  }
   const gap = { id: 'L-example-test' }
   const assigned = strings.lemmaPrompt({ ...gap, challenge_only: true })
   assert.ok(assigned.includes(prompts.en.challenge))

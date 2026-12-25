@@ -3331,6 +3331,50 @@ test('my proofs view resolves the linked account, filters and opens details', as
   await page.locator('.mp-empty').waitFor()
 })
 
+test('legacy proof cards use the paper gallery and preserve long statements in details', async (t) => {
+  const title = '任意素数满足以下命题。'.repeat(18)
+  const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1440, (p) =>
+    p.route('**/api/frontend/my-proofs*', (r) =>
+      r.fulfill({
+        json: {
+          state: 'ready',
+          handle: 'octocat',
+          accepted_count: 1,
+          items: [
+            {
+              task_id: 'L-history',
+              desk: 'goldbach',
+              rarity: 'SR',
+              plain: { zh: title },
+              brief: { zh: '证明要点'.repeat(60) },
+              submission: { id: 'legacy:goldbach:1', legacy: true, kind: 'cut' },
+            },
+          ],
+        },
+      }),
+    ),
+  )
+  const card = page.locator('.paper-grid .paper-entry')
+  await card.getByText('拆题', { exact: true }).waitFor()
+  assert.equal(await page.locator('.mp-stat b').nth(2).innerText(), '—')
+  for (const [width, badgeHeight] of [
+    [1440, 138],
+    [375, 124],
+  ]) {
+    await page.setViewportSize({ width, height: 900 })
+    await settleLayout(page)
+    assert.equal(await card.locator('.paper-badge').evaluate((el) => el.offsetHeight), badgeHeight)
+    assert.ok(
+      await card
+        .locator('.paper-title-button')
+        .evaluate((el) => el.offsetHeight <= 3 * parseFloat(getComputedStyle(el).lineHeight) + 1),
+    )
+    assert.ok(await card.locator('.paper-excerpt-slot').isVisible())
+  }
+  await card.locator('.paper-title-button').click()
+  assert.equal(await card.locator('dialog[open] h2').textContent(), title)
+})
+
 test('my proofs falls back to manual GitHub username with a binding link', async (t) => {
   const ready = {
     state: 'public',

@@ -185,16 +185,6 @@
   color: var(--orange);
 }
 
-.my-proofs .mp-title-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
 .my-proofs .paper-detail h3 {
   margin: 20px 0 6px;
   color: var(--ink);

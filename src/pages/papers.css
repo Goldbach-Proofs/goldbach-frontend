@@ -32,9 +32,20 @@
   cursor: pointer;
   text-decoration: none;
 }
-.paper-library h2 a {
+.paper-library h2 a,
+.paper-library h2 .paper-title-button {
   font: inherit;
   color: inherit;
+}
+.paper-grid h2 .paper-title-button {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  max-height: 3lh;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 .paper-library button {
   padding: 0;

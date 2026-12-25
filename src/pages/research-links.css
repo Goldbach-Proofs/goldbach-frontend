@@ -46,3 +46,22 @@
     display: block;
   }
 }
+
+.research-links small[data-grade] {
+  align-self: center;
+  text-align: center;
+  border-radius: 4px;
+  font: 700 0.72rem/1.65 var(--serif);
+  letter-spacing: 0.04em;
+  color: #ffda65;
+  background: #924008;
+  padding: 0 0.25rem;
+}
+.research-links small[data-grade='UR'] {
+  background: #9e1431;
+  color: #ffcd68;
+}
+.research-links small[data-grade='EX'] {
+  background: #5622b4;
+  color: #9cffff;
+}

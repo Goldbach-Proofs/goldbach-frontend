@@ -15,6 +15,7 @@ const pages = {
   directory: lazy(() => import('./pages/Directory')),
   ratings: lazy(() => import('./pages/Ratings')),
   papers: lazy(() => import('./pages/Papers')),
+  'my-proofs': lazy(() => import('./pages/MyProofs')),
   settings: lazy(() => import('./pages/Papers')),
   community: lazy(() => import('./pages/Community')),
   counterexample: lazy(() => import('./pages/Counterexample')),

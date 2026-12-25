@@ -26,7 +26,7 @@ export async function frontendData(resource, params, signal) {
       signal,
       timeout: 15000,
       fallback: 'Frontend data unavailable',
-      cache: resource === 'account' ? 'no-store' : 'default',
+      cache: resource === 'account' || resource === 'my-proofs' ? 'no-store' : 'default',
       headers: { Accept: 'application/json' },
     })
     const data = await response.json()
@@ -34,6 +34,7 @@ export async function frontendData(resource, params, signal) {
   } catch (error) {
     // Only an empty 404 from a pre-API Web may read the legacy HTML.
     if (
+      resource !== 'my-proofs' &&
       import.meta.env.VITE_WEB_FRAGMENTS !== 'false' &&
       error instanceof ApiError &&
       error.status === 404 &&

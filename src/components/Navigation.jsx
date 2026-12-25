@@ -6,7 +6,7 @@ import { lang, tr } from '../js/config.mjs'
 import { languageLink, route } from '../js/routes.mjs'
 import { WorkspaceNavigation } from '../features/desks/WorkspaceNavigation'
 import { effectsLevel } from '../js/effects.mjs'
-import { EffectsControl } from './EffectsControl'
+import { RepositoryLink } from './RepositoryLink'
 import { Account } from './WebContent'
 
 const key = 'goldbach-theme'
@@ -138,7 +138,7 @@ function SettingsNavigation() {
               {tr('English', '简体中文')}
             </a>
             <ThemeToggle />
-            <EffectsControl />
+            <RepositoryLink />
             <span className="masthead-sep" aria-hidden="true" />
             <Account />
           </div>

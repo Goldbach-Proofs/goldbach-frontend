@@ -76,7 +76,7 @@ export function libraryHash({ q, state, page, route, rarity, lemma } = {}) {
   return '#library' + (params.size ? '?' + params : '')
 }
 
-export const primary = ['top', 'papers', 'updates', 'directory', 'workshop']
+export const primary = ['top', 'papers', 'my-proofs', 'updates', 'directory', 'workshop', 'ci']
 export const groups = {
   lemmas: ['lemmas', 'library', 'status', 'ratings', 'changes'],
   updates: ['updates', 'community', 'records', 'research-story'],
@@ -109,6 +109,7 @@ export function navigation(lang, isDesk) {
     records: ['查公开裁决与运行记录', 'Inspect public verdicts'],
     'research-story': ['从历史了解难点', 'Learn what remains open'],
     papers: ['浏览论文和摘要', 'Read papers and abstracts'],
+    'my-proofs': ['查看我已通过的题目', 'See my accepted proofs'],
     rankings: ['查看哥猜贡献和积分', 'See Goldbach points'],
     'site-rankings': ['比较各研究台的贡献', 'Explore all contributions'],
     donations: ['查阅公开捐赠明细', 'Browse public donations'],
@@ -149,6 +150,13 @@ export function navigation(lang, isDesk) {
   register('records', '核验日志', 'Verification log', undefined, '验证 记录 CI')
   register('research-story', '猜想简史', 'The story', undefined, '陈景润 华罗庚 lecture history')
   register('papers', '科研成果', 'Papers', '/?view=papers&lang=' + lang, '论文 预印本 results')
+  register(
+    'my-proofs',
+    '我的成果',
+    'My proofs',
+    '/?view=my-proofs&lang=' + lang,
+    '我的证明 已通过 题目 成果 accepted proofs',
+  )
   register('rankings', '本台贡献榜', 'Desk leaderboard', undefined, '积分 排名 排行 points')
   register('site-rankings', '全站贡献榜', 'Site leaderboard')
   register('donations', '爱发电捐款榜', 'Afdian donations', undefined, '赞助贡献榜 赞助榜 捐赠记录 supporters')

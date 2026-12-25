@@ -9,7 +9,6 @@ const lerp = (x, y, t) => x + (y - x) * t
 // Keep text in CSS pixels and lower only the cost of the painted layer.
 const budgets = {
   high: { dpr: 2, pixels: 4200000, keep: 11, dust: 156, strands: 4 },
-  balanced: { dpr: 1.5, pixels: 2000000, keep: 7, dust: 112, strands: 3 },
   low: { dpr: 1.25, pixels: 1200000, keep: 4, dust: 72, strands: 2 },
 }
 function smooth(a, b, n) {

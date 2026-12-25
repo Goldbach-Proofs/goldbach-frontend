@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-DwgJjpag.js";var t=e(),n=/(?:（\p{L}[^（）]+）|【\p{L}[^【】]+】| \(\p{L}[^()]+\)| \[\p{L}[^[\]]+\])$/u;function r({title:e}){let r=n.exec(e);return r?.index?(0,t.jsxs)(t.Fragment,{children:[e.slice(0,r.index),(0,t.jsx)(`span`,{className:`desk-title-note`,children:r[0]})]}):e}export{r as t};

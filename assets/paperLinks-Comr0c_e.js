@@ -1,0 +1,1 @@
+import{Ct as e}from"./site-DTYUHIF4.js";var t=`/?view=papers&lang=`+e;function n(e){return Array.from(new TextEncoder().encode(e),e=>e.toString(16).padStart(2,`0`)).join(``)}var r=e=>`paper-`+n(e),i=t=>(e===`en`?`/en/papers/`:`/papers/`)+n(t);export{i as n,t as r,r as t};

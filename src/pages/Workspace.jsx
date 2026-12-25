@@ -1,3 +1,4 @@
+import { ResearchLinks } from './ResearchLinks'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ArrowRight, ListFilter } from 'lucide-react'
 import { Navigation } from '../components/Navigation'
@@ -627,6 +628,7 @@ export default function Workspace() {
           {desk.isError && desk.data && <Failure query={desk} text={strings.stale} />}
         </View>
       </main>
+      {section === 'top' && <ResearchLinks />}
       <WorkspaceEnd home={section === 'top'} site={site.data} />
       <Credits
         credit={<CreditsLine credits={site.data?.credits} footer />}

@@ -70,7 +70,7 @@ test('library links round-trip Unicode, Lean notation and pagination without lea
 })
 
 test('a single directory provides bilingual links inside and outside the main desk', () => {
-  const keys = ['top', 'papers', ...Object.values(groups).flat()]
+  const keys = ['top', 'papers', 'my-proofs', ...Object.values(groups).flat()]
   assert.equal(new Set(keys).size, keys.length)
   for (const lang of ['zh', 'en']) {
     const local = navigation(lang, true),

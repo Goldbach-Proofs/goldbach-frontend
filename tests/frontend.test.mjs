@@ -29,6 +29,8 @@ test('desk links preserve the requested lemma, language and graph state', () => 
   assert.equal(routeFor('/problems/').page, 'directory')
   assert.equal(routeFor('/ratings/').page, 'ratings')
   assert.equal(routeFor('/', '?view=ratings&lang=zh').page, 'ratings')
+  assert.deepEqual(routeFor('/', '?view=my-proofs&lang=zh'), { page: 'my-proofs' })
+  assert.deepEqual(routeFor('/', '?view=my-proofs&handle=Octocat&lang=en'), { page: 'my-proofs' })
   assert.equal(routeFor('/versions').page, 'versions')
   assert.equal(deskPath('goldbach'), '/')
   assert.equal(deskPath('abc'), '/problems/abc/')

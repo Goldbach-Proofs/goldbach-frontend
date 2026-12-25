@@ -2038,7 +2038,7 @@ test('narrow guide supports route lookup, search and direct links in English', a
 test('directory and scoped task deep links work on a narrow screen', async (t) => {
   const { page, requests } = await visit(t, '/problems/?lang=en', 390)
   await page.locator('.problem-card .katex').first().waitFor()
-  await page.getByText('Test login').first().waitFor({ state: 'attached' })
+  await page.locator('.account-link img[alt="Test login"]').first().waitFor({ state: 'attached' })
   await page.locator('.problem-card').click()
   await page.locator('#page-title').getByText('Legendre').waitFor()
   assert.equal(page.url(), base + '/problems/legendre/?lang=en')
@@ -2326,7 +2326,10 @@ test('desktop masthead keeps the site title and navigation on one line', async (
       route.fulfill({ json: { label: '知乎登录', url: '/auth/zhihu' } }),
     )
   })
-  await page.locator('.masthead .account-link').getByText('知乎登录').waitFor()
+  const login = page.locator('.masthead').getByRole('link', { name: '知乎登录', exact: true })
+  await login.locator('img').evaluate((img) => img.decode())
+  assert.equal(await login.innerText(), '')
+  await page.locator('.masthead .account-link[href="' + base + '/auth/zhihu"]').waitFor()
   const nav = page.locator('#site-nav')
   assert.deepEqual(await nav.locator('a').allTextContents(), [
     '首页',
@@ -2371,7 +2374,7 @@ test('desktop masthead keeps the site title and navigation on one line', async (
 test('V5: the co-initiator is legible in both themes and stays clear of the name and the menu', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 1440, (p) =>
     p.route('**/api/frontend/account?*', (route) =>
-      route.fulfill({ json: { label: 'A long account name', url: '/auth/zhihu' } }),
+      route.fulfill({ json: { name: 'A long account name', label: 'A long account name', url: '/account' } }),
     ),
   )
   for (const [lang, name] of [
@@ -2514,7 +2517,7 @@ test('a long desk name leaves the shared mobile header and desk links usable', a
   }
   await page.getByRole('button', { name: 'Menu' }).click()
   const menu = page.locator('#site-panel[open]')
-  await menu.getByText('Zhihu login').waitFor()
+  await menu.getByRole('link', { name: 'Zhihu login' }).locator('img').waitFor()
   await menu
     .locator('.workspace-directory-top a[href*="view=papers"] + a[href="/?lang=en#updates"]')
     .waitFor()

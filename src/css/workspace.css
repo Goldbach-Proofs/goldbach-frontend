@@ -110,6 +110,14 @@
 }
 .workspace-head::after { display: none; }
 .workspace-actions .account-link { flex-shrink: 1; min-width: 4.5rem; max-width: 8.5rem; overflow: hidden; }
+.masthead-actions .account-link.zhihu-login:has(img), .directory-utility .account-link.zhihu-login {
+  min-width: 2.5rem; min-height: 2.5rem; padding: 0; justify-content: center;
+  border: 0; border-radius: 50%; background: transparent;
+}
+.masthead-actions .account-link.zhihu-login img, .directory-utility .account-link.zhihu-login img {
+  width: 2.125rem; height: 2.125rem; background: transparent;
+}
+.account-link.zhihu-login:is(:hover, :focus-visible) img { box-shadow: 0 0 0 2px #62baf677; }
 .workspace-actions .account-link:not(:has(img,b)) {
   background: transparent;
   color: var(--body);

@@ -1,5 +1,6 @@
 import { TeamWordmark } from './TeamWordmark'
 import { ZhihuScience } from './ZhihuScience'
+import loginAvatar from './zhihu-login.png?no-inline'
 import { memo, useEffect } from 'react'
 import { lang, tr } from '../js/config.mjs'
 import { safeLink } from '../js/frontend.mjs'
@@ -9,15 +10,16 @@ export function Account() {
   const { data } = useFrontend('account')
   const label = data?.label || tr('知乎登录', 'Zhihu login')
   if (data?.url === null) return <span>{label}</span>
+  const login = !data?.name && !data?.admin
   return (
     <a
-      className="account-link"
+      className={login ? 'account-link zhihu-login' : 'account-link'}
       href={
         data?.admin
           ? '/?view=settings&lang=' + lang
           : safeLink(data?.url) || '/auth/zhihu/sponsors?lang=' + lang + '&entry=home'
       }
-      title={data?.name}
+      title={login ? label : data?.name}
     >
       {data?.name &&
         (safeLink(data.avatar_url) ? (
@@ -25,7 +27,7 @@ export function Account() {
         ) : (
           <b aria-hidden="true">{data.name[0]}</b>
         ))}
-      <span>{label}</span>
+      {login ? <img src={loginAvatar} width="34" height="34" alt={label} /> : <span>{label}</span>}
     </a>
   )
 }

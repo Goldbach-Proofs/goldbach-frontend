@@ -76,7 +76,7 @@ export function libraryHash({ q, state, page, route, rarity, lemma } = {}) {
   return '#library' + (params.size ? '?' + params : '')
 }
 
-export const primary = ['top', 'papers', 'my-proofs', 'updates', 'directory', 'workshop']
+export const primary = ['top', 'papers', 'my-proofs', 'updates', 'directory', 'workshop', 'ci']
 export const groups = {
   lemmas: ['lemmas', 'library', 'status', 'ratings', 'changes'],
   updates: ['updates', 'community', 'records', 'research-story'],

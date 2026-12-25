@@ -71,6 +71,8 @@ function Destination({ id, active, label, to, guide = false, children, page = si
   return (
     <a
       href={target}
+      target={id === 'ci' ? '_blank' : undefined}
+      rel={id === 'ci' ? 'noopener noreferrer' : undefined}
       aria-label={guide ? page.label : undefined}
       title={page.hint}
       aria-current={id === active ? 'page' : undefined}
@@ -115,10 +117,11 @@ function Directory({ current, locale, showcase, recent, pages }) {
   return (
     <div className="workspace-directory">
       <div className="workspace-directory-top">
-        <Destination id="top" active={current} />
-        <Destination id="papers" active={current} />
-        <Destination id="my-proofs" active={current} />
-        <Destination id="updates" label={labels.updates} active={current} />
+        {primary.map((id) => (
+          <Destination key={id} id={id} label={labels[id]} active={current}>
+            {id === 'ci' && <ArrowUpRight size={14} aria-hidden />}
+          </Destination>
+        ))}
         <span className="directory-utility">
           {locale}
           {!showcase && <Account />}
@@ -133,7 +136,7 @@ function Directory({ current, locale, showcase, recent, pages }) {
             </h3>
             {key === 'lemmas' && pages.roadmap && <Destination id="roadmap" page={pages.roadmap} guide />}
             {groups[key]
-              .filter((id) => id !== 'updates')
+              .filter((id) => !primary.includes(id))
               .map((id) => (
                 <Destination
                   key={id}
@@ -262,7 +265,11 @@ export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
     }
     return () => panelAnimation.current?.cancel()
   }, [panel])
-  const link = (id) => <Destination key={id} id={id} label={labels[id]} active={primaryActive} />
+  const link = (id) => (
+    <Destination key={id} id={id} label={labels[id]} active={primaryActive}>
+      {id === 'ci' && <ArrowUpRight size={14} aria-hidden />}
+    </Destination>
+  )
   return (
     <>
       <a
@@ -353,7 +360,8 @@ export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
             <button
               type="button"
               className="workspace-menu"
-              aria-label={tr('菜单', 'Menu')}
+              title={labels.more}
+              aria-label={labels.more}
               aria-expanded={menu}
               aria-controls="site-panel"
               aria-haspopup="dialog"

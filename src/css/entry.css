@@ -140,7 +140,27 @@
 @media(max-width:760px){
   .co-brand{left:2.6rem}
   .workspace-actions .watch-link{padding:.35rem .5rem;gap:.35rem}
-  .workspace-panel.is-menu{margin-top:3dvh;max-height:94dvh;width:calc(100% - 1.1rem)}
+  .workspace-panel.is-menu{
+    inset:0 0 0 auto;margin:0;width:min(23rem,90vw);height:100dvh;max-height:100dvh;
+    border:0;border-inline-start:1px solid var(--line);border-radius:0;
+    overflow-y:auto;overscroll-behavior:contain;scale:1;translate:100% 0;
+    padding-bottom:env(safe-area-inset-bottom);box-shadow:-1rem 0 3rem #07161230;
+  }
+  .workspace-panel.is-menu[open]{translate:0 0;transition-duration:.25s}
+  @starting-style{.workspace-panel.is-menu[open]{translate:100% 0;scale:1}}
+  .workspace-panel.is-menu .workspace-panel-bar{padding-top:calc(.55rem + env(safe-area-inset-top))}
+  .workspace-panel.is-menu[open] .workspace-directory-groups section{animation:none}
+  .workspace-panel.is-menu .workspace-directory-top{display:flex;flex-direction:column;align-items:stretch;gap:0}
+  .workspace-panel.is-menu .workspace-directory-top > a{
+    display:flex;align-items:center;justify-content:space-between;min-height:2.75rem;
+    padding:.55rem .65rem;border-radius:var(--r-sm);text-decoration:none;
+  }
+  .workspace-panel.is-menu .workspace-directory-top > a:is([aria-current],:hover,:focus-visible){background:var(--surface-tint);color:var(--ink)}
+  .workspace-panel.is-menu .directory-utility{margin:0;padding:.4rem .65rem;justify-content:space-between}
+  .workspace-panel.is-menu .workspace-directory-groups,
+  .workspace-panel.is-menu .workspace-directory-groups section:last-child{grid-template-columns:minmax(0,1fr)}
+  .workspace-panel.is-menu .workspace-directory-groups a{margin:0;padding:.55rem .65rem;min-height:2.75rem;align-items:center}
+  .workspace-panel.is-menu .workspace-directory-groups h3{padding-inline:.65rem}
   .workspace-directory-groups small{font-size:var(--text-xs)}
   .workspace-directory-groups a{padding-block:.51rem}
   .status-form {gap:.4rem}
@@ -189,4 +209,14 @@
   .workspace-tabs a{font-size:var(--text-xs)}
   .workspace-directory-groups small{font-size:var(--text-xs)}
   .status-form button{font-size:var(--text-base);padding:.6rem .8rem}
+}
+@media(min-width:1111px) and (max-width:1500px){
+  .workspace-primary{gap:clamp(.55rem,calc(3vw - 1.55rem),1.25rem)}
+  :lang(en) .workspace-primary{gap:.68rem}
+  :lang(en) .workspace-actions .find-trigger kbd{display:none}
+}
+@media(min-width:1111px) and (max-width:1320px){
+  :lang(en) .workspace-actions .watch-link span{display:none}
+  :lang(en) .workspace-actions .watch-link svg{display:block}
+  :lang(en) .workspace-primary :is(a,button){font-size:var(--text-sm)}
 }

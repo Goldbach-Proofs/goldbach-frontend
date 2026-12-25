@@ -18,8 +18,6 @@ location ~ ^/(?:community/|ratings/|problems/(?:[a-z0-9-]+/)?|versions|research-
     root /var/lib/goldbach-frontend-live;
     try_files /$gb_folder/$gb_page_language$uri$gb_page_suffix @gb_frontend_old;
     default_type text/html;
-    # Expose the research index before React mounts, including to non-JS readers.
-    sub_filter '<div id="root">' '<div id="root"><nav aria-label="Goldbach Proofs"><a href="/papers">Goldbach Proofs · 科研成果</a> · <a href="/en/papers">Research papers</a></nav>';
     charset utf-8;
     etag off;
     if_modified_since off;

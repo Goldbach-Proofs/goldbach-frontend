@@ -162,7 +162,7 @@ test('ranking pagination handles both sources and stops on empty responses', () 
   assert.equal(nextOffset(last, [seed, last]), undefined)
 })
 
-test('both languages offer a same-desk challenge search only after ordinary tasks', () => {
+test('both languages compare same-desk challenges and require proof reuse', () => {
   for (const { home, problem } of Object.values(prompts)) {
     for (const [text, flag] of [
       [home, ''],
@@ -174,11 +174,15 @@ test('both languages offer a same-desk challenge search only after ordinary task
       assert.ok(text.indexOf(regular) >= 0 && text.indexOf(regular) < text.indexOf(challenge))
       assert.ok(text.indexOf(challenge) < text.indexOf('goldbach-cli prepare ID'))
       assert.match(text, /challenge_only=true/)
+      assert.match(text, /goldbach-cli imports.*Mathlib.*GitHub.*arXiv/)
     }
   }
   const gap = { id: 'L-example-test' }
   const assigned = strings.lemmaPrompt({ ...gap, challenge_only: true })
   assert.ok(assigned.includes(prompts.en.challenge))
+  for (const prompt of [assigned, strings.lemmaPrompt(gap)]) {
+    assert.match(prompt, /goldbach-cli imports.*Mathlib.*GitHub.*arXiv/)
+  }
   assert.ok(!strings.lemmaPrompt(gap).includes(prompts.en.challenge))
   assert.match(assigned, /prepare L-example-test/)
   assert.doesNotMatch(assigned, /goldbach-cli tasks/)

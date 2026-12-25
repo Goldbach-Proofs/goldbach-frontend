@@ -237,7 +237,13 @@ export function mockBackend(base, requests) {
     if (path === '/api/frontend/papers')
       return json({
         papers: [
-          { id: 'github:a/b', title: 'Sample theorem', abstract: 'Research summary', source: 'github' },
+          {
+            id: 'github:a/b',
+            grade: 'SSR',
+            title: 'Sample theorem',
+            abstract: 'Research summary',
+            source: 'github',
+          },
         ],
       })
     if (path === '/api/frontend/site')

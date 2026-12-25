@@ -44,17 +44,17 @@ function Highlights() {
   const { data } = useFrontend('papers')
   return (
     <div>
-      {data?.papers?.slice(0, 3).map((p) => (
-        <article key={p.id}>
-          <small>
-            {p.published_at} · {p.source}
-          </small>
-          <h3>
-            <a href={paperPath(p.id)}>{p.title}</a>
-          </h3>
-          <p>{p.abstract}</p>
-        </article>
-      ))}
+      {data?.papers
+        ?.filter((p) => ['SSR', 'UR', 'EX'].includes(p.grade))
+        .slice(0, 2)
+        .map((p) => (
+          <article key={p.id}>
+            <small>{p.grade}</small>
+            <h3>
+              <a href={paperPath(p.id)}>{p.title}</a>
+            </h3>
+          </article>
+        ))}
     </div>
   )
 }

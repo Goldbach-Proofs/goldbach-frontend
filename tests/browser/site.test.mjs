@@ -639,7 +639,26 @@ test('the mobile join menu keeps prompts and participation instructions reachabl
   await open.click()
   const menu = page.locator('#site-panel[open]')
   const panel = await menu.boundingBox()
-  assert.ok(panel.x >= 0 && panel.x + panel.width <= 320)
+  const contentRight = await page.evaluate(() => document.body.getBoundingClientRect().right)
+  assert.ok(panel.x > 0 && Math.abs(panel.x + panel.width - contentRight) < 2)
+  assert.equal(panel.y, 0)
+  assert.equal(panel.height, await page.evaluate(() => innerHeight))
+  const links = menu.locator('.workspace-directory-top > a')
+  assert.deepEqual(await links.allTextContents(), [
+    '首页',
+    '科研成果',
+    '我的成果',
+    '近期进展',
+    '更多研究',
+    '创意工坊',
+    '实时判题',
+  ])
+  assert.ok(
+    await links.evaluateAll((items) =>
+      items.every((el, i) => !i || el.offsetTop >= items[i - 1].offsetTop + items[i - 1].offsetHeight),
+    ),
+  )
+  assert.equal(await links.last().getAttribute('href'), 'https://ci.goldbach.tech/monitor/?tab=worker')
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'hidden' })
   assert.ok(await open.evaluate((el) => el === document.activeElement))
@@ -2338,6 +2357,7 @@ test('desktop masthead keeps the site title and navigation on one line', async (
     '近期进展',
     '更多研究',
     '创意工坊',
+    '实时判题',
   ])
   assert.deepEqual(await nav.locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href'))), [
     '#top',
@@ -2346,6 +2366,7 @@ test('desktop masthead keeps the site title and navigation on one line', async (
     '#updates',
     '/problems/?lang=zh',
     '/community/?lang=zh',
+    'https://ci.goldbach.tech/monitor/?tab=worker',
   ])
   await nav.getByRole('link', { name: '近期进展' }).click()
   await page.waitForURL((url) => url.hash === '#updates')
@@ -2517,13 +2538,18 @@ test('a long desk name leaves the shared mobile header and desk links usable', a
     })
     assert.ok(fits, String(width))
   }
-  await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('button', { name: 'Explore', exact: true }).click()
   const menu = page.locator('#site-panel[open]')
   await menu.getByRole('link', { name: 'Zhihu login' }).locator('img').waitFor()
-  await menu
-    .locator('.workspace-directory-top a[href*="view=papers"] + a[href*="view=my-proofs"]')
-    .waitFor()
-  for (const href of ['/?lang=en#top', '#join', '#lemmas', '#roadmap', '/?lang=en#updates', '/?view=my-proofs&lang=en']) {
+  await menu.locator('.workspace-directory-top a[href*="view=papers"] + a[href*="view=my-proofs"]').waitFor()
+  for (const href of [
+    '/?lang=en#top',
+    '#join',
+    '#lemmas',
+    '#roadmap',
+    '/?lang=en#updates',
+    '/?view=my-proofs&lang=en',
+  ]) {
     await menu.locator(`a[href="${href}"]`).waitFor()
   }
   await menu.locator('a[href="#roadmap"]').click()
@@ -2590,8 +2616,8 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
     assert.deepEqual(
       await page.locator('#site-nav a').allTextContents(),
       lang === 'zh'
-        ? ['首页', '科研成果', '我的成果', '近期进展', '更多研究', '创意工坊']
-        : ['Home', 'Papers', 'My proofs', 'Updates', 'More research', 'Workshop'],
+        ? ['首页', '科研成果', '我的成果', '近期进展', '更多研究', '创意工坊', '实时判题']
+        : ['Home', 'Papers', 'My proofs', 'Updates', 'More research', 'Workshop', 'Live judging'],
     )
     assert.equal(await page.locator('#site-nav a').first().getAttribute('href'), '/?lang=' + lang + '#top')
     await assertPageTitle(page, titles[lang])

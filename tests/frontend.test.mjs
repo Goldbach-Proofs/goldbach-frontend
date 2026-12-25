@@ -169,16 +169,19 @@ test('both languages compare same-desk challenges and require proof reuse', () =
       [problem, ' --problem {slug}'],
     ]) {
       const regular = `goldbach-cli tasks${flag} --limit 20`
-      const challenge = regular + ' --include-challenges --full-statement'
-      assert.equal(text.split('goldbach-cli tasks ').length, 3)
-      assert.ok(text.indexOf(regular) >= 0 && text.indexOf(regular) < text.indexOf(challenge))
-      assert.ok(text.indexOf(challenge) < text.indexOf('goldbach-cli prepare ID'))
+      const listing = regular + ' --include-challenges --sort points_desc'
+      assert.equal(text.split('goldbach-cli tasks ').length, 2)
+      assert.ok(text.includes(listing))
+      assert.match(text, /高分题|high-scoring/)
+      assert.match(text, /--exclude-challenges/)
+      assert.ok(text.indexOf(listing) < text.indexOf('goldbach-cli prepare ID'))
       assert.match(text, /challenge_only=true/)
       assert.match(text, /goldbach-cli imports.*Mathlib.*GitHub.*arXiv/)
     }
   }
   for (const { home, problem, guardAndCompliance } of Object.values(prompts)) {
     for (const text of [home, problem, guardAndCompliance]) {
+      assert.match(text, /纸面推演|on paper/)
       assert.match(text, /T → C/)
       assert.match(text, /编译命令和成功日志|compile command and a success log/)
       assert.match(text, /缺前置引理，保留待派发|missing lemma. Keep the task eligible for dispatch/)

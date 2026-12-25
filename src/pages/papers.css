@@ -771,3 +771,9 @@
     opacity: 0;
   }
 }
+
+.paper-entry:target {
+  scroll-margin-top: 6rem;
+  outline: 2px solid var(--sky);
+  outline-offset: 4px;
+}

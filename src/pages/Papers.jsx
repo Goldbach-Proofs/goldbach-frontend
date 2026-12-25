@@ -1,4 +1,4 @@
-import { libraryPath, paperPath } from './ResearchLinks'
+import { publicPage, paperPath, paperAnchor } from './paperLinks.mjs'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motionEnabled, openReading } from '../features/desks/feedback'
@@ -7,12 +7,11 @@ import { Formula, Loading } from '../components/Common'
 import { lang, tr } from '../js/config.mjs'
 import { route } from '../js/routes.mjs'
 import { safeLink } from '../js/frontend.mjs'
-import { useFrontend, useTitle } from '../hooks'
+import { useFrontend, useTitle, useInitialAnchor } from '../hooks'
 import './papers.css'
 
 const endpoint = '/auth/zhihu/sponsors/library'
 const settings = '/?view=settings&lang=' + lang
-const publicPage = '/?view=papers&lang=' + lang
 const units = '/auth/zhihu/sponsors?lang=' + lang
 const providers = { arxiv: 'arXiv', hexagon: 'Hexagon', zenodo: 'Zenodo', github: 'GitHub' }
 const tiers = {
@@ -216,6 +215,7 @@ function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
   const links = [p.url, ...(p.related || [])]
   return (
     <article
+      id={!edit && p.id ? paperAnchor(p.id) : undefined}
       className="paper-entry"
       data-grade={p.grade || ''}
       onDragOver={drop ? (e) => e.preventDefault() : undefined}
@@ -588,7 +588,12 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
 
   const [q, setQ] = useState('')
   const [src, setSrc] = useState('')
-  const [page, setPage] = useState(0)
+  const [page, setPage] = useState(() => {
+    if (managing || !location.hash.startsWith('#paper-')) return 0
+    const index = papers.findIndex((p) => paperAnchor(p.id) === location.hash.slice(1))
+    return Math.max(0, Math.floor(index / 12))
+  })
+  useInitialAnchor(!managing && location.hash.startsWith('#paper-'))
   const [tier, setTier] = useState('all')
   const [latest, setLatest] = useState(false)
   const matches = papers.filter(
@@ -603,6 +608,7 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
         p.title,
         ...p.authors,
         p.external_id,
+        p.abstract || '',
         p.abstract_zh || '',
         ...(p.related || []),
         ...(p.resources || []).map((r) => r[1]),
@@ -851,19 +857,74 @@ function Settings() {
   )
 }
 
+// The public response already contains the full catalogue. Never use the
+// management query for metadata, including when a signed-in admin visits.
+function ResearchMetadata({ papers }) {
+  const origin = 'https://www.goldbach.tech'
+  const canonical = origin + publicPage
+  const metadata = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: tr('科研成果 · Goldbach Proofs', 'Research Results · Goldbach Proofs'),
+    url: canonical,
+    publisher: { '@type': 'Organization', name: 'Goldbach Proofs', url: origin },
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: papers.length,
+      itemListElement: papers.map((p, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        item: {
+          '@type': p.source === 'github' ? 'CreativeWork' : 'ScholarlyArticle',
+          name: p.title,
+          url: origin + paperPath(p.id),
+          author: p.authors.map((name) => ({ '@type': 'Thing', name })),
+          datePublished: p.published_at || undefined,
+          abstract: (lang === 'zh' && p.abstract_zh) || p.abstract || undefined,
+          sameAs: safeLink(p.url) || undefined,
+        },
+      })),
+    },
+  }
+  return (
+    <>
+      <link rel="canonical" href={canonical} />
+      {['zh', 'en'].map((code) => (
+        <link key={code} rel="alternate" hrefLang={code} href={origin + '/?view=papers&lang=' + code} />
+      ))}
+      <link rel="alternate" type="application/json" href="/research/index.json" />
+      <link rel="alternate" type="text/plain" href="/llms-full.txt" />
+      <script type="application/ld+json">{JSON.stringify(metadata).replaceAll('<', '\\u003c')}</script>
+    </>
+  )
+}
+
 function PublicLibrary() {
   const list = useFrontend('papers')
   const account = useFrontend('account')
   if (list.isPending) return <Loading fill="rows" />
   if (list.isError)
     return <button onClick={() => list.refetch()}>{tr('加载失败，点击重试', 'Failed to load. Retry')}</button>
-  return <Catalogue papers={list.data.papers} admin={account.data?.admin} />
+  return (
+    <>
+      <ResearchMetadata papers={list.data.papers} />
+      <Catalogue papers={list.data.papers} admin={account.data?.admin} />
+    </>
+  )
 }
 
 export default function Papers() {
   const manage = route.page === 'settings'
   const title = manage ? tr('设置', 'Settings') : tr('科研成果', 'Research Results')
-  useTitle(title + ' · Goldbach', title)
+  useTitle(
+    title + (manage ? ' · Goldbach' : ' · Goldbach Proofs'),
+    manage
+      ? title
+      : tr(
+          '浏览 Goldbach Proofs 社区公开的数学论文、预印本和形式化证明，查阅作者、摘要、原文与引用。',
+          'Browse papers, preprints and formal proofs collected by Goldbach Proofs, with authors, abstracts, sources and citations.',
+        ),
+  )
   return (
     <>
       <Navigation />
@@ -872,7 +933,6 @@ export default function Papers() {
           ← {manage ? tr('科研成果', 'Research Results') : tr('返回首页', 'Home')}
         </a>
         <h1>{title}</h1>
-        <a href={libraryPath}>{tr('公开成果目录', 'Public research catalogue')} ↗</a>
         {manage ? (
           <Settings />
         ) : (

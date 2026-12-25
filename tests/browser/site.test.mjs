@@ -3160,6 +3160,34 @@ test('search results keep keyboard focus across polls, reordering and temporary 
   assert.equal(await focused(), true)
 })
 
+test('research highlights target the existing catalogue and all published records are indexed', async (t) => {
+  const papers = Array.from({ length: 13 }, (_, i) => ({
+    id: String(i),
+    title: 'Result ' + i,
+    authors: ['Ada'],
+    source: 'arxiv',
+    external_id: '2612.02559',
+    url: 'https://arxiv.org/abs/2612.02559',
+    grade: i === 12 ? 'SSR' : 'SR',
+    abstract: 'Exact result ' + i,
+  }))
+  const { page } = await visit(t, '/?view=papers&lang=zh#paper-3132', 390, async (p) => {
+    await p.route('**/api/frontend/papers*', (r) => r.fulfill({ json: { papers } }))
+  })
+  await page.locator('#paper-3132').waitFor()
+  const records = JSON.parse(
+    await page.locator('script[type="application/ld+json"]').textContent(),
+  ).mainEntity
+  assert.equal(records.numberOfItems, 13)
+  assert.equal(records.itemListElement[12].item.abstract, 'Exact result 12')
+  assert.equal(
+    await page.locator('link[rel=canonical]').getAttribute('href'),
+    'https://www.goldbach.tech/?view=papers&lang=zh',
+  )
+  assert.equal(await page.locator('.paper-library a[href="/papers"]').count(), 0)
+  assert.equal(await page.locator('.paper-entry').count(), 1)
+})
+
 test('paper library filters alternate sources on mobile and hides controls for visitors', async (t) => {
   const { page } = await visit(t, '/?view=papers&lang=zh', 390, async (p) => {
     await p.route('**/api/frontend/papers*', (r) =>

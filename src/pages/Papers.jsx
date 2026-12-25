@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { motionEnabled, openReading } from '../features/desks/feedback'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
+import { Badge, CardExcerpt } from '../components/PaperBadge'
 import { lang, tr } from '../js/config.mjs'
+import { tiers } from '../js/my-proofs.mjs'
 import { route } from '../js/routes.mjs'
 import { safeLink } from '../js/frontend.mjs'
 import { useFrontend, useTitle, useInitialAnchor } from '../hooks'
@@ -14,97 +16,6 @@ const endpoint = '/auth/zhihu/sponsors/library'
 const settings = '/?view=settings&lang=' + lang
 const units = '/auth/zhihu/sponsors?lang=' + lang
 const providers = { arxiv: 'arXiv', hexagon: 'Hexagon', zenodo: 'Zenodo', github: 'GitHub' }
-const tiers = {
-  EX: ['Exceptional', tr('千禧年级突破', 'Millennium breakthrough')],
-  UR: ['Ultra Rare', tr('世纪级突破', 'Breakthrough of the century')],
-  SSR: ['Super Special Rare', tr('里程碑式突破', 'Milestone breakthrough')],
-  SR: ['Super Rare', tr('顶尖研究成果', 'Outstanding research')],
-  R: ['Rare', tr('领域重大突破', 'Major advance in the field')],
-  N: ['Normal', tr('重要研究进展', 'Significant progress')],
-  C: ['Common', tr('研究进展', 'Research progress')],
-  '': ['', tr('暂未评级', 'Unrated')],
-}
-function StarChart({ level, variant }) {
-  const points = Array.from({ length: 12 }, (_, i) =>
-    [Math.cos((i * Math.PI) / 6) * 65, Math.sin((i * Math.PI) / 6) * 65].map(Math.round),
-  )
-  return (
-    <svg
-      className="paper-chart"
-      viewBox="-420 -64 620 128"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-    >
-      <g opacity=".65" strokeWidth=".8">
-        {[51, 56, 76, 84, 142, 174].map((radius) => (
-          <circle key={radius} r={radius} />
-        ))}
-        <circle r="70" strokeWidth="5" strokeDasharray="1 5.11" />
-        <circle r="150" strokeWidth="8" strokeDasharray="1 6.85" />
-        {points.map(([x, y], i) => (
-          <g key={i}>
-            <path d={'M' + x + ' ' + y + 'L' + points[(i + 5) % 12].join(' ')} />
-            <circle cx={x} cy={y} r="2.5" fill="currentColor" />
-          </g>
-        ))}
-        <ellipse rx="274" ry="27" transform="rotate(-12)" />
-        <ellipse rx="248" ry="54" transform="rotate(16)" />
-        <path d="M-430 0H205 M-360 4H-90M90 -4H205" />
-      </g>
-      <g transform={'rotate(' + (variant % 4) * 11.25 + ')'}>
-        <g className="paper-emblem">
-          {[0, 90, 180, 270].map((deg) => (
-            <g key={deg} transform={'rotate(' + deg + ')'}>
-              <path d="M0 -54L10 -15L31 -31L15 -10L54 0L0 0Z" fill="currentColor" strokeWidth="1" />
-              <path d="M0 -54L0 -12L10 -15Z M31 -31L9 -9L15 -10Z" fill="var(--sky)" stroke="none" />
-            </g>
-          ))}
-          <path d="M0 -22L17 0L0 22L-17 0Z" fill="var(--sky)" strokeWidth="2" />
-          <path d="M0 -14L10 0L0 14L-10 0Z" fill="white" />
-        </g>
-      </g>
-      {Array.from({ length: 24 + level * 6 }, (_, i) => (
-        <path
-          key={i}
-          transform={
-            'translate(' +
-            (((i * 137) % 615) - 416) +
-            ' ' +
-            (((i * i * 17 + i * 7) % 127) - 63) +
-            ') scale(' +
-            (i % 5 === 0 ? 1.5 : 0.3 + (i % 4) * 0.15) +
-            ')'
-          }
-          fill="white"
-          stroke="none"
-          d="M0 -5L1 -1L4 0L1 1L0 5L-1 1L-4 0L-1 -1Z"
-        />
-      ))}
-    </svg>
-  )
-}
-
-function Badge({ grade, variant = 0 }) {
-  const [full, label] = tiers[grade] || tiers['']
-  if (!grade) return <span className="paper-unrated">{label}</span>
-  const level = 7 - Object.keys(tiers).indexOf(grade)
-  return (
-    <div className="paper-badge" title={full}>
-      <StarChart level={level} variant={variant} />
-      <strong>{grade}</strong>
-      <span className="tier-caption">
-        <span aria-hidden="true" className="tier-stars">
-          {'★'.repeat(level)}
-        </span>
-        {label}
-      </span>
-      <span aria-hidden="true" className="tier-english">
-        {full}
-      </span>
-    </div>
-  )
-}
 function GradeSelect({ grade, change, busy }) {
   return (
     <select
@@ -154,39 +65,6 @@ async function request(fields) {
   if (!response.ok)
     throw new Error(errors[data.error] || tr('操作失败，请刷新重试。', 'Please reload and retry.'))
   return data
-}
-
-function CardExcerpt({ children }) {
-  const slot = useRef(null)
-  useLayoutEffect(() => {
-    const box = slot.current
-    const text = box.firstElementChild
-    // The flex slot is independent of the clamped text, so fitting never grows a grid row.
-    function fit() {
-      const height = box.clientHeight
-      if (!height) return
-      let lines = Math.max(1, Math.floor((height + 0.5) / parseFloat(getComputedStyle(text).lineHeight)))
-      text.style.webkitLineClamp = String(lines)
-      // Display math and tall inline fractions can occupy more than one line.
-      while (lines > 1 && text.offsetHeight > height) {
-        text.style.webkitLineClamp = String(--lines)
-      }
-    }
-    const observer = new ResizeObserver(fit)
-    observer.observe(box)
-    document.fonts.addEventListener('loadingdone', fit)
-    return () => {
-      observer.disconnect()
-      document.fonts.removeEventListener('loadingdone', fit)
-    }
-  }, [children])
-  return (
-    <div className="paper-excerpt-slot" ref={slot}>
-      <Formula as="p" className="paper-excerpt" inline={false}>
-        {children}
-      </Formula>
-    </div>
-  )
 }
 
 function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {

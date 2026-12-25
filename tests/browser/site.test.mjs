@@ -2331,6 +2331,7 @@ test('desktop masthead keeps the site title and navigation on one line', async (
   assert.deepEqual(await nav.locator('a').allTextContents(), [
     '首页',
     '科研成果',
+    '我的成果',
     '近期进展',
     '更多研究',
     '创意工坊',
@@ -2338,6 +2339,7 @@ test('desktop masthead keeps the site title and navigation on one line', async (
   assert.deepEqual(await nav.locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href'))), [
     '#top',
     '/?view=papers&lang=zh',
+    '/?view=my-proofs&lang=zh',
     '#updates',
     '/problems/?lang=zh',
     '/community/?lang=zh',
@@ -2516,9 +2518,9 @@ test('a long desk name leaves the shared mobile header and desk links usable', a
   const menu = page.locator('#site-panel[open]')
   await menu.getByText('Zhihu login').waitFor()
   await menu
-    .locator('.workspace-directory-top a[href*="view=papers"] + a[href="/?lang=en#updates"]')
+    .locator('.workspace-directory-top a[href*="view=papers"] + a[href*="view=my-proofs"]')
     .waitFor()
-  for (const href of ['/?lang=en#top', '#join', '#lemmas', '#roadmap', '/?lang=en#updates']) {
+  for (const href of ['/?lang=en#top', '#join', '#lemmas', '#roadmap', '/?lang=en#updates', '/?view=my-proofs&lang=en']) {
     await menu.locator(`a[href="${href}"]`).waitFor()
   }
   await menu.locator('a[href="#roadmap"]').click()
@@ -2585,8 +2587,8 @@ test('long desk titles leave room for every desktop navigation link', async (t) 
     assert.deepEqual(
       await page.locator('#site-nav a').allTextContents(),
       lang === 'zh'
-        ? ['首页', '科研成果', '近期进展', '更多研究', '创意工坊']
-        : ['Home', 'Papers', 'Updates', 'More research', 'Workshop'],
+        ? ['首页', '科研成果', '我的成果', '近期进展', '更多研究', '创意工坊']
+        : ['Home', 'Papers', 'My proofs', 'Updates', 'More research', 'Workshop'],
     )
     assert.equal(await page.locator('#site-nav a').first().getAttribute('href'), '/?lang=' + lang + '#top')
     await assertPageTitle(page, titles[lang])
@@ -3220,6 +3222,131 @@ test('paper library filters alternate sources on mobile and hides controls for v
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true)
   await page.locator('input[type=search]').fill('missing')
   await page.getByText('没有符合条件的论文。').waitFor()
+})
+
+test('my proofs view resolves the linked account, filters and opens details', async (t) => {
+  const ready = {
+    state: 'ready',
+    handle: 'octocat',
+    fetched_at: 1,
+    accepted_count: 2,
+    items: [
+      {
+        task_id: 'L-1',
+        desk: 'goldbach',
+        module: 'Goldbach/One.lean',
+        file: 'Goldbach/One.lean',
+        points: 12,
+        points_awarded: 7,
+        rarity: 'SSR',
+        power: 64,
+        plain: { zh: '素数甲', en: 'Prime alpha' },
+        brief: { zh: '证明要点甲', en: 'Brief alpha' },
+        statement: 'theorem one : True := by trivial',
+        source: 'arxiv:1',
+        route_id: 'route-a',
+        program: 'foundation',
+        role: 'lemma',
+        challenge_only: false,
+        imports: ['Mathlib'],
+        depends_on: [],
+        author_handle: 'author',
+        submission: {
+          id: 'sub-1',
+          kind: 'prove',
+          model: 'model-x',
+          harness: 'codex',
+          harness_version: '1.2',
+          created_at: 100,
+          finished_at: 120,
+          elapsed_ms: 9000,
+          file_count: 2,
+          total_bytes: 1234,
+        },
+      },
+      {
+        task_id: 'L-2',
+        desk: 'bsd',
+        module: 'BSD/Two.lean',
+        file: 'BSD/Two.lean',
+        points: 5,
+        points_awarded: 3,
+        rarity: 'R',
+        power: 20,
+        plain: { zh: '椭圆曲线', en: 'Elliptic curve' },
+        brief: { zh: '', en: '' },
+        statement: 'theorem two : True := by trivial',
+        submission: { id: 'sub-2', model: '', harness: '', created_at: 110, finished_at: 110 },
+      },
+    ],
+  }
+  const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
+    p.route('**/api/frontend/my-proofs*', (r) => r.fulfill({ json: ready })),
+  )
+  await page.getByRole('heading', { name: '我的成果' }).waitFor()
+  await page.locator('.workspace-primary a[href*="view=my-proofs"][aria-current="page"]').waitFor()
+  await page.locator('.paper-grid article').first().waitFor()
+  assert.equal(await page.locator('.paper-grid article').count(), 2)
+  assert.equal(await page.locator('.mp-stat b').first().textContent(), '2')
+  await page.locator('.tier-bar button[data-grade="SSR"]').click()
+  assert.equal(await page.locator('.paper-grid article').count(), 1)
+  await page.locator('.tier-bar button[data-grade="all"]').click()
+  await page.getByRole('button', { name: '展开详情' }).first().click()
+  const dialog = page.locator('dialog.paper-detail[open]')
+  await dialog.waitFor()
+  assert.match(await dialog.innerText(), /Goldbach\/One\.lean/)
+  assert.match(await dialog.innerText(), /theorem one/)
+  await dialog.getByRole('button', { name: '关闭 ×' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.locator('input[type=search]').fill('missing')
+  await page.locator('.mp-empty').waitFor()
+})
+
+test('my proofs falls back to manual GitHub username with a binding link', async (t) => {
+  const ready = {
+    state: 'public',
+    handle: 'octocat',
+    fetched_at: 1,
+    accepted_count: 1,
+    items: [
+      {
+        task_id: 'L-1',
+        desk: 'goldbach',
+        module: 'Goldbach/One.lean',
+        file: 'Goldbach/One.lean',
+        points: 12,
+        points_awarded: 7,
+        rarity: 'SSR',
+        power: 64,
+        plain: { zh: '素数甲', en: 'Prime alpha' },
+        brief: { zh: '证明要点甲', en: 'Brief alpha' },
+        statement: 'theorem one : True := by trivial',
+        submission: { id: 'sub-1', model: '', harness: '', created_at: 100, finished_at: 120 },
+      },
+    ],
+  }
+  const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
+    p.route('**/api/frontend/my-proofs*', (r) => {
+      const handle = new URL(r.request().url()).searchParams.get('handle')
+      if (handle === 'octocat') return r.fulfill({ json: ready })
+      return r.fulfill({
+        json: { state: 'link', handle: '', fetched_at: 1, accepted_count: 0, items: [] },
+      })
+    }),
+  )
+  await page.locator('.mp-login').waitFor()
+  const bind = page.locator('.mp-login a[href="/auth/zhihu?lang=zh&next=my-proofs"]')
+  await bind.waitFor()
+  assert.match(await bind.innerText(), /绑定 GitHub/)
+  await page.locator('#mp-handle-input').fill('bad-')
+  await page.locator('.mp-handle-form button[type=submit]').click()
+  await page.locator('.mp-error-text').waitFor()
+  await page.locator('#mp-handle-input').fill('octocat')
+  await page.locator('.mp-handle-form button[type=submit]').click()
+  await page.locator('.paper-grid article').first().waitFor()
+  assert.match(page.url(), /handle=octocat/)
+  await page.getByRole('button', { name: '查看我的成果' }).click()
+  await page.locator('.mp-login').waitFor()
 })
 
 test('paper admin previews a link and submits with the session CSRF', async (t) => {

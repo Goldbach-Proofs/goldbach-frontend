@@ -117,6 +117,7 @@ function Directory({ current, locale, showcase, recent, pages }) {
       <div className="workspace-directory-top">
         <Destination id="top" active={current} />
         <Destination id="papers" active={current} />
+        <Destination id="my-proofs" active={current} />
         <Destination id="updates" label={labels.updates} active={current} />
         <span className="directory-utility">
           {locale}

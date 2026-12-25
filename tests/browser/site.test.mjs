@@ -171,10 +171,11 @@ test('workspace remembers a filtered library, supports browser history and keeps
   await page.locator('[data-track=prime]').waitFor()
   for (const selector of [
     '.workspace-tabs a[href="#library"]',
-    '.workspace-join',
+    '#join',
     '.workspace-tabs a[href="#groups"]',
   ]) {
-    await page.locator(selector).click()
+    if (selector === '#join') await openDirectoryLink(page, 'join')
+    else await page.locator(selector).click()
     await settleLayout(page)
     const nav = await page.locator('.workspace-tabs').boundingBox()
     const header = await page.locator('.workspace-head').boundingBox()
@@ -340,7 +341,7 @@ test('site and desk prompts copy distinct scopes and the leaderboard links to th
       }),
     )
     if (path === '/') {
-      await page.locator('.workspace-join').click()
+      await page.locator('.prelude-actions .prelude-link').click()
       assert.equal(await page.locator('#stage-news-dialog').isVisible(), false)
     }
     const site = page.locator('#copy-site-prompt')
@@ -2262,7 +2263,7 @@ test('retrying an unavailable desk restores the preview title and description', 
   assert.equal(await page.locator('meta[name="description"]').getAttribute('content'), desk.question)
   assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
   assert.equal(await page.locator('.brand').getAttribute('href'), '/?lang=zh#top')
-  assert.equal(await page.locator('.workspace-join').getAttribute('href'), '/?lang=zh#join')
+  assert.equal(await page.locator('.workspace-join').count(), 0)
   await page.locator('.workspace-menu').click()
   assert.equal(await page.locator('#site-panel a[href="#roadmap"]').count(), 0)
   await page.locator('#site-panel a[href="/?lang=zh#top"]').click()
@@ -2496,7 +2497,7 @@ test('a long desk name leaves the shared mobile header and desk links usable', a
   })
   await page.locator('#page-title').waitFor()
   assert.equal(await page.locator('.brand').getAttribute('href'), '/?lang=en#top')
-  assert.equal(await page.locator('.workspace-join').getAttribute('href'), '#join')
+  assert.equal(await page.locator('.workspace-join').count(), 0)
   for (const width of [320, 366, 375, 390]) {
     await page.setViewportSize({ width, height: 800 })
     await settleLayout(page)
@@ -4725,7 +4726,7 @@ test('V5: reduced-motion deep links and browsers without transitions can navigat
     await page.locator('.prelude-viewport[data-chapter="0"]').waitFor()
     if (!fallback) {
       assert.equal(await page.locator('.prelude').getAttribute('data-still'), 'true')
-      await page.locator('.workspace-join').hover()
+      await page.locator('.prelude-actions .prelude-link').hover()
       assert.equal(await page.locator('[data-sweep]').count(), 0)
     }
   }
@@ -5261,99 +5262,54 @@ test('V5 atlas: each field sweep stops at the real fraction and disappears when 
   assert.equal(await sweep.count(), 0)
 })
 
-// Use the sticky toolbar in place. Scrolling it to the centre first would
-// move the current chapter or the atlas and hide a lost-position regression.
-async function openEffects(page) {
-  const toggle = page.locator('[data-effects-toggle]')
-  await toggle.waitFor()
-  const box = await toggle.boundingBox()
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-  const dialog = page.locator('#effects-dialog[open]')
-  await dialog.waitFor()
-  return dialog
-}
-
-async function chooseEffects(page, choice, effective = choice) {
-  const dialog = await openEffects(page)
-  await dialog.locator('input[value="' + choice + '"]').check()
-  await page.locator('html[data-effects-mode="' + choice + '"][data-effects="' + effective + '"]').waitFor()
-  await page.keyboard.press('Escape')
-  await page.locator('[data-effects-toggle]:focus[aria-expanded=false]').waitFor()
-}
-
-test('effects: auto, overrides and reduced motion follow the reader across pages and tabs', async (t) => {
-  const context = await browser.newContext({ reducedMotion: 'no-preference', storageState: readReport() })
-  t.after(() => context.close())
-  context.setDefaultTimeout(7000)
-  await context.route('**/*', mockBackend(base, []))
-  await context.addInitScript(() => {
-    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 2 })
-    Object.defineProperty(navigator, 'deviceMemory', { value: 8 })
+test('full quality ignores saved low mode and device hints, respecting OS reduced motion', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1440, async (p) => {
+    await enableMotion(p)
+    await p.addInitScript(() => {
+      localStorage.setItem('goldbach-effects', 'low')
+      Object.defineProperty(navigator, 'hardwareConcurrency', { value: 2, configurable: true })
+    })
+    await mockOrganizations(p)
   })
-  const page = await context.newPage()
-  await mockOrganizations(page)
-  await page.goto(base + '/?lang=zh#top')
-  await page.locator('html[data-effects-mode=auto][data-effects=low] .prelude[data-still=true]').waitFor()
-  await page.locator('.prelude-nav button').nth(1).press('Enter')
-  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
-  await page.locator('#participating[data-show=board]').waitFor()
-  await chooseEffects(page, 'high')
-  await page.locator('.prelude[data-still=false]').waitFor()
+  await page.locator('html[data-effects=high] .prelude[data-still=false]').waitFor()
   await page.locator('#participating[data-show=dome]').waitFor()
   await page.locator('#funding[data-show=orbit]').waitFor()
-  await chooseEffects(page, 'balanced')
+  await page.locator('.prelude-nav button').nth(1).press('Enter')
+  await page.locator('.prelude-viewport[data-chapter="1"]').waitFor()
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.locator('html[data-effects-mode=balanced][data-effects=low] #funding[data-show=board]').waitFor()
+  await page.locator('html[data-effects=low] #funding[data-show=board]').waitFor()
   assert.equal(await page.locator('.org-stage').count(), 0)
-  await settleLayout(page)
-  await page.getByRole('heading', { name: '华罗庚的讨论班' }).waitFor()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.locator('html[data-effects=balanced] .prelude-viewport[data-chapter="1"]').waitFor()
-  await settleLayout(page)
-  await page.getByRole('heading', { name: '华罗庚的讨论班' }).waitFor()
-
-  const tab = await context.newPage()
-  await tab.goto(base + '/problems/legendre/?lang=en')
-  await tab.locator('html[data-effects=balanced] .workspace-bar [data-effects-toggle]').waitFor()
-  await chooseEffects(tab, 'low')
-  await page.locator('html[data-effects-mode=low] #participating[data-show=board]').waitFor()
-  await chooseEffects(page, 'auto', 'low')
-  await tab.locator('html[data-effects-mode=auto]').waitFor()
-  assert.equal(await page.evaluate(() => localStorage.getItem('goldbach-effects')), null)
-  await tab.close()
+  await page.locator('html[data-effects=high] .prelude-viewport[data-chapter="1"]').waitFor()
 })
 
-test('effects: mobile keyboard controls work without storage, even with system motion disabled', async (t) => {
-  const { page } = await visit(t, '/?lang=en', 320, (p) =>
-    p.addInitScript(() => {
-      Object.defineProperty(window, 'localStorage', {
-        get() {
-          throw new DOMException('Blocked', 'SecurityError')
-        },
-      })
-    }),
-  )
-  await page.locator('#stage-news-dialog[open]').getByRole('button', { name: 'Close' }).click()
-  const trigger = page.getByRole('button', { name: 'Effects settings' })
-  await trigger.press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Effects settings' })
-  await dialog.locator('input[value=auto]:focus').waitFor()
-  await page.keyboard.press('ArrowDown')
-  await dialog.locator('input[value=high]:checked').waitFor()
-  assert.match(await dialog.innerText(), /Storage unavailable/)
-  await page.locator('html[data-effects-mode=high][data-effects=low]').waitFor()
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.locator('html[data-effects=high]').waitFor()
-  assert.equal(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
-  await dialog.getByRole('button', { name: 'Close' }).click()
-  await page.locator('[data-effects-toggle]:focus').waitFor()
+test('GitHub replaces effects beside the theme switch; the home CTA remains', async (t) => {
+  const { page } = await visit(t, '/?lang=zh', 1440)
+  for (const path of ['/?lang=zh', '/problems/legendre/?lang=en', '/community/?lang=zh']) {
+    if (path !== '/?lang=zh') await page.goto(base + path)
+    const repo = page.locator('.masthead-actions [data-theme-toggle] + .repository-link')
+    await repo.locator('svg').waitFor()
+    assert.equal(await repo.getAttribute('href'), 'https://github.com/CGandGameEngineLearner/goldbach-proofs')
+    assert.equal(await repo.getAttribute('target'), '_blank')
+    assert.equal(await page.locator('[data-effects-toggle], #effects-dialog, .workspace-join').count(), 0)
+    if (path === '/?lang=zh')
+      assert.equal(await page.locator('.prelude-actions .prelude-link').innerText(), '参与研究')
+    await page.setViewportSize({ width: 320, height: 700 })
+    await repo.waitFor()
+    await repo.focus()
+    assert.ok(
+      await repo.evaluate(
+        (el) => document.activeElement === el && el.getBoundingClientRect().right <= innerWidth,
+      ),
+    )
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
 })
 
 test('effects: atlas retains its selection, zoom and pause while the rendering budget changes', async (t) => {
   let rows
   const { page } = await visit(t, '/?lang=zh#lemmas', 1440, async (p) => {
     await p.emulateMedia({ reducedMotion: 'no-preference' })
-    await p.addInitScript(() => localStorage.setItem('goldbach-effects', 'high'))
     rows = (await mockAtlas(p)).rows
   })
   const canvas = page.locator('.atlas-canvas')
@@ -5361,7 +5317,7 @@ test('effects: atlas retains its selection, zoom and pause while the rendering b
   await page.waitForFunction(hasStreams)
   const layout = await layoutForCanvas(canvas, rows)
   const node = layout.graph.byId.get('L-extra-grh-0')
-  await chooseEffects(page, 'low')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.locator('.rm-visual[data-motion=false]').waitFor()
   assert.equal(await page.evaluate(hasStreams), false)
   const box = await canvas.boundingBox()
@@ -5370,10 +5326,11 @@ test('effects: atlas retains its selection, zoom and pause while the rendering b
   await page.getByRole('button', { name: '放大', exact: true }).click()
   const zoom = await page.locator('.atlas-scale').innerText()
   assert.notEqual(zoom, '100%')
-  await chooseEffects(page, 'balanced')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.locator('.rm-visual[data-motion=true]').waitFor()
   await page.locator('.rm-motion').click()
-  await chooseEffects(page, 'low')
-  await chooseEffects(page, 'high')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.getByRole('button', { name: '开启动效' }).waitFor()
   assert.equal(await page.locator('.atlas-scale').innerText(), zoom)
   assert.equal(await page.locator('.atlas-detail code').innerText(), node.id)

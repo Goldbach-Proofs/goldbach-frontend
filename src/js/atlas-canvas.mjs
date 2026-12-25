@@ -702,11 +702,10 @@ export function mountAtlas(
   // stores change. A still map needs no full-size animation layers.
   function setBudget(level) {
     const still = level === 'low'
-    const balanced = level === 'balanced'
-    const density = still ? 1 : balanced ? Math.min(native, 1.4) : native
-    due = pacer(balanced ? 30 : 120)
-    veilLayer = context(veil, still ? 0 : balanced ? 1 : density)
-    fx = context(particles, still ? 0 : balanced ? 1 : Math.min(density, 1.25))
+    const density = still ? 1 : native
+    due = pacer(120)
+    veilLayer = context(veil, still ? 0 : density)
+    fx = context(particles, still ? 0 : Math.min(density, 1.25))
     if (density === ratio) return false
     ratio = density
     ctx = context(canvas)

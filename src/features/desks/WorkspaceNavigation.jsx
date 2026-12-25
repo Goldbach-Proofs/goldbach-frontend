@@ -14,7 +14,7 @@ import {
   Globe,
   UsersRound,
 } from 'lucide-react'
-import { EffectsControl } from '../../components/EffectsControl'
+import { RepositoryLink } from '../../components/RepositoryLink'
 import { Account } from '../../components/WebContent'
 import { ZhihuScience } from '../../components/ZhihuScience'
 import { lang, tr } from '../../js/config.mjs'
@@ -31,7 +31,6 @@ import '../../css/motion.css'
 import '../../css/transitions.css'
 import '../../css/interactions.css'
 import '../../css/pages.css'
-import { enterAction, leaveAction } from './accents'
 
 const inDesk = route.page === 'desk' && !route.topic
 const sitePages = navigation(lang, inDesk)
@@ -168,7 +167,7 @@ export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
   const showMenu = visiblePanel === 'menu'
   const previousPanel = useRef(null)
   const panelAnimation = useRef(null)
-  const primaryActive = primary.includes(current) || active === 'join' ? current : 'more'
+  const primaryActive = primary.includes(current) ? current : 'more'
   const primaryLine = useMovingLine(primaryActive + '-' + menu)
   const secondaryLine = useMovingLine(current)
   // Remember only this tab's research context. Never persist searches or
@@ -348,17 +347,8 @@ export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
             </a>
             {locale}
             {theme}
-            <EffectsControl />
+            <RepositoryLink />
             {!showcase && <Account />}
-            <a
-              className="workspace-join"
-              onPointerEnter={enterAction}
-              onPointerLeave={leaveAction}
-              aria-current={active === 'join' ? 'page' : undefined}
-              href={pages.join.href}
-            >
-              {pages.join.label}
-            </a>
             <button
               type="button"
               className="workspace-menu"

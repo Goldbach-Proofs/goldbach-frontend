@@ -130,7 +130,7 @@
   .evidence-link:is(:hover,:focus-visible) .external-arrow { translate: 2px -2px }
   .workspace-main .pager-btn:enabled:is([id$="-next"],[id$="-last"]):hover svg { translate:2px 0 }
   .workspace-main .pager-btn:enabled:is([id$="-prev"],[id$="-first"]):hover svg { translate:-2px 0 }
-  .workspace-head :is(button:enabled,.workspace-join):active,
+  .workspace-head :is(button:enabled,.repository-link):active,
   .workspace-panel button:enabled:active,
   .workspace-main :is(.status-form button,.status-caption button,.group-actions button,.task-save button,.pager-btn,.page-controls button,.button):enabled:active,
   .workspace-main .prelude[data-still=false] :is(.prelude-link,.prelude-social,.prelude-controls button:enabled,.home-tools a):active {
@@ -152,9 +152,9 @@
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
   /* A single pass starts from the side the pointer entered. The map CTA
      already has an absolute position, preserve its mobile centering. */
-  .workspace-join, .prelude-actions .prelude-link { position:relative }
-  :is(.workspace-join,.prelude-link)[data-sweep] { overflow:clip }
-  :is(.workspace-join,.prelude-link)[data-sweep]::after {
+  .prelude-actions .prelude-link { position:relative }
+  .prelude-link[data-sweep] { overflow:clip }
+  .prelude-link[data-sweep]::after {
     content:"";
     pointer-events:none;
     position:absolute;
@@ -163,7 +163,7 @@
     background:linear-gradient(90deg,transparent,rgba(255,255,255,.23),transparent);
     animation:action-sweep .42s .09s var(--ease-out) both;
   }
-  :is(.workspace-join,.prelude-link)[data-sweep=back]::after { animation-direction: reverse }
+  .prelude-link[data-sweep=back]::after { animation-direction: reverse }
   @keyframes action-sweep {
     from { transform: translateX(-165%) skewX(-18deg) }
     to { transform: translateX(290%) skewX(-18deg) }

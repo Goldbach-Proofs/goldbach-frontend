@@ -389,7 +389,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
       // Preserve the scroll position and pause setting across quality changes.
       if (level !== previousLevel) {
         previousLevel = level
-        due = pacer(level === 'balanced' ? 50 : 120)
+        due = pacer(120)
         detail = sharpness()
         share = 1
         resized = true

@@ -23,10 +23,9 @@
   width:100%; height:100%; color:var(--body); text-align:center; text-decoration:none; outline:none;
   --lift:calc(var(--card) * .62);
 }
-/* Supersample text on ordinary screens. Balanced mode uses the native
-   resolution, keeping the geometry without allocating 4x the layer pixels. */
+/* Supersample text on ordinary screens. */
 @media (max-resolution:1.9dppx) and (min-width:900px) {
-  :root:not([data-effects=balanced]) .plate {
+  :root .plate {
     position:absolute; left:50%; top:50%; width:var(--card); height:var(--rise);
     margin:calc(var(--rise) / -2) 0 0 calc(var(--card) / -2);
     zoom:2; scale:.5; will-change:transform; --lift:calc(var(--card) * .31);

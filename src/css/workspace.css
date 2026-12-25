@@ -108,14 +108,6 @@
   border-left: 1px solid var(--line);
   padding-left: .5rem;
 }
-.workspace-actions .workspace-join {
-  margin-left: .28rem;
-  padding-inline: .88rem;
-  background: var(--blue);
-  color: var(--btn-primary-ink);
-  border-color: var(--blue);
-}
-.workspace-actions .workspace-join:is(:hover,[aria-current]) { color: var(--btn-primary-ink); background: var(--blue-strong); }
 .workspace-head::after { display: none; }
 .workspace-actions .account-link { flex-shrink: 1; min-width: 4.5rem; max-width: 8.5rem; overflow: hidden; }
 .workspace-actions .account-link:not(:has(img,b)) {
@@ -554,7 +546,6 @@ body:has(.workspace-panel[open]) { overflow: hidden; }
   .workspace-bar .brand .header-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .workspace-bar .brand .wordmark { flex: none; }
   .workspace-actions { gap: 0; }
-  .workspace-actions .workspace-join { display: none; }
   .workspace-actions :is(.find-trigger,.theme-toggle.util-icon,.workspace-menu) { width: 2.5rem; min-height: 2.65rem; padding: .25rem; }
   .workspace-tabs > div { justify-content: space-between; gap: 0 .5rem; min-height: 2.65rem; }
   .workspace-tabs a { min-height: 2.65rem; }

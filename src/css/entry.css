@@ -119,7 +119,6 @@
   .workspace-bar{gap:.3rem}
   .workspace-primary{gap:.85rem}
   .workspace-actions .watch-link svg{display:none}
-  .workspace-actions .workspace-join{margin-left:.1rem;padding-inline:.6rem}
 }
 @media(min-width:801px) and (max-width:1110px){
   .workspace-directory-groups,.workspace-directory-groups section:last-child{grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem 1.45rem}
@@ -160,7 +159,6 @@
 }
 @media(520px < width < 600px){
   .workspace-actions .watch-link svg{display:none}
-  .workspace-actions .workspace-join{margin-left:0;padding-inline:.55rem}
   .workspace-actions{gap:.05rem}
 }
 @media(max-width:520px){
@@ -176,11 +174,14 @@
   .watch-page .workspace-title,.join-page .workspace-title,.group-page .workspace-title{margin-bottom:1.35rem}
   .group-actions :is(a,button){font-size:var(--text-sm)}
 }
+@media(max-width:520px){
+  .workspace-bar .workspace-actions .repository-link.util-icon{width:2.5rem;min-height:2.65rem;border-color:transparent;background:transparent}
+}
 @media(width < 390px){
   .workspace-actions .watch-link span{display:none}
   .workspace-actions .watch-link svg{display:block}
   .workspace-actions .watch-link{width:2.1rem;padding-inline:0}
-  .workspace-bar .workspace-actions :is(.effects-toggle.util-icon,.theme-toggle.util-icon,.find-trigger,.workspace-menu){width:2.1rem}
+  .workspace-bar .workspace-actions :is(.repository-link.util-icon,.theme-toggle.util-icon,.find-trigger,.workspace-menu){width:2.1rem}
 }
 @media(max-width:355px){
   :lang(en) .workspace-bar .brand{font-size:clamp(.74rem,3.7vw,.85rem)}

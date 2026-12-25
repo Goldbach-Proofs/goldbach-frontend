@@ -1,3 +1,4 @@
+import { libraryPath, paperPath } from './ResearchLinks'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motionEnabled, openReading } from '../features/desks/feedback'
@@ -269,6 +270,7 @@ function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
         </>
       )}
       <div className="paper-tools paper-links">
+        {!edit && p.id && <a href={paperPath(p.id)}>{tr('成果详情与引用', 'Details and citation')} ↗</a>}
         {links.map((url) => (
           <a key={url} href={safeLink(url)} target="_blank" rel="noreferrer">
             {url === p.url ? providers[p.source] : url.includes('zenodo.org') ? 'Zenodo' : 'GitHub'} ↗
@@ -870,6 +872,7 @@ export default function Papers() {
           ← {manage ? tr('科研成果', 'Research Results') : tr('返回首页', 'Home')}
         </a>
         <h1>{title}</h1>
+        <a href={libraryPath}>{tr('公开成果目录', 'Public research catalogue')} ↗</a>
         {manage ? (
           <Settings />
         ) : (

@@ -234,6 +234,12 @@ export function mockBackend(base, requests) {
     }
     if (!path.includes('/api/')) return route.continue()
     requests.push(url)
+    if (path === '/api/frontend/papers')
+      return json({
+        papers: [
+          { id: 'github:a/b', title: 'Sample theorem', abstract: 'Research summary', source: 'github' },
+        ],
+      })
     if (path === '/api/frontend/site')
       return json({
         lang: params.get('lang'),

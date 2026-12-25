@@ -1,0 +1,40 @@
+.research-links {
+  margin: 3rem auto;
+  color: var(--body);
+  border-top: 1px solid var(--line);
+  padding-top: 2rem;
+}
+.research-links > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 2rem;
+}
+.research-links h2,
+.research-links h3 {
+  font: 500 1.4rem/1.35 var(--serif);
+  margin: 0.6rem 0 1rem;
+  overflow-wrap: anywhere;
+}
+.research-links h2 {
+  font-size: 2rem;
+  margin-bottom: 1.75rem;
+}
+.research-links a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.research-links a:hover {
+  text-decoration: underline;
+}
+.research-links small {
+  color: var(--orange);
+}
+.research-links p {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}

@@ -404,11 +404,11 @@ html:has(dialog[open]) .to-top { opacity: 0; pointer-events: none; }
   }
   :root:is([data-desk-shift], [data-page-shift])::view-transition { background: var(--paper); pointer-events: none; }
   :root:is([data-desk-shift=open], [data-page-shift=open]) {
-    --arrive: page-open .46s var(--unfold), page-show .17s linear;
-    --leave: page-recede .34s var(--ease-out), page-hide .17s linear;
+    --arrive: page-open .32s var(--unfold), page-show .15s linear;
+    --leave: page-recede .25s var(--ease-out), page-hide .15s linear;
   }
   :root:is([data-desk-shift=return], [data-page-shift=return]) {
-    --arrive: page-resume .36s var(--unfold);
+    --arrive: page-resume .3s var(--unfold);
     --leave: page-fold .27s var(--refold), page-hide .16s linear .11s;
   }
   :root:is([data-desk-shift=next], [data-desk-shift=previous], [data-swap=next], [data-swap=previous]) {
@@ -417,6 +417,11 @@ html:has(dialog[open]) .to-top { opacity: 0; pointer-events: none; }
     --leave: page-exit .2s var(--refold), page-hide .16s linear;
   }
   :root:is([data-desk-shift=previous], [data-swap=previous]) { --side: -1; }
+  /* Only sibling page changes get the shorter slide. Local map swaps
+     still follow the camera's original timing. */
+  :root:is([data-desk-shift=next], [data-desk-shift=previous]) {
+    --arrive: page-enter .28s var(--unfold), page-show .16s linear;
+  }
   :root:is([data-desk-shift], [data-page-shift])::view-transition-new(root) {
     animation: var(--arrive);
     animation-fill-mode: both;

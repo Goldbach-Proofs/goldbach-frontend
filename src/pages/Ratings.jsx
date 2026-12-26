@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { lang, locale, tr } from '../js/config.mjs'
 import { deskPath } from '../js/routes.mjs'
@@ -99,6 +99,145 @@ function RateDialog({ item: active, viewer, onClose }) {
   )
 }
 
+function RatingsSearch({ setQueryText, setPage }) {
+  const [searchInput, setSearchInput] = useState('')
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQueryText(searchInput.trim().slice(0, 200))
+      setPage(1)
+    }, 220)
+    return () => clearTimeout(timer)
+  }, [searchInput, setQueryText, setPage])
+
+  return (
+    <label className="ratings-search-box">
+      <span className="sr-only">{tr('搜索题目', 'Search tasks')}</span>
+      <input
+        type="search"
+        value={searchInput}
+        placeholder={tr('搜索题号、命题描述、路线或来源…', 'Search task ID, statement, route, or source…')}
+        onChange={(e) => setSearchInput(e.target.value)}
+      />
+    </label>
+  )
+}
+
+const RatingsPager = memo(function RatingsPager({ page, totalPages, setPage }) {
+  return (
+    <nav className="table-pager ratings-pager" aria-label={tr('分页导航', 'Pagination')}>
+      <button
+        type="button"
+        className="button"
+        disabled={page <= 1}
+        onClick={() => setPage((p) => Math.max(1, p - 1))}
+      >
+        {tr('上一页', 'Previous')}
+      </button>
+      <label className="pager-jump">
+        <span>{tr('第', 'Page')}</span>
+        <select
+          aria-label={tr('选择页码', 'Select page')}
+          value={page}
+          onChange={(e) => setPage(Number(e.target.value))}
+        >
+          {Array.from({ length: totalPages }, (_, i) => (
+            <option key={i + 1} value={i + 1}>
+              {i + 1} / {totalPages}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className="button"
+        disabled={page >= totalPages}
+        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+      >
+        {tr('下一页', 'Next')}
+      </button>
+    </nav>
+  )
+})
+
+const RatingRow = memo(function RatingRow({ item, authenticated, onRate }) {
+  const info = ratingSummaryBadge(item.rating_summary)
+  const sourceHref = safeLink(item.source)
+  const plain = lang === 'zh' ? item.plain_zh || item.plain_en : item.plain_en || item.plain_zh
+  const taskHref =
+    deskPath(item.desk) + '?lang=' + encodeURIComponent(lang) + '&lemma=' + encodeURIComponent(item.task_id)
+  return (
+    <tr>
+      <td className="col-seq">
+        <span className="rating-seq-num">{item.order_index}</span>
+      </td>
+      <td className="col-task">
+        <div className="rating-task-head">
+          <BattleRatingChip rating={item.battle_rating} showPower />
+          <a className="rating-task-id" href={taskHref}>
+            <code>{item.task_id}</code>
+          </a>
+          <span className="rating-meta-pill">{lang === 'zh' ? item.desk_title_zh : item.desk_title_en}</span>
+          <span className={'rating-status-dot status-' + item.status}>
+            {STATUS_NAMES[lang][item.status] || item.status}
+          </span>
+          <span className="rating-origin-tag">{ORIGIN_NAMES[lang][item.origin] || item.origin}</span>
+        </div>
+        {plain && (
+          <Formula as="p" className="rating-task-plain">
+            {plain}
+          </Formula>
+        )}
+        <div className="rating-task-sub">
+          {item.route_id && <span>{tr(`路线：${item.route_id}`, `Route: ${item.route_id}`)}</span>}
+          {item.source &&
+            (sourceHref ? (
+              <a href={sourceHref} target="_blank" rel="noopener noreferrer">
+                {tr('来源 ↗', 'Source ↗')}
+              </a>
+            ) : (
+              <span>{tr(`来源：${item.source}`, `Source: ${item.source}`)}</span>
+            ))}
+        </div>
+      </td>
+      <td className="col-score">
+        <StarDisplay summary={item.rating_summary} />
+        <div className="rating-split-caption">
+          {info.hasRatings
+            ? tr(
+                `人类 ${info.humanCount}${info.humanAvg !== null ? ` (${info.humanAvg.toFixed(1)}★)` : ''} · AI ${info.aiCount}${info.aiAvg !== null ? ` (${info.aiAvg.toFixed(1)}★)` : ''}`,
+                `Human ${info.humanCount}${info.humanAvg !== null ? ` (${info.humanAvg.toFixed(1)}★)` : ''} · AI ${info.aiCount}${info.aiAvg !== null ? ` (${info.aiAvg.toFixed(1)}★)` : ''}`,
+              )
+            : tr('等待首个评价', 'Awaiting first rating')}
+        </div>
+      </td>
+      <td className="col-label">
+        <RatingLabelChip summary={item.rating_summary} alwaysShow />
+      </td>
+      <td className="col-action">
+        <div className="rating-row-actions">
+          {item.my_rating && (
+            <span className="rating-mine-tag">
+              {tr(`我评了 ${item.my_rating.stars}★`, `You: ${item.my_rating.stars}★`)}
+            </span>
+          )}
+          <button
+            type="button"
+            className={'button' + (item.my_rating ? '' : ' button-primary')}
+            onClick={() => onRate(item)}
+          >
+            {item.my_rating
+              ? tr('修改评价', 'Edit rating')
+              : authenticated
+                ? tr('去打分', 'Rate')
+                : tr('查看 / 打分', 'View / Rate')}
+          </button>
+        </div>
+      </td>
+    </tr>
+  )
+})
+
 export default function Ratings() {
   const site = useFrontend('site')
   const account = useFrontend('account')
@@ -116,18 +255,9 @@ export default function Ratings() {
   const [status, setStatus] = useState('all')
   const [rarity, setRarity] = useState('all')
   const [sort, setSort] = useState('order')
-  const [searchInput, setSearchInput] = useState('')
   const [queryText, setQueryText] = useState('')
   const [page, setPage] = useState(1)
   const [activeItem, setActiveItem] = useState(null)
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setQueryText(searchInput.trim().slice(0, 200))
-      setPage(1)
-    }, 220)
-    return () => clearTimeout(timer)
-  }, [searchInput])
 
   const offset = (page - 1) * PAGE_SIZE
   const boardQuery = useQuery({
@@ -263,18 +393,7 @@ export default function Ratings() {
         </section>
 
         <section className="ratings-controls" aria-label={tr('筛选与排序', 'Filter and sort')}>
-          <label className="ratings-search-box">
-            <span className="sr-only">{tr('搜索题目', 'Search tasks')}</span>
-            <input
-              type="search"
-              value={searchInput}
-              placeholder={tr(
-                '搜索题号、命题描述、路线或来源…',
-                'Search task ID, statement, route, or source…',
-              )}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-          </label>
+          <RatingsSearch setQueryText={setQueryText} setPage={setPage} />
           <select
             aria-label={tr('筛选研究台', 'Filter by desk')}
             value={desk}
@@ -373,132 +492,20 @@ export default function Ratings() {
                     </tr>
                   </thead>
                   <tbody ref={list}>
-                    {data.items.map((item) => {
-                      const info = ratingSummaryBadge(item.rating_summary)
-                      const plain =
-                        lang === 'zh' ? item.plain_zh || item.plain_en : item.plain_en || item.plain_zh
-                      const taskHref =
-                        deskPath(item.desk) +
-                        '?lang=' +
-                        encodeURIComponent(lang) +
-                        '&lemma=' +
-                        encodeURIComponent(item.task_id)
-                      return (
-                        <tr key={item.task_id}>
-                          <td className="col-seq">
-                            <span className="rating-seq-num">{item.order_index}</span>
-                          </td>
-                          <td className="col-task">
-                            <div className="rating-task-head">
-                              <BattleRatingChip rating={item.battle_rating} showPower />
-                              <a className="rating-task-id" href={taskHref}>
-                                <code>{item.task_id}</code>
-                              </a>
-                              <span className="rating-meta-pill">
-                                {lang === 'zh' ? item.desk_title_zh : item.desk_title_en}
-                              </span>
-                              <span className={'rating-status-dot status-' + item.status}>
-                                {STATUS_NAMES[lang][item.status] || item.status}
-                              </span>
-                              <span className="rating-origin-tag">
-                                {ORIGIN_NAMES[lang][item.origin] || item.origin}
-                              </span>
-                            </div>
-                            {plain && (
-                              <Formula as="p" className="rating-task-plain">
-                                {plain}
-                              </Formula>
-                            )}
-                            <div className="rating-task-sub">
-                              {item.route_id && (
-                                <span>{tr(`路线：${item.route_id}`, `Route: ${item.route_id}`)}</span>
-                              )}
-                              {item.source &&
-                                (safeLink(item.source) ? (
-                                  <a href={safeLink(item.source)} target="_blank" rel="noopener noreferrer">
-                                    {tr('来源 ↗', 'Source ↗')}
-                                  </a>
-                                ) : (
-                                  <span>{tr(`来源：${item.source}`, `Source: ${item.source}`)}</span>
-                                ))}
-                            </div>
-                          </td>
-                          <td className="col-score">
-                            <StarDisplay summary={item.rating_summary} />
-                            <div className="rating-split-caption">
-                              {info.hasRatings
-                                ? tr(
-                                    `人类 ${info.humanCount}${info.humanAvg !== null ? ` (${info.humanAvg.toFixed(1)}★)` : ''} · AI ${info.aiCount}${info.aiAvg !== null ? ` (${info.aiAvg.toFixed(1)}★)` : ''}`,
-                                    `Human ${info.humanCount}${info.humanAvg !== null ? ` (${info.humanAvg.toFixed(1)}★)` : ''} · AI ${info.aiCount}${info.aiAvg !== null ? ` (${info.aiAvg.toFixed(1)}★)` : ''}`,
-                                  )
-                                : tr('等待首个评价', 'Awaiting first rating')}
-                            </div>
-                          </td>
-                          <td className="col-label">
-                            <RatingLabelChip summary={item.rating_summary} alwaysShow />
-                          </td>
-                          <td className="col-action">
-                            <div className="rating-row-actions">
-                              {item.my_rating && (
-                                <span className="rating-mine-tag">
-                                  {tr(`我评了 ${item.my_rating.stars}★`, `You: ${item.my_rating.stars}★`)}
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                className={'button' + (item.my_rating ? '' : ' button-primary')}
-                                onClick={() => setActiveItem(item)}
-                              >
-                                {item.my_rating
-                                  ? tr('修改评价', 'Edit rating')
-                                  : viewer?.authenticated
-                                    ? tr('去打分', 'Rate')
-                                    : tr('查看 / 打分', 'View / Rate')}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })}
+                    {data.items.map((item) => (
+                      <RatingRow
+                        key={item.task_id}
+                        item={item}
+                        authenticated={viewer?.authenticated}
+                        onRate={setActiveItem}
+                      />
+                    ))}
                   </tbody>
                 </table>
               </div>
             )}
 
-            {totalPages > 1 && (
-              <nav className="table-pager ratings-pager" aria-label={tr('分页导航', 'Pagination')}>
-                <button
-                  type="button"
-                  className="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  {tr('上一页', 'Previous')}
-                </button>
-                <label className="pager-jump">
-                  <span>{tr('第', 'Page')}</span>
-                  <select
-                    aria-label={tr('选择页码', 'Select page')}
-                    value={page}
-                    onChange={(e) => setPage(Number(e.target.value))}
-                  >
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>
-                        {n} / {totalPages}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  {tr('下一页', 'Next')}
-                </button>
-              </nav>
-            )}
+            {totalPages > 1 && <RatingsPager page={page} totalPages={totalPages} setPage={setPage} />}
           </section>
         )}
       </main>

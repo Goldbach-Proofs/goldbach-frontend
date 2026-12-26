@@ -1,8 +1,24 @@
 import { ResearchLinks } from './ResearchLinks'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ArrowRight, ListFilter } from 'lucide-react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  ArrowUpRight,
+  ArrowRight,
+  ChevronDown,
+  Globe,
+  HeartHandshake,
+  ListFilter,
+  Trophy,
+} from 'lucide-react'
 import { Navigation } from '../components/Navigation'
-import { useDesk } from '../features/desks/useDesk'
+import { useDeskProfile } from '../features/desks/useDesk'
+import {
+  Prelude,
+  Leaderboards,
+  Donations,
+  ResearchMap,
+  sections,
+  prepareHome,
+} from '../features/desks/chunks'
 import { CreditsLine, OriginNote, Presence } from '../components/WebContent'
 import { Wall } from '../components/OrganizationWall'
 import proveLogo from '../components/prove2me.svg?no-inline'
@@ -21,6 +37,7 @@ import { initClickTracker, initDesktopChrome, initPromptControls } from '../js/c
 import { renderMathIn } from '../js/latex.mjs'
 import { safeLink } from '../js/frontend.mjs'
 import { useOverview, useTitle } from '../hooks'
+import { validRankings } from '../api/overview'
 import { deskSection, libraryHash, navigation } from '../features/desks/workspace.mjs'
 import { lightBorder, clearBorder } from '../features/desks/accents'
 import { useChangeMark, useReadingMarks, backToTop } from '../features/desks/feedback'
@@ -28,46 +45,23 @@ import { useLocation, useSectionFocus, restoringPosition } from '../features/des
 import '../css/prelude.css'
 import '../css/home-community.css'
 
-// The introduction can render independently of the boards below it.
-const chunks = {
-  top: () => import('../features/desks/GoldbachPrelude'),
-  status: () => import('../features/desks/TaskStatus'),
-  library: () => import('../features/desks/Library'),
-  lemmas: () => import('../components/Research'),
-  community: () => import('../components/Records'),
-  records: () => import('../components/Records'),
-  rankings: () => import('../components/Rankings'),
-  'site-rankings': () => import('../components/Rankings'),
-  donations: () => import('../components/Donations'),
-}
-const fetched = {}
-const fetchSection = (id) => chunks[id]().then((module) => (fetched[id] = module))
-// React waits a beat for any promise, and shows the waiting state meanwhile.
-// Answer at once if the code is there, so that the section opens complete.
-const load = (id, name) =>
-  lazy(() => {
-    const pick = (module) => ({ default: module[name] })
-    return fetched[id] ? { then: (done) => done(pick(fetched[id])) } : fetchSection(id).then(pick)
-  })
-const TaskStatus = load('status', 'default')
-const Library = load('library', 'Library')
-const Research = load('lemmas', 'Research')
-const Community = load('community', 'Community')
-const Records = load('records', 'Records')
-const Rankings = load('rankings', 'Rankings')
-const SiteRankings = load('site-rankings', 'SiteRankings')
-const Donations = load('donations', 'Donations')
-const GoldbachPrelude = load('top', 'GoldbachPrelude')
 const pages = navigation(lang, true)
+const Inline = ({ children }) => children({})
 
 // Pointing at a link fetches the code of its section, never any data, so that
 // the page is ready to move when the link is pressed.
 function prepare(event) {
   const link = event.target.closest?.('a[href*="#"]')
-  if (link?.pathname !== location.pathname || link.host !== location.host) return
+  if (link?.pathname !== location.pathname || link.origin !== location.origin) return
+  if (
+    navigator.connection?.saveData ||
+    (event.relatedTarget instanceof Node && link.contains(event.relatedTarget))
+  )
+    return
   const section = deskSection(link.hash, link.search)
-  if (chunks[section]) fetchSection(section).catch(() => {})
-  if (section === 'lemmas') import('../components/ResearchMap').catch(() => {})
+  if (section === 'top') prepareHome(link.hash)
+  else sections[section]?.preload()
+  if (section === 'lemmas') ResearchMap.preload()
 }
 
 // Later on, the rest follows in quiet moments: about 30 KB for all sections,
@@ -76,10 +70,10 @@ function prepareAll() {
   let stopped = !!navigator.connection?.saveData
   const quiet = () => new Promise((run) => (window.requestIdleCallback ?? setTimeout)(run))
   const timer = setTimeout(async () => {
-    for (const id in chunks) {
+    for (const part of new Set([Prelude, ...Object.values(sections), Leaderboards, Donations])) {
       await quiet()
       if (stopped) return
-      await fetchSection(id).catch(() => {})
+      await part.preload()
     }
   }, 2000)
   return () => {
@@ -109,6 +103,67 @@ function DigestCount({ id, value, label, to }) {
     </a>
   )
 }
+function ProofMeshLink() {
+  return (
+    <div className="home-proofmesh">
+      <a href="https://proofmesh.goldbach.tech/" target="_blank" rel="noopener noreferrer">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <path
+            d="M20 3 35 12v16l-15 9-15-9V12zM5 12l15 9 15-9M20 3v34M5 28l15-7 15 7"
+            stroke="currentColor"
+            strokeWidth="1.35"
+          />
+          <g fill="currentColor">
+            <circle cx="20" cy="3" r="2.6" />
+            <circle cx="5" cy="28" r="2.6" />
+            <circle cx="35" cy="28" r="2.6" />
+          </g>
+          <circle cx="20" cy="21" r="4" fill="var(--gold-text)" />
+        </svg>
+        <span className="mesh-name">
+          <strong>ProofMesh</strong>
+          <span>{tr('分布式证明协作平台', 'Distributed proof collaboration')}</span>
+        </span>
+        <span className="mesh-go">
+          {tr('访问首页', 'Visit site')} <ArrowUpRight size={17} aria-hidden />
+        </span>
+      </a>
+    </div>
+  )
+}
+
+// Keep link targets available even when the lazy boards and their feeds are unmounted.
+function HomeBoard({ id, icon: Icon, hash, children }) {
+  const target = hash === '#' + id || (id === 'rankings' && hash === '#share-card')
+  const [open, setOpen] = useState(target)
+  useLayoutEffect(() => {
+    if (target) setOpen(true)
+  }, [target, hash])
+  const title = id + '-title'
+  const body = id + '-body'
+  return (
+    <section className="home-board" id={id} aria-labelledby={title}>
+      <h2>
+        <button
+          type="button"
+          className="home-board-toggle"
+          aria-expanded={open}
+          aria-controls={body}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon size={21} aria-hidden />
+          <span id={title}>{pages[id].label}</span>
+          <small>{pages[id].hint}</small>
+          <ChevronDown className="board-chevron" size={18} aria-hidden />
+        </button>
+      </h2>
+      <div id={body} hidden={!open}>
+        {open && children}
+      </div>
+    </section>
+  )
+}
+
 function Landing({ query, profile, site, hash }) {
   const { data } = query
   const active = useChangeMark(data?.desk?.active)
@@ -124,37 +179,46 @@ function Landing({ query, profile, site, hash }) {
   const counts = data && { ...data.counts, unverified: data.counts.published - data.counts.accepted }
   return (
     <>
-      <Suspense
+      <Prelude
         fallback={
           <div className="prelude-pending">
             <Loading />
           </div>
         }
       >
-        <GoldbachPrelude data={data} hash={hash} credits={site.data?.credits} />
-      </Suspense>
+        {({ GoldbachPrelude }) => <GoldbachPrelude data={data} hash={hash} credits={site.data?.credits} />}
+      </Prelude>
+      <ProofMeshLink />
       <div className="home-boards">
-        <ModuleBoundary version={data} retry={query.refetch} label={strings.rankingsUnavailable}>
-          <Suspense fallback={<Loading fill="rows" />}>
-            <DeskRankings query={query} profile={profile} />
-          </Suspense>
-        </ModuleBoundary>
-        <ModuleBoundary version={data} label={strings.rankingsUnavailable}>
-          <Suspense fallback={<Loading fill="rows" />}>
-            <SiteRankings />
-          </Suspense>
-        </ModuleBoundary>
-        <ModuleBoundary version={site.data} retry={site.refetch}>
-          <Suspense fallback={<Loading />}>
+        <HomeBoard id="rankings" hash={hash} icon={Trophy}>
+          <ModuleBoundary version={data} retry={query.refetch} label={strings.rankingsUnavailable}>
+            <Leaderboards fallback={<Loading fill="rows" />}>
+              {({ Rankings }) => <DeskRankings Rankings={Rankings} query={query} profile={profile} />}
+            </Leaderboards>
+          </ModuleBoundary>
+        </HomeBoard>
+        <HomeBoard id="site-rankings" hash={hash} icon={Globe}>
+          <ModuleBoundary version={data} label={strings.rankingsUnavailable}>
+            <Leaderboards fallback={<Loading fill="rows" />}>
+              {({ SiteRankings }) => <SiteRankings embedded />}
+            </Leaderboards>
+          </ModuleBoundary>
+        </HomeBoard>
+        <HomeBoard id="donations" hash={hash} icon={HeartHandshake}>
+          <ModuleBoundary version={site.data} retry={site.refetch}>
             {site.data?.donations ? (
-              <Donations labels={site.data.donations} />
+              <Donations fallback={<Loading />}>
+                {({ Donations: DonationBoard }) => <DonationBoard embedded labels={site.data.donations} />}
+              </Donations>
             ) : site.isError ? (
               <Failure query={site} />
-            ) : hash === '#donations' && site.data ? (
-              <p id="donations">{tr('暂未公布捐赠记录。', 'No donation records published yet.')}</p>
-            ) : null}
-          </Suspense>
-        </ModuleBoundary>
+            ) : site.data ? (
+              <p>{tr('暂未公布捐赠记录。', 'No donation records published yet.')}</p>
+            ) : (
+              <Loading />
+            )}
+          </ModuleBoundary>
+        </HomeBoard>
       </div>
       <section className="home-digest" id="research-overview" aria-labelledby="digest-title">
         <div className="digest-heading">
@@ -379,9 +443,10 @@ function About() {
   )
 }
 
-function DeskRankings({ query, profile }) {
-  const ready = Boolean(query.data?.desk?.rankings?.contributors != null)
+function DeskRankings({ Rankings, query, profile }) {
+  const ready = !query.data || validRankings(query.data.desk?.rankings)
   useEffect(() => {
+    if (!ready) return
     let disposed = false
     let cleanup
     import('../js/share-card.js').then(({ initShareCard }) => {
@@ -394,7 +459,14 @@ function DeskRankings({ query, profile }) {
   }, [ready])
   return (
     <>
-      <Rankings prompt={profile.prompt} data={query.data?.desk} failed={query.isError} query={query} />
+      <Rankings
+        embedded
+        cumulative={new URLSearchParams(location.search).get('ranking') === 'all_time'}
+        prompt={profile.prompt}
+        data={query.data?.desk}
+        failed={query.isError}
+        query={query}
+      />
       <ShareDialog />
     </>
   )
@@ -420,11 +492,12 @@ function LoadingSection({ section }) {
   )
 }
 
-function DeskView({ section, hash, query, site, profile, graph }) {
+function DeskView({ section, hash, query, site, profile, graph, components }) {
   // Restore anchors after the selected view has actually mounted.
   useSectionFocus(section, hash)
   useReadingMarks(section)
   const { data } = query
+  const { default: TaskStatus, Library, Research, Community, Records } = components
   switch (section) {
     case 'top':
       return <Landing query={query} profile={profile} site={site} hash={hash} />
@@ -510,6 +583,7 @@ function View({ section, children }) {
     () => section !== 'top' && (document.documentElement.dataset.deskShift || 'open'),
   )
   useEffect(() => {
+    if (!entry) return
     let timer
     const finish = () => {
       const moving = view.current.getAnimations?.({ subtree: true })
@@ -519,7 +593,7 @@ function View({ section, children }) {
     const wait = (time) => (timer = setTimeout(finish, time))
     wait(1200)
     return () => clearTimeout(timer)
-  }, [])
+  }, [entry])
   return (
     <div ref={view} className="workspace-view" data-entry={entry || undefined}>
       {children}
@@ -529,7 +603,7 @@ function View({ section, children }) {
 
 // Keep the same live counters mounted through every navigation. Presence
 // binds once to these four slots and runs one shared refresh per tab.
-function WorkspaceEnd({ home, site }) {
+const WorkspaceEnd = memo(function WorkspaceEnd({ home, site }) {
   const groups = site?.groups ?? []
   return (
     <>
@@ -558,14 +632,15 @@ function WorkspaceEnd({ home, site }) {
       )}
     </>
   )
-}
+})
 
-export default function Workspace() {
-  const { site, profile, desk } = useDesk()
+export default function Workspace({ site, desk }) {
+  const profile = useDeskProfile(desk.data)
   const graph = useRef(null)
   const url = new URL(useLocation())
   const hash = url.hash
   const section = deskSection(hash, url.search, site.data?.walls)
+  const Section = sections[section] ?? Inline
   const query = useOverview(
     ['top', 'lemmas', 'library', 'status', 'records', 'community', 'join'].includes(section),
   )
@@ -610,16 +685,19 @@ export default function Workspace() {
               section,
             ) && <h1 className="sr-only">{pages[section].label}</h1>}
           <ModuleBoundary version={data} retry={query.refetch}>
-            <Suspense fallback={<LoadingSection section={section} />}>
-              <DeskView
-                section={section}
-                hash={hash}
-                site={site}
-                profile={profile}
-                query={query}
-                graph={graph}
-              />
-            </Suspense>
+            <Section fallback={<LoadingSection section={section} />}>
+              {(components) => (
+                <DeskView
+                  components={components}
+                  section={section}
+                  hash={hash}
+                  site={site}
+                  profile={profile}
+                  query={query}
+                  graph={graph}
+                />
+              )}
+            </Section>
           </ModuleBoundary>
           {query.isError &&
             ['top', 'community', 'library', 'records', 'lemmas', 'status'].includes(section) && (

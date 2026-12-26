@@ -1,7 +1,7 @@
 import { lang, repository, tr } from '../js/config.mjs'
 import { deskPath } from '../js/routes.mjs'
 import { formulaText } from '../js/frontend.mjs'
-import { useFrontend, useTitle } from '../hooks'
+import { useTitle } from '../hooks'
 import { CommunityBand } from '../components/WebContent'
 import { Navigation } from '../components/Navigation'
 import { Failure, Formula, Loading } from '../components/Common'
@@ -9,9 +9,7 @@ import { getDeskTitle } from '../features/desks/profile'
 import { DeskTitle } from '../features/desks/DeskTitle'
 import { useListChange } from '../features/desks/feedback'
 
-export default function Directory() {
-  const site = useFrontend('site')
-  const problems = useFrontend('problems')
+export default function Directory({ site, problems }) {
   const list = useListChange(problems.data ? 1 : null)
   const heading = tr('更多猜想', 'Research problems')
   const platform = tr('数学猜想协作平台', 'Open Conjecture Platform')

@@ -29,7 +29,8 @@ import leo from './leo-de-moura.jpg'
 import hua from './Hua_Luogeng_1956-color.webp'
 import chen from './Chen_Jingrun-color.webp'
 import chenReading from './chen-reading-color.webp'
-import { chapters, captionAt, followScroll, routePreview } from './prelude.mjs'
+import { chapters, captionAt, followScroll, readingOffset, routePreview, scrollProgress } from './prelude.mjs'
+import '../../css/prelude-scroll.css'
 
 const steps = tr(
   ['猜想', '华罗庚的讨论班', '陈景润的七年', '徐迟笔下的陈景润', 'AI 与 Lean', '研究路线'],
@@ -51,7 +52,7 @@ function Reportage() {
     <article className="reportage">
       <figure className="reportage-portrait">
         <img
-          src={chenReading}
+          data-photo={chenReading}
           width="1431"
           height="1099"
           alt={tr('陈景润在书架前翻阅书籍', 'Chen Jingrun reading at a desk in front of bookshelves')}
@@ -99,6 +100,8 @@ function Reportage() {
 const archive = [
   {
     photo: hua,
+    width: 1152,
+    height: 1366,
     credit: tr('华罗庚，1956 年 · 牛畏予摄', 'Hua Luogeng, 1956 · Niu Weiyu'),
     file: 'Hua_Luogeng_1956.jpg',
     years: '1953 — 1956',
@@ -116,6 +119,8 @@ const archive = [
   },
   {
     photo: chen,
+    width: 1080,
+    height: 1457,
     credit: tr('青年陈景润，1960 年 · 摄影者不详', 'Chen Jingrun, 1960 · Photographer unknown'),
     file: 'Chen_Jingrun.jpg',
     years: '1966 — 1973',
@@ -137,7 +142,14 @@ function HistoryFrame({ entry }) {
   return (
     <article className="history-frame">
       <figure>
-        <img src={entry.photo} alt={entry.credit} decoding="async" fetchPriority="low" />
+        <img
+          data-photo={entry.photo}
+          width={entry.width}
+          height={entry.height}
+          alt={entry.credit}
+          decoding="async"
+          fetchPriority="low"
+        />
         <figcaption>
           <a href={'https://commons.wikimedia.org/wiki/File:' + entry.file} target="_blank" rel="noopener">
             {entry.credit}
@@ -164,7 +176,7 @@ function VerificationStory({ counts }) {
     <article className="verification-story">
       <figure>
         <img
-          src={leo}
+          data-photo={leo}
           alt="Leonardo de Moura"
           width="600"
           height="600"
@@ -335,6 +347,7 @@ export function GoldbachPrelude({ data, hash, credits }) {
   }, [data])
   const renderState = useRef({})
   const go = (index) => driver.current?.go(index)
+  const prepare = (index) => driver.current?.preparePhoto(index)
   useLayoutEffect(() => {
     renderState.current = { model, still, highlighted, level }
     driver.current?.refresh()
@@ -348,12 +361,32 @@ export function GoldbachPrelude({ data, hash, credits }) {
     const stage = canvas.parentElement
     const copy = stage.querySelector('.prelude-opening .prelude-copy')
     const scenes = stage.querySelectorAll('.prelude-scene')
+    // All chapters occupy the same viewport, so loading="lazy" alone would
+    // fetch every portrait. Give each mounted image its URL once, and decode
+    // the actual element ahead of the cut instead of creating a second Image.
+    const photos = Array.from(scenes, (scene) => scene.querySelector('img[data-photo]'))
+    function preparePhoto(index, selected = false) {
+      const image = photos[index]
+      if (!image || (!selected && navigator.connection?.saveData)) return
+      if (selected) image.fetchPriority = 'high'
+      if (image.hasAttribute('src')) return
+      image.src = image.dataset.photo
+      // A cancelled decode on unmount must not affect navigation. Native
+      // painting and alt text still work when decode is not available.
+      image.decode?.().catch(() => {})
+    }
+    const articles = Array.from(scenes, (scene) => scene.querySelector('article'))
+    const offsets = Array.from(scenes, (scene) =>
+      scene.querySelector('.history-script,.reportage-copy,.verification-copy'),
+    )
+    const buttons = sticky.querySelectorAll('.prelude-nav button')
     const bar = sticky.querySelector('.prelude-progress')
-    const sky = createSky(canvas)
-    stage.toggleAttribute('data-no-sky', !sky)
+    // A deep link to a board starts below the introduction. Wait for its
+    // first intersection before allocating the particle and raster caches.
+    let sky
     const photo = stage.querySelector('.field-photo')
     let frame = 0,
-      active = true,
+      active = false,
       resized = true,
       moved = true,
       clock = 0,
@@ -362,10 +395,12 @@ export function GoldbachPrelude({ data, hash, credits }) {
       step = 0,
       progress = 0,
       position = 0,
-      pinned = false,
+      heldAt,
+      skyVisible = false,
       jump = true
     let top = 0,
-      travel = 0,
+      travel,
+      extra = [],
       previousModel,
       previousLevel,
       due,
@@ -385,6 +420,10 @@ export function GoldbachPrelude({ data, hash, credits }) {
     function draw(time) {
       frame = 0
       if (!active || document.hidden) return
+      if (sky === undefined) {
+        sky = createSky(canvas)
+        stage.toggleAttribute('data-no-sky', !sky)
+      }
       const { model, still, level } = renderState.current
       // Preserve the scroll position and pause setting across quality changes.
       if (level !== previousLevel) {
@@ -394,27 +433,37 @@ export function GoldbachPrelude({ data, hash, credits }) {
         share = 1
         resized = true
       }
-      const animate = !!sky && !still
+      const animate = !still
       if (animate && !due(time) && !moved && !resized) {
         wake()
         return
       }
-      const wanted = animate ? detail(time) : share
+      const wanted = animate && skyVisible ? detail(time) : share
       if (resized || wanted !== share || model !== previousModel) {
         share = wanted
         top = parseFloat(getComputedStyle(sticky).top) || 0
-        travel = block.offsetHeight - sticky.offsetHeight
+        const distance = block.offsetHeight - sticky.offsetHeight
+        // Changing the motion preference or rotating the device must never
+        // scroll the page. Keep a manually selected frame until the next move.
+        if (travel <= 1 && distance > 1 && step) heldAt = window.scrollY
+        travel = distance
         sky?.resize(model, share, level)
         previousModel = model
         resized = false
       }
-      const next = !moved
-        ? progress
-        : travel > 1
-          ? Math.max(0, Math.min(1, (top - block.getBoundingClientRect().top) / travel))
-          : chapters[step]
-      progress = next
-      if (moved) pinned = window.scrollY <= travel + 1
+      if (moved) {
+        if (heldAt !== window.scrollY) heldAt = undefined
+        progress = scrollProgress(top - block.getBoundingClientRect().top, heldAt == null ? travel : 0, step)
+        if (
+          !step &&
+          travel > 1 &&
+          window.scrollY > 0 &&
+          progress < chapters[1] &&
+          !navigator.connection?.saveData
+        ) {
+          preparePhoto(1)
+        }
+      }
       const elapsed = Math.min(time - last, 70)
       // The sky, caption and progress rail use a single reversible playhead.
       // Pausing freezes the sky's clock but still allows manual scrubbing.
@@ -423,38 +472,57 @@ export function GoldbachPrelude({ data, hash, credits }) {
         jump = false
         const caption = captionAt(position)
         if (step !== caption.chapter) {
+          const direction = Math.sign(caption.chapter - step)
           step = caption.chapter
+          preparePhoto(step, true)
+          if (travel > 1 && !navigator.connection?.saveData) preparePhoto(step + direction)
+          sticky.style.setProperty('--chapter-extra', extra[step] + 'px')
           setChapter(step)
         }
         const scene = scenes[step]
-        // A reader may stop anywhere in the quotation. Never leave the sky
-        // showing through the text or disable its reading link mid-scroll.
-        const reading = scene.classList.contains('prelude-reportage')
-        scene.style.opacity = reading ? '1' : String(caption.opacity)
-        scene.style.translate = !reading && caption.y ? '0 ' + caption.y + 'px' : ''
-        // Keep faded controls out of the tab order. The rail stays usable.
-        stage.toggleAttribute('inert', !reading && caption.opacity < 0.15)
+        scene.style.opacity = String(caption.opacity)
+        scene.style.translate = caption.y ? '0 ' + caption.y + 'px' : ''
+        offsets[step]?.style.setProperty('--reading-offset', readingOffset(position, step) + 'px')
+        // Only move keyboard focus if its own control is about to disappear.
+        const focused = document.activeElement
+        const faded = caption.opacity < 0.15
+        if (
+          stage.contains(focused) &&
+          (faded || !scene.contains(focused)) &&
+          focused.matches(':focus-visible')
+        ) {
+          buttons[step].focus({ preventScroll: true })
+        }
+        stage.toggleAttribute('inert', faded)
+        skyVisible = !!sky && (caption.opacity < 1 || step === routeChapter)
         // Set on the bar itself. Any higher and everything below is restyled.
         bar.style.setProperty('--journey', String(position))
       }
       if (animate) clock += elapsed * 0.001
       last = time
-      // The photograph covers the sky until the first scroll. Let the canvas rest.
-      if (position > 0) sky?.draw(position, clock, renderState.current.highlighted, animate)
+      // The opening photo and reading plates cover the canvas completely.
+      if (skyVisible) sky.draw(position, clock, renderState.current.highlighted, animate)
       moved = false
-      if (animate && (position > 0 || progress > 0)) wake()
+      if (animate && (skyVisible || position !== progress)) wake()
     }
     function go(index, instant = false) {
       if (index < 0 || index >= chapters.length) return
+      preparePhoto(index, true)
+      heldAt = undefined
       jump = instant || renderState.current.still
       if (resized) {
         top = parseFloat(getComputedStyle(sticky).top) || 0
         travel = block.offsetHeight - sticky.offsetHeight
       }
       if (travel <= 1) {
-        if (instant) window.scrollTo({ top: 0, behavior: 'instant' })
+        sticky.style.setProperty('--chapter-extra', extra[index] + 'px')
         step = index
         setChapter(index)
+        // An explicit choice on a short screen can place the new heading
+        // above the viewport. Reveal it without scrolling a nested element.
+        if (instant || block.getBoundingClientRect().top < 0) {
+          window.scrollTo({ top: 0, behavior: jump ? 'instant' : 'smooth' })
+        }
         scroll()
         return
       }
@@ -466,39 +534,43 @@ export function GoldbachPrelude({ data, hash, credits }) {
     }
     // On narrow or short screens the full introduction can be taller than
     // its slot. Scroll the excess with the document before pinning the sky.
-    const fitIntro = () => {
+    const fitContent = () => {
       const photoHeight = getComputedStyle(photo).position === 'absolute' ? 0 : photo.offsetHeight
-      const extra = Math.max(0, copy.offsetHeight + photoHeight + 36 - stage.clientHeight)
-      sticky.style.setProperty('--intro-extra', extra + 'px')
+      const height = stage.clientHeight
+      const intro = Math.max(0, copy.offsetHeight + photoHeight + 36 - height)
+      extra = articles.map((article) => (article ? Math.max(0, article.offsetHeight - height) : 0))
+      sticky.style.setProperty('--intro-extra', intro + 'px')
+      sticky.style.setProperty('--chapter-extra', extra[step] + 'px')
+      block.toggleAttribute(
+        'data-long-read',
+        extra.some((value) => value > 1),
+      )
     }
-    fitIntro()
+    // The first observation runs after layout, before paint. Reading the
+    // entire stage in the mount effect forces an extra synchronous layout.
     const resize = new ResizeObserver(() => {
-      fitIntro()
-      // Reduced motion or a short viewport removes the scroll track in CSS.
-      // Preserve the displayed chapter across that change. Use the previous
-      // position because the shorter page may have already clamped scrollY.
+      fitContent()
+      block.toggleAttribute('data-fitted', true)
       measure()
-      if (!active || !pinned || !step) return
-      const hadTrack = travel > 1
-      const hasTrack = block.offsetHeight - sticky.offsetHeight > 1
-      if (hadTrack !== hasTrack) go(step, true)
     })
     resize.observe(block)
     resize.observe(sticky)
     resize.observe(canvas)
     resize.observe(copy)
     resize.observe(photo)
+    for (const article of articles) if (article) resize.observe(article)
     const style = new MutationObserver(measure)
     style.observe(root, { attributes: true, attributeFilter: ['data-theme', 'style'] })
     const visibility = new IntersectionObserver(([entry]) => {
       active = entry.isIntersecting
+      jump = true
       if (active) measure()
     })
     visibility.observe(block)
     window.addEventListener('scroll', scroll, { passive: true })
     window.addEventListener('resize', measure)
     document.addEventListener('visibilitychange', scroll)
-    driver.current = { go, refresh: scroll }
+    driver.current = { go, preparePhoto, refresh: scroll }
     measure()
     return () => {
       resize.disconnect()
@@ -512,10 +584,13 @@ export function GoldbachPrelude({ data, hash, credits }) {
     }
   }, [])
 
+  const previousHash = useRef(hash)
   useLayoutEffect(() => {
+    const changed = previousHash.current !== hash
+    previousHash.current = hash
     if (hash !== '#try' && hash !== '#top' && hash !== '') return
     const reveal = () => driver.current?.go(0, true)
-    if (!restoringPosition() || matchMedia('(prefers-reduced-motion: reduce)').matches) reveal()
+    if (changed && !restoringPosition()) reveal()
     window.addEventListener('goldbach:revisit', reveal)
     return () => window.removeEventListener('goldbach:revisit', reveal)
   }, [hash])
@@ -648,6 +723,8 @@ export function GoldbachPrelude({ data, hash, credits }) {
               <button
                 key={i}
                 type="button"
+                onPointerEnter={() => prepare(i)}
+                onFocus={() => prepare(i)}
                 onClick={() => go(i)}
                 aria-current={chapter === i ? 'step' : undefined}
                 aria-label={label}

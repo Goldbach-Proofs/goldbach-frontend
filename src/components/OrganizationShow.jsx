@@ -99,7 +99,9 @@ function useStage(ref) {
     const check = () => patch({ visible: inView && !document.hidden })
     const near = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) patch({ near: true })
+        if (!entry.isIntersecting) return
+        near.disconnect()
+        patch({ near: true })
       },
       { rootMargin: '500px 0px' },
     )
@@ -139,10 +141,15 @@ function useGauge(stage, shape) {
   const [size, setSize] = useState(null)
   useLayoutEffect(() => {
     const el = stage.current
+    const gauge = el.querySelector('.show-gauge')
+    let pageWidth
     const measure = () => {
       // The body leaves out the room kept for a scroll bar.
-      el.style.setProperty('--page', document.body.clientWidth + 'px')
-      const gauge = el.querySelector('.show-gauge')
+      const width = document.body.clientWidth
+      if (width !== pageWidth) {
+        pageWidth = width
+        el.style.setProperty('--page', width + 'px')
+      }
       const next = {
         width: el.clientWidth,
         height: el.clientHeight,
@@ -237,7 +244,13 @@ export function Dome({ items, kind, label, paused, control }) {
     else engine.current.freeze()
   }, [visible, playing, shape])
 
-  const lines = useMemo(() => shape && domeLines(shape, size.width, size.height), [shape, size])
+  // Keep the SVG in place for the entrance transition, but defer its paths
+  // until the wall approaches the viewport. Seat changes reuse both strings.
+  const lines = useMemo(() => {
+    if (!near || !shape) return null
+    const { meridians, parallels } = domeLines(shape, size.width, size.height)
+    return { meridians: meridians.join(''), parallels: parallels.join('') }
+  }, [near, shape, size])
   const rowOf = (target) =>
     [...stage.current.querySelectorAll('.dome-ring')].findIndex((ring) => ring.contains(target))
   function focusSeat(row, place) {
@@ -301,10 +314,10 @@ export function Dome({ items, kind, label, paused, control }) {
       }}
     >
       <Gauge />
-      {lines && (
+      {shape && (
         <svg className="dome-lines" aria-hidden width={size.width} height={size.height}>
-          <path className="dome-meridians" d={lines.meridians.join('')} />
-          <path className="dome-parallels" d={lines.parallels.join('')} />
+          <path className="dome-meridians" d={lines?.meridians} />
+          <path className="dome-parallels" d={lines?.parallels} />
         </svg>
       )}
       {shape && (
@@ -331,7 +344,7 @@ export function Dome({ items, kind, label, paused, control }) {
 }
 
 const orbitSeats = 15
-export function Orbit({ items, kind, label, paused, control, onFront }) {
+export const Orbit = memo(function Orbit({ items, kind, label, paused, control, onFront }) {
   const count = Math.min(items.length, orbitSeats)
   const stage = useRef(null)
   const { near, visible, arrival } = useStage(stage)
@@ -372,7 +385,7 @@ export function Orbit({ items, kind, label, paused, control, onFront }) {
     return () => clearInterval(timer)
   }, [playing, shape, front])
   useEffect(() => onFront(wrap(front, items.length)), [front, items.length])
-  const lines = useMemo(() => shape && orbitLines(shape, size), [shape, size])
+  const lines = useMemo(() => (near && shape ? orbitLines(shape, size) : null), [near, shape, size])
 
   return (
     <div
@@ -404,10 +417,10 @@ export function Orbit({ items, kind, label, paused, control, onFront }) {
       }}
     >
       <Gauge />
-      {lines && (
+      {shape && (
         <svg className="orbit-lines" aria-hidden width={size.width} height={size.height}>
-          <path className="orbit-ticks" d={lines.ticks} />
-          <path className="orbit-rings" d={lines.rings} />
+          <path className="orbit-ticks" d={lines?.ticks} />
+          <path className="orbit-rings" d={lines?.rings} />
         </svg>
       )}
       {shape && (
@@ -438,4 +451,4 @@ export function Orbit({ items, kind, label, paused, control, onFront }) {
       )}
     </div>
   )
-}
+})

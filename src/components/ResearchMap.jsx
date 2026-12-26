@@ -1,13 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Atom,
   ArrowRight,
@@ -39,7 +30,9 @@ import { useDebounced, useTaskPage } from '../hooks'
 import { swap } from '../features/desks/feedback'
 import { Failure, Formula, Loading } from './Common'
 
-const ClassicMap = lazy(() => import('./ClassicMap'))
+import { moduleSlot } from './ModuleSlot'
+
+const Classic = moduleSlot(() => import('./ClassicMap'))
 const pageSize = 6
 const branchSize = 3
 const routeName = (track) => track.title[lang] || track.id
@@ -363,9 +356,10 @@ export default function MapBoard({
     }
   }, [full])
 
+  const { tracks, route_counts } = overview
   const model = useMemo(
-    () => researchMap(overview, programs, profile.routes),
-    [overview, programs, profile.routes],
+    () => researchMap({ tracks, route_counts }, programs, profile.routes),
+    [tracks, route_counts, programs, profile.routes],
   )
   const visible = useMemo(() => {
     const list = filterRoutes(model.tracks, { program, state, query, lang })
@@ -653,26 +647,28 @@ export default function MapBoard({
             )}
             <MapVisual motion={motion} key={view}>
               {classic ? (
-                <Suspense fallback={<Loading />}>
-                  <ClassicMap
-                    filters={filters}
-                    model={model}
-                    visible={visible}
-                    programs={programs}
-                    program={program}
-                    select={(field) => {
-                      select(field)
-                      focusRoute(null)
-                    }}
-                    title={profile.title}
-                    total={overview.counts.published}
-                    selected={path.at(-1)?.id}
-                    choose={focusRoute}
-                    chain={chain}
-                    setChain={setChain}
-                    enter={(id) => map.current.enterTrack(id)}
-                  />
-                </Suspense>
+                <Classic fallback={<Loading />}>
+                  {({ default: ClassicMap }) => (
+                    <ClassicMap
+                      filters={filters}
+                      model={model}
+                      visible={visible}
+                      programs={programs}
+                      program={program}
+                      select={(field) => {
+                        select(field)
+                        focusRoute(null)
+                      }}
+                      title={profile.title}
+                      total={overview.counts.published}
+                      selected={path.at(-1)?.id}
+                      choose={focusRoute}
+                      chain={chain}
+                      setChain={setChain}
+                      enter={(id) => map.current.enterTrack(id)}
+                    />
+                  )}
+                </Classic>
               ) : view === 'intro' ? (
                 <MapDirections
                   areas={areas}

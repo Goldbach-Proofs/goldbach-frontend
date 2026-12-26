@@ -252,6 +252,9 @@ export function createRouteView(root, { queries, openGap, onFocus }) {
   function refreshTrack({ focus: task = null } = {}) {
     if (!currentTrack) return
     stopTrack?.()
+    // Scope reuse to this exact page/filter subscription. A new subscription
+    // still needs its first render, even if it reads the same cached page.
+    let renderedModel
     stopTrack = queries.watchPage(
       {
         route: currentTrack,
@@ -261,6 +264,18 @@ export function createRouteView(root, { queries, openGap, onFocus }) {
         ...(task ? { focus: task } : {}),
       },
       (data, retryPage) => {
+        // A completed poll can retain both references via structural sharing.
+        // Expanded details have their own refresh, independent of the rows.
+        if (
+          !retryPage &&
+          !staleNotice &&
+          !expanded &&
+          !task &&
+          trackData === data &&
+          renderedModel === model &&
+          !root.querySelector('#map-route-view').contains(document.activeElement)
+        )
+          return
         staleNotice?.remove()
         staleNotice = null
         if (retryPage) {
@@ -280,6 +295,7 @@ export function createRouteView(root, { queries, openGap, onFocus }) {
         trackPage = data.page
         G = new Map(data.gaps.map((gap) => [gap.id, gap]))
         renderTrack()
+        renderedModel = model
         if (first) root.querySelector('#back-overview')?.focus({ preventScroll: true })
         if (task) {
           root.querySelector(`[data-item="${CSS.escape(task)}"]`)?.scrollIntoView({ block: 'center' })

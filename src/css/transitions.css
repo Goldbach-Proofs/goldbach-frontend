@@ -10,7 +10,7 @@
   :root:is([data-desk-shift=open], [data-desk-shift=return])::view-transition-new(desk-tabs) {
     animation: page-show .18s linear both;
   }
-  :root[data-desk-shift]::view-transition-new(desk-tabs):only-child { animation: tabs-out .4s var(--unfold) both }
+  :root[data-desk-shift]::view-transition-new(desk-tabs):only-child { animation: tabs-out .32s var(--unfold) both }
   :root[data-desk-shift]::view-transition-old(desk-tabs):only-child {
     display: block;
     animation: tabs-back .22s var(--refold) both;
@@ -36,7 +36,7 @@
   .workspace-view:is([data-entry=open], [data-entry=next], [data-entry=previous]) > * > :not(dialog),
   .workspace-head ~ main:not(.workspace-main) > :not(dialog) {
     --step: 3;
-    animation: settle-in .5s var(--unfold) calc(var(--step) * 45ms + 30ms) backwards;
+    animation: settle-in .4s var(--unfold) calc(var(--step) * 28ms) backwards;
   }
   :is(.workspace-view[data-entry] > *, .workspace-head ~ main) > :first-child { --step: 0 }
   :is(.workspace-view[data-entry] > *, .workspace-head ~ main) > :nth-child(2) { --step: 1 }

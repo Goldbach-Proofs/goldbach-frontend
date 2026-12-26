@@ -288,7 +288,9 @@
 
 @media (max-width: 540px) {
   .rankings-heading { align-items: start; flex-direction: column; gap: .58rem; }
-  .ranking-row { grid-template-columns: 1rem 2.15rem minmax(0, 1fr) auto; --gap: .55rem; padding-inline: .68rem; }
+  .ranking-row { grid-template-columns: 1rem 2.15rem minmax(0, 1fr) fit-content(40%); --gap: .4rem; padding-inline: .68rem; }
   .ranking-avatar { width: 2.15rem; height: 2.15rem; }
-  .ranking-result { display: grid; gap: .12rem; text-align: end; }
+  .ranking-result { display: grid; gap: .12rem; text-align: end; overflow-wrap: anywhere; }
+  .ranking-score, .ranking-period { white-space: normal; }
+  .ranking-period { text-wrap: balance; }
 }

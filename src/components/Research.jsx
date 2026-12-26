@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { PAGE_SIZE, lang, locale, repository, strings, topic, tr } from '../js/config.mjs'
 import { assigned, BATTLE_RARITIES, canClaim, gapStatus, hardFlagSummary, programOf } from '../js/tasks.mjs'
 import { taskHref, reportLabel } from '../js/dom.mjs'
@@ -12,7 +12,7 @@ import { BattleRatingChip } from './BattleRatingWidgets'
 import { Badges, Verdict, TaskDialog } from './TaskDialog'
 import { Failure, Formula, Loading, RunLink } from './Common'
 
-const MapBoard = lazy(() => import('./ResearchMap'))
+import { ResearchMap } from '../features/desks/chunks'
 
 function LemmaRow({ gap, programs, openGap, stale }) {
   const mark = useChangeMark(
@@ -433,20 +433,22 @@ export function Research({ profile, query, map, children }) {
         {profile.features.researchMap && (
           <ModuleBoundary version={overview?.tracks} retry={query.refetch}>
             {overview ? (
-              <Suspense fallback={<Loading fill="space" />}>
-                <MapBoard
-                  mode={mapMode}
-                  setMode={setMapMode}
-                  overviewQuery={query}
-                  profile={profile}
-                  programs={programs}
-                  program={filters.program}
-                  select={(program) => update({ program })}
-                  map={map}
-                  openGap={setSelected}
-                  showMatches={showMatches}
-                />
-              </Suspense>
+              <ResearchMap fallback={<Loading fill="space" />}>
+                {({ default: MapBoard }) => (
+                  <MapBoard
+                    mode={mapMode}
+                    setMode={setMapMode}
+                    overviewQuery={query}
+                    profile={profile}
+                    programs={programs}
+                    program={filters.program}
+                    select={(program) => update({ program })}
+                    map={map}
+                    openGap={setSelected}
+                    showMatches={showMatches}
+                  />
+                )}
+              </ResearchMap>
             ) : query.isError ? (
               <Failure query={query} />
             ) : (

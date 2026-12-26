@@ -75,13 +75,21 @@ async function visit(
   return { page, requests, response }
 }
 
+const homeBoards = ['rankings', 'site-rankings', 'donations']
+const boardSwitch = (page, id) => page.locator(`.home-boards #${id} button[aria-expanded]`).first()
+
+async function waitForSection(page, name) {
+  const board = name === 'share-card' ? 'rankings' : name
+  if (homeBoards.includes(board)) {
+    await page.locator(`main[data-section="top"] #${board} button[aria-expanded=true]`).first().waitFor()
+  } else await page.locator('main[data-section="' + name + '"]').waitFor()
+}
+
 async function openSection(page, name) {
   await page.evaluate((id) => {
     location.hash = id
   }, name)
-  if (['rankings', 'site-rankings', 'donations'].includes(name)) {
-    await page.locator('main[data-section="top"] #' + name).waitFor()
-  } else await page.locator('main[data-section="' + name + '"]').waitFor()
+  await waitForSection(page, name)
 }
 
 async function openDirectoryLink(page, name) {
@@ -106,6 +114,49 @@ test('workspace defers inactive tools and handles the legacy search link on firs
   await page.locator('#lemma-search:focus').waitFor()
   assert.ok(scripts.some((name) => name.includes('/Library-')))
   assert.ok(!scripts.some((name) => name.includes('/ResearchMap-')))
+})
+
+test('data saver skips idle and link preloads but still opens the research map on demand', async (t) => {
+  const scripts = []
+  const { page, requests } = await visit(t, '/?lang=zh#updates', 1280, async (p) => {
+    await p.clock.install()
+    await p.addInitScript(() => {
+      Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    })
+    p.on('request', (r) => {
+      if (r.resourceType() === 'script') scripts.push(new URL(r.url()).pathname)
+    })
+  })
+  await page.locator('#story-news-title').waitFor()
+  await page.locator('.workspace-primary button').click()
+  const map = page.locator('#site-panel a[href="#lemmas"]')
+  await map.hover()
+  await page.locator('#site-panel a[href="#rankings"]').focus()
+  // Run the idle warm-up window on the virtual clock while the menu is still open.
+  await page.clock.runFor(3000)
+  const inactive =
+    /\/assets\/(?:GoldbachPrelude|Library|Research|ResearchMap|Records|TaskStatus|Rankings|Donations)-/
+  assert.deepEqual(
+    scripts.filter((name) => inactive.test(name)),
+    [],
+  )
+  const feeds = [
+    '/api/overview',
+    '/api/rankings',
+    '/api/frontend/donations',
+    '/api/share-card',
+    '/api/task',
+    '/api/task-page',
+    '/api/v1/hard-flags/my-permission',
+  ]
+  assert.deepEqual(
+    requests.map((url) => url.pathname).filter((path) => feeds.includes(path)),
+    [],
+  )
+  await map.click()
+  await page.locator('[data-track=prime]').first().waitFor()
+  assert.ok(scripts.some((name) => name.includes('/ResearchMap-')))
+  assert.ok(requests.some((url) => url.pathname === '/api/overview'))
 })
 
 test('workspace separates existing work from permission to join in parallel', async (t) => {
@@ -256,10 +307,8 @@ test('workspace routes fit 320px, preserve a usable mobile directory, and do not
     const menu = page.locator('#site-panel[open]')
     assert.ok(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     await menu.locator('a[href="#' + key + '"]').click()
-    const homeBoard = ['rankings', 'site-rankings', 'donations'].includes(key)
-    await page
-      .locator(homeBoard ? 'main[data-section="top"] #' + key : 'main[data-section="' + key + '"]')
-      .waitFor()
+    const homeBoard = homeBoards.includes(key)
+    await waitForSection(page, key)
     // Wait for the requested module, not just the updated address and navigation.
     await page.locator('.workspace-view > .is-loading').waitFor({ state: 'detached' })
     await page.locator('main h1').first().waitFor({ state: 'attached' })
@@ -313,15 +362,26 @@ test('workspace home and proof instructions keep readable theme surfaces across 
       await page.locator('html[data-theme="' + scheme + '"]').waitFor()
       await settleLayout(page)
       for (const selector of selectors) {
-        const difference = await page.locator(selector).evaluate((el) => {
+        const differences = await page.locator(selector).evaluate((el) => {
           const style = getComputedStyle(el)
           const brightness = (color) => {
             const [r, g, b] = color.match(/\d+/g).map(Number)
             return 0.299 * r + 0.587 * g + 0.114 * b
           }
-          return brightness(style.backgroundColor) - brightness(style.color)
+          const readings = [brightness(style.backgroundColor) - brightness(style.color)]
+          for (const scene of el.querySelectorAll('.prelude-scene')) {
+            const paper = getComputedStyle(scene).backgroundColor
+            const ink = getComputedStyle(scene.querySelector('h1, h2, blockquote')).color
+            const background = paper === 'rgba(0, 0, 0, 0)' ? style.backgroundColor : paper
+            readings.push(brightness(background) - brightness(ink))
+          }
+          return readings
         })
-        assert.ok(scheme === 'light' ? difference > 100 : difference < -100, selector + ' ' + scheme)
+        if (name === 'top') assert.equal(differences.length, 7)
+        assert.ok(
+          differences.every((diff) => (scheme === 'light' ? diff > 100 : diff < -100)),
+          selector + ' ' + scheme + ' ' + differences,
+        )
       }
     }
   }
@@ -421,10 +481,10 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   const { page, requests } = await visit(t, '/?lang=zh')
   await page.locator('#count-published').getByText('25').waitFor()
   assert.equal(await page.locator('#proof-progress').getAttribute('value'), '10')
-  await page.locator('.home-boards #rankings-list .ranking-row').first().waitFor()
-  await page.locator('.home-boards #donations [data-donations-tab=all][aria-pressed=true]').waitFor()
+  for (const id of homeBoards)
+    assert.equal(await boardSwitch(page, id).getAttribute('aria-expanded'), 'false')
   assert.equal(new URL(page.url()).hash, '')
-  await page.locator('.home-boards #site-rankings-list').getByText('@site-leader').waitFor()
+  assert.equal(await page.locator('#rankings-list, #site-rankings-list, [data-donations-tab]').count(), 0)
   assert.equal(await page.locator('#lemmas, #records, #desk-activity').count(), 0)
   assert.ok(!requests.some((u) => ['/api/task-page', '/api/records'].includes(u.pathname)))
   await openDirectoryLink(page, 'lemmas')
@@ -433,10 +493,12 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   await page.locator('[data-theme-toggle]').click()
   assert.equal(await page.evaluate(() => localStorage.getItem('goldbach-theme')), 'light')
   await openDirectoryLink(page, 'rankings')
+  await waitForSection(page, 'rankings')
+  await page.locator('.home-boards #rankings-list .ranking-row').first().waitFor()
   await page.locator('.rankings-rules summary').click()
   await page.locator('.rankings-rules .ranking-attribution').waitFor()
   await page.locator('.rankings-rules summary').click()
-  await page.locator('#site-rankings').scrollIntoViewIfNeeded()
+  await openSection(page, 'site-rankings')
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
   const impact = page.locator('#site-rankings-list .ranking-impact')
   assert.equal(await impact.innerText(), '影响分 12.5')
@@ -486,14 +548,15 @@ test('production build loads the bilingual desk, rankings, donation search, and 
   )
   await page.locator('[data-site-mode=all_time]').click()
   await page.locator('#site-rankings-list').getByText('@site-leader').waitFor()
-  await page.locator('#rankings').scrollIntoViewIfNeeded()
+  await openSection(page, 'rankings')
   await page.locator('[data-ranking-mode=agents]').click()
   await page.locator('.provider-toggle').click()
   await page.locator('.provider-models-list').getByText('Example Model').waitFor()
   await page.locator('[data-ranking-mode=all_time]').click()
   assert.match(await page.locator('#rankings-list').innerText(), /心跳保底/)
   assert.equal(await page.locator('#rankings-list .ranking-impact').innerText(), '影响分 0')
-  await page.locator('#donations').scrollIntoViewIfNeeded()
+  await openSection(page, 'donations')
+  await page.locator('.home-boards #donations [data-donations-tab=all][aria-pressed=true]').waitFor()
   await page.locator('[data-donations-tab=all]').click()
   await page.locator('#donations-q').fill('Example')
   await page.getByText('Example match').waitFor()
@@ -689,6 +752,7 @@ test('scrolling reveals the prelude in both directions and the map shortcut skip
   await pause.click()
   await stage.getByRole('button', { name: '继续开场动画' }).click()
   await pause.waitFor()
+  let checkedWheel = false
   for (const [step, pos] of [
     [1, 0.28],
     [2, 0.46],
@@ -711,6 +775,16 @@ test('scrolling reveals the prelude in both directions and the map shortcut skip
         (el) => Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)) < 2,
       ),
     )
+    if (step === 3 && !checkedWheel) {
+      // The article must let the document consume the wheel in both directions.
+      await stage.locator('.reportage-copy blockquote').hover()
+      const start = await page.evaluate(() => scrollY)
+      await page.mouse.wheel(0, 40)
+      await page.waitForFunction((y) => scrollY > y, start)
+      await page.mouse.wheel(0, -40)
+      await page.waitForFunction((y) => Math.abs(scrollY - y) < 2, start)
+      checkedWheel = true
+    }
   }
   await stage.locator('.home-tools a[href="#lemmas"]').click()
   await page.waitForURL((url) => url.hash === '#lemmas')
@@ -1306,6 +1380,7 @@ test('theme changes repaint the atlas in place and keep the focused lemma and zo
   const scale = await page.locator('.atlas-scale').innerText()
   const appearance = async (mode) => {
     await page.locator(`html[data-theme="${mode}"]`).waitFor()
+    await page.locator(`.atlas[data-sky="${mode === 'dark' ? 'night' : 'paper'}"]`).waitFor()
     await settleLayout(page)
     assert.equal(await page.locator('.atlas-detail code').innerText(), task.id)
     assert.equal(await page.locator('.atlas-scale').innerText(), scale)
@@ -2264,18 +2339,51 @@ test('an explicit 404 never loads a hidden desk or its overview', async (t) => {
   )
 })
 
+// The initial error must survive the lazy page mounting, without an implicit second read.
+async function visitWithEarlyFailure(t, path, chunk, resource, recovery) {
+  let reads = 0
+  let readBeforeModule = false
+  const endpoint = '/api/frontend/' + resource
+  const { page, requests } = await visit(t, path, 320, async (p) => {
+    const finished = p
+      .waitForEvent('requestfinished', (r) => new URL(r.url()).pathname === endpoint)
+      .catch(() => null) // Release the module even if the read never started.
+    await p.route('**/assets/' + chunk + '-*.js', async (route) => {
+      readBeforeModule = Boolean(await finished)
+      return route.fallback()
+    })
+    await p.route('**' + endpoint + '?*', (route) => {
+      if (++reads === 1) return route.fulfill({ status: 503, json: {} })
+      return recovery ? route.fulfill({ json: recovery }) : route.fallback()
+    })
+  })
+  await page.getByRole('button', { name: /^(Retry|重试)$/ }).waitFor()
+  assert.ok(readBeforeModule, resource + ' must finish while its page module is blocked')
+  assert.equal(reads, 1)
+  assert.ok(!requests.some((url) => url.pathname.startsWith('/_web/')))
+  return { page, requests, readCount: () => reads }
+}
+
+test('a directory read failing before its module loads waits for an explicit retry', async (t) => {
+  const { page, readCount } = await visitWithEarlyFailure(t, '/problems/?lang=en', 'Directory', 'problems')
+  await page.locator('.problem-directory .load-error').getByRole('button', { name: 'Retry' }).click()
+  await page.locator('.problem-card[href="/problems/legendre/?lang=en"]').waitFor()
+  assert.equal(readCount(), 2)
+  assert.equal(await page.locator('.load-error').count(), 0)
+})
+
 test('retrying an unavailable desk restores the preview title and description', async (t) => {
   const desk = { slug: 'twin', title: '孪生素数猜想', preview: true, question: '孪生素数有无穷多对吗？' }
-  let failed = true
-  const { page } = await visit(t, '/problems/twin/?lang=zh', 320, (p) =>
-    p.route('**/api/frontend/desks/twin?*', (route) =>
-      failed ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: desk }),
-    ),
+  const { page, requests, readCount } = await visitWithEarlyFailure(
+    t,
+    '/problems/twin/?lang=zh',
+    'Desk',
+    'desks/twin',
+    desk,
   )
   await page.getByRole('heading', { name: '研究台暂时无法加载。' }).waitFor()
   await assertPageTitle(page, '研究台暂时无法加载。')
   assert.equal(await page.locator('.header-title svg').getAttribute('aria-label'), 'Our Goldbach')
-  failed = false
   await page.getByRole('button', { name: '重试' }).click()
   await page.getByRole('heading', { name: desk.title }).waitFor()
   await assertPageTitle(page, desk.title)
@@ -2285,6 +2393,8 @@ test('retrying an unavailable desk restores the preview title and description', 
   assert.equal(await page.locator('.workspace-join').count(), 0)
   await page.locator('.workspace-menu').click()
   assert.equal(await page.locator('#site-panel a[href="#roadmap"]').count(), 0)
+  assert.equal(readCount(), 2)
+  assert.ok(!requests.some((url) => url.pathname.endsWith('/api/overview')))
   await page.locator('#site-panel a[href="/?lang=zh#top"]').click()
   await page.locator('.prelude').waitFor()
 })
@@ -3309,9 +3419,20 @@ test('my proofs view resolves the linked account, filters and opens details', as
       },
     ],
   }
-  const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
-    p.route('**/api/frontend/my-proofs*', (r) => r.fulfill({ json: ready })),
-  )
+  const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, async (p) => {
+    await p.route('**/api/frontend/my-proofs*', (r) => r.fulfill({ json: ready }))
+    // An active hourly board is normally selected first. Personal standings link to all time.
+    const data = structuredClone(overview)
+    const entry = { handle: ready.handle, points: 10, accepted: 2 }
+    data.desk.rankings.hour = [{ handle: 'hour-only', points: 5, accepted: 1 }]
+    data.desk.rankings.all_time = [entry]
+    await p.route('**/api/overview?*', (r) => r.fulfill({ json: data }))
+    await p.route('**/api/rankings?*', (r) => {
+      const params = new URL(r.request().url()).searchParams
+      if (params.get('scope') !== 'site' || params.get('mode') !== 'all_time') return r.fallback()
+      return r.fulfill({ json: { items: [{ handle: 'site-leader', points: 42 }, entry], total: 2 } })
+    })
+  })
   await page.getByRole('heading', { name: '我的成果' }).waitFor()
   await page.locator('.workspace-primary a[href*="view=my-proofs"][aria-current="page"]').waitFor()
   await page.locator('.paper-grid article').first().waitFor()
@@ -3329,6 +3450,21 @@ test('my proofs view resolves the linked account, filters and opens details', as
   await dialog.waitFor({ state: 'hidden' })
   await page.locator('input[type=search]').fill('missing')
   await page.locator('.mp-empty').waitFor()
+  for (const [board, mode, rank] of [
+    ['rankings', 'data-ranking-mode', 1],
+    ['site-rankings', 'data-site-mode', 2],
+  ]) {
+    const link = page.locator(`.mp-rankings a[href$="#${board}"]`)
+    await link.locator('..').getByText(`第 ${rank} 名`, { exact: true }).waitFor()
+    await link.click()
+    await waitForSection(page, board)
+    assert.equal(new URL(page.url()).searchParams.get('lang'), 'zh')
+    assert.equal(new URL(page.url()).hash, '#' + board)
+    await page.locator(`#${board} [${mode}=all_time][aria-pressed=true]`).waitFor()
+    await page.locator(`#${board}-list .ranking-row[data-rank="${rank}"]`).getByText('@octocat').waitFor()
+    await page.goBack()
+    await page.locator('.mp-rankings').waitFor()
+  }
 })
 
 test('legacy proof cards use the paper gallery and preserve long statements in details', async (t) => {
@@ -4824,6 +4960,19 @@ test('V5: three different results return to the same filtered scroll position', 
   await page.locator('#lemma-detail[open]').getByText(rows[14].id, { exact: true }).first().waitFor()
 })
 
+test('V5: a failed section import can reload and recover at the same destination', async (t) => {
+  const chunk = '**/assets/Library-*.js'
+  const { page } = await visit(t, '/?lang=en#library', 390, (p) =>
+    p.route(chunk, (route) => route.abort('failed')),
+  )
+  const retry = page.locator('main .load-error').getByRole('button', { name: 'Retry' })
+  await retry.waitFor()
+  await page.unroute(chunk)
+  await retry.click()
+  await page.locator('#lemma-rows [data-task-row]').first().waitFor()
+  assert.equal(new URL(page.url()).hash, '#library')
+})
+
 test('V5: cold page loads show the destination, while an interrupted navigation stays cancelled', async (t) => {
   let resume
   const gate = new Promise((resolve) => {
@@ -5157,12 +5306,32 @@ test('V5 gallery: secondary pages keep the community band without mounting organ
   await page.locator('.partner-page #funding').waitFor()
 })
 
-test('home and topic desks show all three independent boards without switching pages', async (t) => {
+test('home boards open independently and topic desks still show all three boards', async (t) => {
   for (const [path, width] of [
     ['/?lang=zh', 390],
     ['/problems/legendre/?lang=zh', 1440],
   ]) {
     const { page } = await visit(t, path, width)
+    if (path.startsWith('/?')) {
+      const link = page.locator('.prelude + .home-proofmesh')
+      await link.waitFor()
+      await page.locator('.home-proofmesh + .home-boards').waitFor()
+      const proofmesh = page
+        .getByRole('link', { name: /ProofMesh/ })
+        .and(page.locator('.home-proofmesh, .home-proofmesh a'))
+      assert.equal(await proofmesh.getAttribute('href'), 'https://proofmesh.goldbach.tech/')
+      assert.equal(await proofmesh.getAttribute('target'), '_blank')
+      assert.match(await proofmesh.getAttribute('rel'), /\bnoopener\b/)
+      const switches = homeBoards.map((id) => boardSwitch(page, id))
+      const expanded = () => Promise.all(switches.map((button) => button.getAttribute('aria-expanded')))
+      assert.deepEqual(await expanded(), ['false', 'false', 'false'])
+      await switches[0].press('Enter')
+      await page.locator('#rankings-list .ranking-row').first().waitFor()
+      assert.deepEqual(await expanded(), ['true', 'false', 'false'])
+      await switches[1].click()
+      await switches[2].click()
+      assert.deepEqual(await expanded(), ['true', 'true', 'true'])
+    }
     await page.locator('#rankings-list .ranking-row').first().waitFor()
     await page.locator('#site-rankings-list .ranking-row').first().waitFor()
     await page.locator('#donations [data-donations-tab=all][aria-pressed=true]').waitFor()
@@ -5172,12 +5341,56 @@ test('home and topic desks show all three independent boards without switching p
     assert.ok(boxes.every((box, i) => box.height > 0 && (!i || box.top > boxes[i - 1].bottom)))
     assert.equal(await page.locator('.home-contributors, .contributor-open').count(), 0)
     assert.equal(new URL(page.url()).hash, '')
+    if (path.startsWith('/?')) {
+      await boardSwitch(page, 'site-rankings').press('Space')
+      await page.locator('#site-rankings-list').waitFor({ state: 'detached' })
+      assert.equal(await boardSwitch(page, 'site-rankings').getAttribute('aria-expanded'), 'false')
+      assert.equal(await page.locator('#rankings-list .ranking-row').count(), 1)
+      assert.equal(await page.locator('#donations-q').count(), 1)
+      assert.equal(new URL(page.url()).hash, '')
+      await page.goto(base + '/?lang=en#share-card')
+      await waitForSection(page, 'share-card')
+      await page.locator('#share-card-dialog[open] .share-card-gate').waitFor()
+      assert.equal(await page.locator('#site-rankings-list, [data-donations-tab]').count(), 0)
+    }
   }
+})
+
+test('switching from the open rankings to the share-card hash requests one card in place', async (t) => {
+  const { page, requests } = await visit(t, '/?lang=en#rankings', 1280)
+  await page.locator('#rankings-list .ranking-row').first().waitFor()
+  const cards = () => requests.filter((url) => url.pathname === '/api/share-card').length
+  const original = await page.evaluateHandle(() => document)
+  await settleLayout(page)
+  assert.equal(cards(), 0)
+  await openSection(page, 'share-card')
+  await page.locator('#share-card-dialog[open] .share-card-gate').waitFor()
+  await settleLayout(page)
+  assert.ok(await original.evaluate((doc) => doc === document))
+  assert.equal(cards(), 1)
+})
+
+test('a direct donation link can be closed and reopened from the menu without loading rankings', async (t) => {
+  const { page, requests } = await visit(t, '/?lang=zh#donations', 390)
+  const donations = boardSwitch(page, 'donations')
+  await page.locator('#donations-q').waitFor()
+  await donations.click()
+  await page.locator('#donations-q').waitFor({ state: 'detached' })
+  assert.equal(new URL(page.url()).hash, '#donations')
+  await openDirectoryLink(page, 'donations')
+  await page.locator('#donations-q').waitFor()
+  await page.waitForFunction(() => {
+    const { top } = document.querySelector('#donations').getBoundingClientRect()
+    return top >= document.querySelector('.masthead').getBoundingClientRect().bottom - 1 && top < 150
+  })
+  assert.equal(await page.locator('#rankings-list, #site-rankings-list').count(), 0)
+  assert.ok(!requests.some((url) => url.pathname === '/api/rankings'))
 })
 
 test('V5 gallery: home has shared counters and working organization search', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 390, mockOrganizations)
-  const summary = page.locator('.prelude + .home-boards #rankings-summary')
+  await boardSwitch(page, 'rankings').click()
+  const summary = page.locator('.home-boards #rankings-summary')
   await summary.getByText(/1\s*位贡献者/).waitFor()
   assert.match(await summary.innerText(), /3\s*条引理/)
   assert.equal(await page.locator('.home-community .group-door a[href$="/goldbach-icon.svg"]').count(), 2)
@@ -5376,6 +5589,9 @@ test('V5 gallery: sponsors take turns in front, wait for the reader, and keep on
   assert.equal(await counter.innerText(), '1 / 7')
   assert.equal(await orbit.locator('.plate').count(), 7)
   await page.clock.fastForward(3700)
+  // Advancing the clock fires the interval. The parent counter follows
+  // the orbit's committed selection in a separate React effect.
+  await counter.getByText('2 / 7', { exact: true }).waitFor()
   assert.equal(await counter.innerText(), '2 / 7')
   assert.equal(await front.innerText(), '研究单位02')
   const box = await orbit.boundingBox()
@@ -5385,6 +5601,7 @@ test('V5 gallery: sponsors take turns in front, wait for the reader, and keep on
   await page.mouse.move(box.x + 40, box.y - 30)
   await wall.getByRole('button', { name: '上一组' }).click()
   await wall.getByRole('button', { name: '上一组' }).click()
+  await counter.getByText('7 / 7', { exact: true }).waitFor()
   assert.equal(await counter.innerText(), '7 / 7')
   assert.equal(await front.innerText(), '研究单位07')
   await wall.getByRole('button', { name: '暂停自动转动' }).click()
@@ -5400,8 +5617,11 @@ test('V5 gallery: sponsors take turns in front, wait for the reader, and keep on
   assert.equal((await wall.boundingBox()).height, height)
 })
 
-test('V5 atlas: progress respects link filtering and changing the backdrop keeps the focused lemma', async (t) => {
-  const { page } = await visit(t, '/?lang=zh#lemmas', 1440, mockAtlas)
+test('V5 atlas: link filtering, local backdrop and site theme preserve the focused lemma', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#lemmas', 1440, async (p) => {
+    await p.emulateMedia({ colorScheme: 'light' })
+    await mockAtlas(p)
+  })
   const group = page.locator('.atlas-field[data-sector=foundation]')
   await group.focus()
   assert.match(await page.locator('.atlas-tip').innerText(), /6 \/ 12 · 50.0%/)
@@ -5412,12 +5632,24 @@ test('V5 atlas: progress respects link filtering and changing the backdrop keeps
   await page.locator('button[data-lemma-id="' + task.id + '"]').click()
   await page.locator('.atlas-detail').waitFor()
   const scale = await page.locator('.atlas-scale').innerText()
-  for (const sky of ['paper', 'night']) {
-    await page.locator('.atlas-theme').click()
-    await page.locator('.atlas[data-sky=' + sky + ']').waitFor()
+  const check = async (theme, sky) => {
+    await page.locator(`html[data-theme="${theme}"] .atlas[data-sky="${sky}"]`).waitFor()
     assert.equal(await page.locator('.atlas-detail code').innerText(), task.id)
     assert.equal(await page.locator('.atlas-scale').innerText(), scale)
   }
+  await check('light', 'paper')
+  await page.locator('.atlas-theme').click()
+  await check('light', 'night')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await check('dark', 'night')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await check('light', 'paper')
+  await page.locator('.atlas-theme').click()
+  await check('light', 'night')
+  await page.locator('.atlas-theme').click()
+  await check('light', 'paper')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await check('dark', 'night')
 })
 
 test('V5 gallery: a lateral swipe turns one group without opening a site, vertical motion stays native', async (t) => {

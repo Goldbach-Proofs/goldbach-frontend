@@ -1,5 +1,5 @@
 import { useExitValue, useListChange } from '../features/desks/feedback'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hashKey, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   locale,
@@ -128,7 +128,7 @@ function Score({ entry, mode = 'all_time', contributor = false }) {
   )
 }
 
-function Contributor({ entry, rank, mode }) {
+const Contributor = memo(function Contributor({ entry, rank, mode, timeText }) {
   const { handle, zhihu, latest_accepted_at: stamp } = entry
   const name = zhihu?.name?.trim()
   const profile = zhihuUrl(zhihu?.profile_url, 'profile')
@@ -178,16 +178,16 @@ function Contributor({ entry, rank, mode }) {
         )}
         {Number.isSafeInteger(stamp) && (
           <time className="ranking-time" dateTime={date.toISOString()} title={eventTime.format(date)}>
-            {rankingTimeText(stamp)}
+            {timeText}
           </time>
         )}
       </div>
       <Score entry={entry} mode={mode} contributor />
     </li>
   )
-}
+})
 
-function Agent({ entry, rank, mode }) {
+const Agent = memo(function AgentRow({ entry, rank, mode }) {
   const [open, setOpen] = useState(false)
   const visible = useExitValue(open)
   const provider = mode === 'providers'
@@ -234,7 +234,7 @@ function Agent({ entry, rank, mode }) {
       )}
     </li>
   )
-}
+})
 
 function Feed({ mode, seed, agents, revision }) {
   const client = useQueryClient()
@@ -273,7 +273,8 @@ function Feed({ mode, seed, agents, revision }) {
   return <RankingList mode={mode} agents={agents} query={query} fetchNextPage={query.refetch} />
 }
 
-export function SiteRankings() {
+export function SiteRankings({ embedded = false }) {
+  const Container = embedded ? 'div' : 'section'
   const [mode, setMode] = useState('all_time')
   const [dimension, setDimension] = useState('providers')
   const agents = mode === 'agents'
@@ -317,10 +318,14 @@ export function SiteRankings() {
     </p>
   )
   return (
-    <section className="rankings" id="site-rankings" aria-labelledby="site-rankings-title">
+    <Container
+      className="rankings"
+      id={embedded ? undefined : 'site-rankings'}
+      aria-labelledby={embedded ? undefined : 'site-rankings-title'}
+    >
       <div className="rankings-heading">
         <div>
-          <h2 id="site-rankings-title">{tr('全站贡献榜', 'Site-wide leaderboard')}</h2>
+          {!embedded && <h2 id="site-rankings-title">{tr('全站贡献榜', 'Site-wide leaderboard')}</h2>}
           <p>
             {agents
               ? tr(
@@ -367,7 +372,7 @@ export function SiteRankings() {
           feed
         )}
       </RankingStage>
-    </section>
+    </Container>
   )
 }
 
@@ -397,7 +402,6 @@ function RankingList({ mode, agents, query, fetchNextPage, site }) {
     observer.observe(sentinel.current)
     return () => observer.disconnect()
   }, [hasNextPage, isFetching, isError, fetchNextPage])
-  const Row = agents ? Agent : Contributor
   return (
     <ol
       className={'ranking-list ranking-scroll' + (fade || hasNextPage ? ' has-more-below' : '')}
@@ -406,9 +410,14 @@ function RankingList({ mode, agents, query, fetchNextPage, site }) {
       aria-label={agents ? dimensions[mode] : modes[mode]}
       onScroll={scroll}
     >
-      {entries.map((entry, i) => (
-        <Row key={(entry.handle || entry.name) + '-' + i} mode={mode} rank={i + 1} entry={entry} />
-      ))}
+      {entries.map((entry, i) => {
+        const key = (entry.handle || entry.name) + '-' + i
+        if (agents) return <Agent key={key} mode={mode} rank={i + 1} entry={entry} />
+        // A poll can change the relative time even when the entry itself is unchanged.
+        const stamp = entry.latest_accepted_at
+        const timeText = Number.isSafeInteger(stamp) ? rankingTimeText(stamp) : null
+        return <Contributor key={key} mode={mode} rank={i + 1} entry={entry} timeText={timeText} />
+      })}
       {!entries.length && !hasNextPage && (
         <li className="ranking-empty">
           {agents
@@ -439,15 +448,16 @@ function bindRankingPrompt(container) {
   )
 }
 
-export function Rankings({ data, failed, query, prompt = homePrompt }) {
-  const [selection, setSelection] = useState(null)
+export function Rankings({ data, failed, query, prompt = homePrompt, embedded = false, cumulative = false }) {
+  const Container = embedded ? 'div' : 'section'
+  const [selection, setSelection] = useState(cumulative ? 'all_time' : null)
   const [dimension, setDimension] = useState('providers')
   const rankings = data?.rankings
   if (data && !validRankings(rankings)) {
     return (
-      <section className="rankings" id="rankings">
+      <Container className="rankings" id={embedded ? undefined : 'rankings'}>
         <Failure text={strings.rankingsUnavailable} query={query} />
-      </section>
+      </Container>
     )
   }
   const mode = selection ?? (rankings?.hour?.length ? 'hour' : 'all_time')
@@ -467,10 +477,14 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
     </ol>
   )
   return (
-    <section className="rankings" id="rankings" aria-labelledby="rankings-title">
+    <Container
+      className="rankings"
+      id={embedded ? undefined : 'rankings'}
+      aria-labelledby={embedded ? undefined : 'rankings-title'}
+    >
       <div className="rankings-heading">
         <div>
-          <h2 id="rankings-title">{tr('本台贡献榜', 'Desk leaderboard')}</h2>
+          {!embedded && <h2 id="rankings-title">{tr('本台贡献榜', 'Desk leaderboard')}</h2>}
           <p id="rankings-summary">
             {!agents && rankings
               ? strings.rankingsSummary(
@@ -532,6 +546,6 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
         </details>
         <span className="join-feedback" id="rankings-copy-announcement" role="status" />
       </div>
-    </section>
+    </Container>
   )
 }

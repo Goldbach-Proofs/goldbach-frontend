@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useDesk } from '../features/desks/useDesk'
+import { useDeskProfile } from '../features/desks/useDesk'
 import { ModuleBoundary } from '../components/ModuleBoundary'
 import { lang, strings, tr } from '../js/config.mjs'
 import { initClickTracker, initDesktopChrome, initPromptControls, initStageDialogs } from '../js/chrome.mjs'
@@ -103,8 +103,8 @@ function Board({ site, profile, query, desk }) {
   )
 }
 
-export default function Desk() {
-  const { site, profile, desk } = useDesk()
+export default function Desk({ site, desk }) {
+  const profile = useDeskProfile(desk.data)
   const unavailable = desk.isError && (!desk.data || desk.error.status === 404)
   const query = useOverview(Boolean(desk.data) && !unavailable && !profile.preview)
   const issue =

@@ -1,5 +1,5 @@
 import { TeamWordmark } from '../../components/TeamWordmark'
-import { useEffect, useRef, useState, useLayoutEffect } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import {
   Activity,
   ArrowUpRight,
@@ -81,9 +81,11 @@ function Destination({ id, active, label, to, guide = false, children, page = si
         if (!route.topic && location.hash === target) {
           event.preventDefault()
           if (target === '#top') window.dispatchEvent(new Event('goldbach:revisit'))
-          else if (['#rankings', '#site-rankings', '#donations'].includes(target))
-            document.getElementById(id)?.scrollIntoView({ behavior: 'instant', block: 'start' })
-          else window.scrollTo({ top: 0, behavior: 'instant' })
+          else if (['#rankings', '#site-rankings', '#donations'].includes(target)) {
+            const board = document.getElementById(target.slice(1))
+            board?.querySelector('.home-board-toggle[aria-expanded="false"]')?.click()
+            board?.scrollIntoView({ behavior: 'instant', block: 'start' })
+          } else window.scrollTo({ top: 0, behavior: 'instant' })
         }
       }}
     >
@@ -106,7 +108,22 @@ function rememberedLink(id, current, recent) {
   return id === 'lemmas' && current === 'lemmas' ? undefined : recent[id]
 }
 
-function Directory({ current, locale, showcase, recent, pages }) {
+function Locale({ href }) {
+  return (
+    <a
+      className="locale util-ghost"
+      lang={tr('en', 'zh')}
+      href={languageLink(href, tr('en', 'zh'))}
+      aria-label={tr('改用英文', 'Switch to Chinese')}
+      title={tr('English', '简体中文')}
+    >
+      <Globe size={16} aria-hidden />
+      {tr('EN', '中文')}
+    </a>
+  )
+}
+
+const Directory = memo(function Directory({ current, href, showcase, recent, pages }) {
   const sections = [
     ['join', UsersRound, tr('从这里开始', 'Getting started')],
     ['lemmas', Orbit, labels.lemmas],
@@ -123,7 +140,7 @@ function Directory({ current, locale, showcase, recent, pages }) {
           </Destination>
         ))}
         <span className="directory-utility">
-          {locale}
+          <Locale href={href} />
           {!showcase && <Account />}
         </span>
       </div>
@@ -154,11 +171,11 @@ function Directory({ current, locale, showcase, recent, pages }) {
       </div>
     </div>
   )
-}
+})
 
 export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
   const href = useLocation()
-  const pages = topicDesk ? topicNavigation(topicDesk) : sitePages
+  const pages = useMemo(() => (topicDesk ? topicNavigation(topicDesk) : sitePages), [topicDesk])
   const current =
     section ?? (route.topic ? 'directory' : route.page === 'community' ? 'workshop' : route.page)
   const active = groupOf(current)
@@ -173,7 +190,7 @@ export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
   const panelAnimation = useRef(null)
   const primaryActive = primary.includes(current) ? current : 'more'
   const primaryLine = useMovingLine(primaryActive + '-' + menu)
-  const secondaryLine = useMovingLine(current)
+  const secondaryLine = useMovingLine(current, tabs)
   // Remember only this tab's research context. Never persist searches or
   // reopen a detail dialog when the reader just wants the list.
   const [recent, setRecent] = useState({})
@@ -188,18 +205,6 @@ export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
       setRecent((previous) => (previous.lemmas === hash ? previous : { ...previous, lemmas: hash }))
     }
   }, [href])
-  const locale = (
-    <a
-      className="locale util-ghost"
-      lang={tr('en', 'zh')}
-      href={languageLink(href, tr('en', 'zh'))}
-      aria-label={tr('改用英文', 'Switch to Chinese')}
-      title={tr('English', '简体中文')}
-    >
-      <Globe size={16} aria-hidden />
-      {tr('EN', '中文')}
-    </a>
-  )
   function close() {
     panelAnimation.current?.cancel()
     previousPanel.current = null
@@ -353,7 +358,7 @@ export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
               <Activity size={16} aria-hidden />
               <span>{tr('查状态', 'Status')}</span>
             </a>
-            {locale}
+            <Locale href={href} />
             {theme}
             <RepositoryLink />
             {!showcase && <Account />}
@@ -390,6 +395,13 @@ export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
           const link = e.target.closest('a[href]')
           if (link && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
             close()
+            // Reopening the same target from search doesn't fire hashchange.
+            if (link.getAttribute('role') === 'option' && link.getAttribute('href') === location.hash) {
+              document
+                .getElementById(link.hash.slice(1))
+                ?.querySelector('.home-board-toggle[aria-expanded="false"]')
+                ?.click()
+            }
             // A same-pane result won't remount the main region to focus it.
             if (link.getAttribute('href').startsWith('#') && link.target !== '_blank')
               document.getElementById('main')?.focus({ preventScroll: true })
@@ -422,13 +434,7 @@ export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
               </button>
             </div>
             {showMenu ? (
-              <Directory
-                current={current}
-                locale={locale}
-                showcase={showcase}
-                recent={recent}
-                pages={pages}
-              />
+              <Directory current={current} href={href} showcase={showcase} recent={recent} pages={pages} />
             ) : (
               <Finder
                 key={searchSession}

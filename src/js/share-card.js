@@ -747,7 +747,7 @@ export function initShareCard(host = window) {
   }
 
   button.addEventListener('click', open)
-  copyButton.addEventListener('click', async () => {
+  async function copy() {
     if (!blob) return
     try {
       if (!navigator.clipboard || !host.ClipboardItem) throw new Error('unsupported')
@@ -756,8 +756,8 @@ export function initShareCard(host = window) {
     } catch (error) {
       status.textContent = T.copyFailed
     }
-  })
-  shareButton.addEventListener('click', async () => {
+  }
+  async function share() {
     if (!blob) return
     try {
       await navigator.share({
@@ -767,10 +767,19 @@ export function initShareCard(host = window) {
     } catch (error) {
       // The user dismissed the share sheet.
     }
-  })
-  if (location.hash === '#share-card') open()
+  }
+  function openFromHash() {
+    if (location.hash === '#share-card' && !dialog.open) open()
+  }
+  copyButton.addEventListener('click', copy)
+  shareButton.addEventListener('click', share)
+  host.addEventListener('hashchange', openFromHash)
+  openFromHash()
   return () => {
     button.removeEventListener('click', open)
+    copyButton.removeEventListener('click', copy)
+    shareButton.removeEventListener('click', share)
+    host.removeEventListener('hashchange', openFromHash)
     if (downloadUrl) URL.revokeObjectURL(downloadUrl)
   }
 }

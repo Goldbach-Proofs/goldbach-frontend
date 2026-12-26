@@ -1,10 +1,18 @@
-import { quadtree, group, packSiblings, packEnclose } from 'd3'
+import { quadtree, packSiblings, packEnclose } from 'd3'
+
+function append(index, key, item) {
+  const bucket = index.get(key)
+  if (bucket) bucket.push(item)
+  else index.set(key, [item])
+}
 
 // One node per catalogue ID, even when multiple routes use the same lemma.
 // References into other desks have no local verdict and are kept separate.
 export function atlasGraph(rows, programs, routes, primary = true) {
   const byId = new Map()
+  let proved = 0
   for (const row of rows) {
+    if (row.proved) proved++
     const field = primary ? (programs.has(row.program) ? row.program : 'other') : 'correlation'
     const routeTitle = routes.get(row.route) || row.route
     byId.set(row.id, {
@@ -30,9 +38,11 @@ export function atlasGraph(rows, programs, routes, primary = true) {
       to.origin = origin
       origin.cuts.push(to)
     }
-    for (const id of new Set(row.parents)) {
-      if (!byId.has(id))
-        byId.set(id, {
+    const parents = row.parents ?? []
+    for (const id of parents.length > 1 ? new Set(parents) : parents) {
+      let from = byId.get(id)
+      if (!from) {
+        from = {
           id,
           field: 'external',
           route: 'external',
@@ -41,8 +51,9 @@ export function atlasGraph(rows, programs, routes, primary = true) {
           search: id.toLowerCase(),
           input: [],
           output: [],
-        })
-      const from = byId.get(id)
+        }
+        byId.set(id, from)
+      }
       from.output.push(to)
       to.input.push(from)
       links.push({ from, to })
@@ -50,7 +61,11 @@ export function atlasGraph(rows, programs, routes, primary = true) {
   }
   const nodes = [...byId.values()]
   const connected = { total: 0, proved: 0, external: 0 }
+  const byField = new Map()
+  let goal
   for (const node of nodes) {
+    append(byField, node.field, node)
+    if (!goal && node.route === '__goal') goal = node
     node.linked = !!(node.input.length || node.output.length)
     if (!node.linked) continue
     if (node.state === 'external') connected.external++
@@ -61,23 +76,35 @@ export function atlasGraph(rows, programs, routes, primary = true) {
   }
   return {
     nodes,
-    fields: arrangeFields(nodes),
+    fields: arrangeFields(byField),
     byId,
     links,
     connected,
     total: rows.length,
-    proved: rows.filter((r) => r.proved).length,
+    proved,
     external: nodes.length - rows.length,
-    goal: nodes.find((n) => n.route === '__goal'),
+    goal,
   }
 }
 
 // Cache the original golden-angle spirals in field coordinates. Resizing
 // scales each whole field, including its clickable route boundaries.
 const turn = Math.PI * (3 - Math.sqrt(5))
-function arrangeFields(nodes) {
-  return [...group(nodes, (n) => n.field)].map(([field, items]) => {
-    const routes = [...group(items, (n) => n.route)].map(([id, items]) => ({
+function arrangeFields(byField) {
+  return [...byField].map(([field, items]) => {
+    const byRoute = new Map()
+    let linked = 0
+    let proved = 0
+    let linkedProved = 0
+    for (const node of items) {
+      append(byRoute, node.route, node)
+      if (node.linked) linked++
+      if (node.state === 'proved') {
+        proved++
+        if (node.linked) linkedProved++
+      }
+    }
+    const routes = [...byRoute].map(([id, items]) => ({
       id,
       items,
       title: items[0].routeTitle,
@@ -108,9 +135,9 @@ function arrangeFields(nodes) {
       routes,
       unit: 1 / disk.r,
       total: items.length,
-      linked: items.filter((n) => n.linked).length,
-      proved: items.filter((n) => n.state === 'proved').length,
-      linkedProved: items.filter((n) => n.linked && n.state === 'proved').length,
+      linked,
+      proved,
+      linkedProved,
     }
   })
 }
@@ -182,18 +209,20 @@ export function atlasLayout(graph, width, height) {
     const { x, y, radius: scale } = sphere
     const step = scale * unit
     const size = Math.min(2.1, Math.max(0.51, step * 0.435))
+    const spacing = step * Math.sqrt(Math.PI)
     area += Math.PI * scale ** 2
     return {
       ...s,
       ...sphere,
       routes: routes.map((route) => {
         const radius = scale * route.r
-        route.items.forEach((n, i) => {
+        for (let i = 0; i < route.items.length; i++) {
+          const n = route.items[i]
           n.x = x + scale * n.u
           n.y = y + scale * n.v
           n.size = size * (0.8 + ((i * 19) % 23) / 52)
-          n.spacing = step * Math.sqrt(Math.PI)
-        })
+          n.spacing = spacing
+        }
         return { ...route, field: s.field, cx: x + scale * route.u, cy: y + scale * route.v, radius }
       }),
     }
@@ -206,20 +235,23 @@ export function atlasLayout(graph, width, height) {
   )
   // A shallow signed bend separates opposing links and leaves the endpoints
   // exact. Animation follows the same quadratic Bézier as the stroke.
+  const incoming = new Map()
+  const outgoing = new Map()
   const links = graph.links.map(({ from: a, to: b }, i) => {
     const dx = b.x - a.x,
       dy = b.y - a.y
     const bend = 0.055 + ((i * 13) % 9) * 0.008
-    return {
+    const link = {
       a,
       b,
       x: (a.x + b.x) / 2 - dy * bend,
       y: (a.y + b.y) / 2 + dx * bend,
       length: Math.hypot(dx, dy),
     }
+    append(incoming, b, link)
+    append(outgoing, a, link)
+    return link
   })
-  const incoming = group(links, (link) => link.b)
-  const outgoing = group(links, (link) => link.a)
   // Keep the pinned panel below the graph on narrow screens. Short,
   // landscape screens have room for a side panel instead.
   const compact = width < 720 && (width < 400 || height > 320)
@@ -271,7 +303,11 @@ export function routeLabels(layout, { k, x, y }, { focus, matches, searching }) 
     const left = Math.max(6, cx - half),
       right = Math.min(width - 6, cx + half)
     if (right - left < minimum) continue
-    const count = matches ? route.items.filter((n) => matches.has(n)).length : route.items.length
+    let count = route.items.length
+    if (matches) {
+      count = 0
+      for (const node of route.items) if (matches.has(node)) count++
+    }
     if (!count) continue
     labels.push({
       route,
@@ -307,43 +343,52 @@ export function findAtlasNode(tree, { focus, matches }, x, y, radius) {
   return nearest || (matches ? undefined : tree.find(x, y, radius))
 }
 
+function traceNodes(before, after) {
+  const nodes = new Set(before.keys())
+  for (const node of after.keys()) nodes.add(node)
+  return nodes
+}
+
 export function traceAtlas(node, deep) {
   if (!node) return null
   function walk(key) {
     // Breadth-first distances place a shared premise in its nearest layer.
     const depths = new Map([[node, 0]])
     for (const [at, depth] of depths) {
-      if (!deep && depth) continue
       for (const next of at[key]) {
         if (!depths.has(next)) depths.set(next, depth + 1)
       }
+      if (!deep) break
     }
     return depths
   }
   const before = walk('input')
   const after = walk('output')
-  return { node, before, after, nodes: new Set([...before.keys(), ...after.keys()]) }
+  return { node, before, after, nodes: traceNodes(before, after) }
 }
 
 // Keep the two traversals independent: a branch that shares an input is not
 // a descendant. No full-catalogue scan on pointer movement.
 export function previewTrace(layout, node) {
-  const focus = traceAtlas(node, true)
   const paths = []
-  const used = new Set()
-  for (const [side, index] of [
-    ['before', layout.incoming],
-    ['after', layout.outgoing],
-  ]) {
-    for (const [at, depth] of focus[side]) {
-      for (const link of index.get(at) || []) {
-        if (used.has(link)) continue
-        used.add(link)
-        paths.push({ link, side, depth })
+  function walk(index, side, previous) {
+    const depths = new Map([[node, 0]])
+    for (const [at, depth] of depths) {
+      const links = index.get(at)
+      if (!links) continue
+      for (const link of links) {
+        const next = side === 'before' ? link.a : link.b
+        if (!depths.has(next)) depths.set(next, depth + 1)
+        // Each edge occurs once per direction. In a cycle the first pass
+        // already emitted every edge whose destination it visited.
+        if (!previous?.has(link.b)) paths.push({ link, side, depth })
       }
     }
+    return depths
   }
-  return { ...focus, paths }
+  const before = walk(layout.incoming, 'before')
+  const after = walk(layout.outgoing, 'after', before)
+  return { node, before, after, nodes: traceNodes(before, after), paths }
 }
 
 export function searchAtlas(graph, value, state = 'all', linkedOnly = false) {

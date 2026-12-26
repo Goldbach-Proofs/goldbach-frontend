@@ -1,26 +1,31 @@
 import './js/effects.mjs'
-import { lazy, Suspense, Component } from 'react'
+import { Component } from 'react'
+import { preload } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { route } from './js/routes.mjs'
 import { lang, tr } from './js/config.mjs'
 import { Loading } from './components/Common'
-import { useTitle } from './hooks'
+import { moduleSlot } from './components/ModuleSlot'
+import { prepareHome } from './features/desks/chunks'
+import fieldImage from './features/desks/hua-field-color.webp'
+import { useFrontend, useTitle } from './hooks'
+import { useDeskQueries } from './features/desks/useDesk'
 import { publicReadPolicy } from './api/http.mjs'
 import './js/origin.mjs'
 import './css/site.css'
 
 const pages = {
-  desk: lazy(() => (route.topic ? import('./pages/Desk') : import('./pages/Workspace'))),
-  directory: lazy(() => import('./pages/Directory')),
-  ratings: lazy(() => import('./pages/Ratings')),
-  papers: lazy(() => import('./pages/Papers')),
-  'my-proofs': lazy(() => import('./pages/MyProofs')),
-  settings: lazy(() => import('./pages/Papers')),
-  community: lazy(() => import('./pages/Community')),
-  counterexample: lazy(() => import('./pages/Counterexample')),
-  changes: lazy(() => import('./pages/Changes')),
-  versions: lazy(() => import('./pages/Versions')),
+  desk: () => (route.topic ? import('./pages/Desk') : import('./pages/Workspace')),
+  directory: () => import('./pages/Directory'),
+  ratings: () => import('./pages/Ratings'),
+  papers: () => import('./pages/Papers'),
+  'my-proofs': () => import('./pages/MyProofs'),
+  settings: () => import('./pages/Papers'),
+  community: () => import('./pages/Community'),
+  counterexample: () => import('./pages/Counterexample'),
+  changes: () => import('./pages/Changes'),
+  versions: () => import('./pages/Versions'),
 }
 const client = new QueryClient({
   defaultOptions: {
@@ -28,7 +33,44 @@ const client = new QueryClient({
   },
 })
 if (route.topic) document.body.dataset.problem = route.topic
-const Page = pages[route.page]
+const DocumentPage = pages[route.page] && moduleSlot(pages[route.page])
+DocumentPage?.preload()
+if (route.page === 'desk' && !route.topic && !new URLSearchParams(location.search).has('lemma')) {
+  const hash = location.hash
+  if (!hash || hash === '#top') preload(fieldImage, { as: 'image', fetchPriority: 'high' })
+  if (['', '#top', '#rankings', '#site-rankings', '#donations', '#share-card'].includes(hash))
+    prepareHome(hash)
+}
+
+function PageLoader(props) {
+  return (
+    <DocumentPage
+      failure={<PageUnavailable />}
+      fallback={
+        <main className="shell page-state">
+          <Loading />
+        </main>
+      }
+    >
+      {({ default: Page }) => <Page {...props} />}
+    </DocumentPage>
+  )
+}
+
+// Start this document's public reads while its page module loads. Keep the
+// same observers while loading so an early error doesn't retry on mount.
+function DeskEntry() {
+  const { site, desk } = useDeskQueries()
+  return <PageLoader site={site} desk={desk} />
+}
+
+function DirectoryEntry() {
+  const site = useFrontend('site')
+  const problems = useFrontend('problems')
+  return <PageLoader site={site} problems={problems} />
+}
+
+const Entry = route.page === 'desk' ? DeskEntry : route.page === 'directory' ? DirectoryEntry : PageLoader
 
 function PageUnavailable() {
   const title = tr('页面暂时无法加载', 'Page unavailable')
@@ -54,7 +96,7 @@ class PageBoundary extends Component {
     return { failed: true }
   }
   render() {
-    if (this.state.failed || !Page) return <PageUnavailable />
+    if (this.state.failed || !DocumentPage) return <PageUnavailable />
     return this.props.children
   }
 }
@@ -62,15 +104,7 @@ class PageBoundary extends Component {
 createRoot(document.getElementById('root')).render(
   <QueryClientProvider client={client}>
     <PageBoundary>
-      <Suspense
-        fallback={
-          <main className="shell page-state">
-            <Loading />
-          </main>
-        }
-      >
-        <Page />
-      </Suspense>
+      <Entry />
     </PageBoundary>
   </QueryClientProvider>,
 )

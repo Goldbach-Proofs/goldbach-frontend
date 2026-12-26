@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useQuery, useIsFetching, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
@@ -83,7 +83,7 @@ function SearchForm({ term, example }) {
     </>
   )
 }
-function StatusRow({ gap, open, stale = false, checked }) {
+const StatusRow = memo(function StatusRow({ gap, open, stale = false, checked }) {
   const row = useChangeMark(
     [
       gap.id,
@@ -160,7 +160,7 @@ function StatusRow({ gap, open, stale = false, checked }) {
       </div>
     </article>
   )
-}
+})
 function RefreshSaved({ ids }) {
   const client = useQueryClient()
   const options = {
@@ -182,7 +182,7 @@ function RefreshSaved({ ids }) {
     </button>
   )
 }
-function Watched({ id, open }) {
+const Watched = memo(function Watched({ id, open }) {
   const query = useQuery(taskQuery(id))
   if (query.data)
     return <StatusRow gap={query.data} open={open} checked={query.dataUpdatedAt} stale={query.isError} />
@@ -194,8 +194,8 @@ function Watched({ id, open }) {
       <SaveTask id={id} />
     </article>
   )
-}
-function Matches({ term, open }) {
+})
+const Matches = memo(function Matches({ term, open }) {
   // IDs resolve directly, including IDs absent from the current catalogue.
   // A partial ID still gets a keyword search if there is no direct hit.
   const exact = useQuery(taskQuery(publicId(term) ? term : null))
@@ -242,7 +242,7 @@ function Matches({ term, open }) {
       )}
     </section>
   )
-}
+})
 
 export default function TaskStatus({ hash, overview }) {
   const term = statusTerm(hash)

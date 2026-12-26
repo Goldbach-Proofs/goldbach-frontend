@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { lang, tr } from '../js/config.mjs'
 import { frontendData, safeLink } from '../js/frontend.mjs'
@@ -24,6 +24,10 @@ function Donation({ item, labels }) {
     </li>
   )
 }
+
+const DonationPage = memo(function DonationPage({ items, labels }) {
+  return items.map((item, i) => <Donation key={i} item={item} labels={labels} />)
+})
 
 function Support({ labels, children, className }) {
   return (
@@ -78,9 +82,9 @@ function Panel({ tab, labels, active, turn }) {
         {query.isPending && active && <Loading />}
         {pages && !last.empty && (
           <ul className="donations-feed" data-donations-list="">
-            {pages.flatMap((page) =>
-              page.items.map((item, i) => <Donation key={page.page + '-' + i} item={item} labels={labels} />),
-            )}
+            {pages.map((page) => (
+              <DonationPage key={page.page} items={page.items} labels={labels} />
+            ))}
           </ul>
         )}
         {last?.empty && (
@@ -113,14 +117,19 @@ function Panel({ tab, labels, active, turn }) {
   )
 }
 
-export function Donations({ labels }) {
+export function Donations({ labels, embedded = false }) {
+  const Container = embedded ? 'div' : 'section'
   const [{ tab, turn }, setTab] = useState({ tab: labels.tabs.all ? 'all' : 'today', turn: 0 })
   const tabs = Object.keys(labels.tabs)
   return (
-    <section className="donations" id="donations" aria-labelledby="donations-title">
+    <Container
+      className="donations"
+      id={embedded ? undefined : 'donations'}
+      aria-labelledby={embedded ? undefined : 'donations-title'}
+    >
       <div className="donations-head">
         <div>
-          <h2 id="donations-title">{tr('爱发电捐款榜', 'Afdian donations')}</h2>
+          {!embedded && <h2 id="donations-title">{tr('爱发电捐款榜', 'Afdian donations')}</h2>}
           <p className="donations-sub">
             {labels.sub}
             <span className="sep">/</span>
@@ -162,6 +171,6 @@ export function Donations({ labels }) {
         <Panel key={key} labels={labels} tab={key} active={tab === key} turn={turn} />
       ))}
       <p className="donations-note">{labels.note}</p>
-    </section>
+    </Container>
   )
 }

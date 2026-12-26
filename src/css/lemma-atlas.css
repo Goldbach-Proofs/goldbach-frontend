@@ -16,19 +16,21 @@ html:has(#map-overview[data-full="true"]) { overflow: hidden; }
 body:has(#map-overview[data-full="true"]) .to-top { visibility: hidden; }
 #map-overview[data-atlas="true"] .rm-find { max-width: 25rem; }
 
-/* Shared by the HTML controls, path diagram and canvas. */
+/* Keep controls, overlays, the legend and the canvas on one local palette.
+   The canvas builds gradient stops by appending alpha to six-digit hex. */
 .atlas {
-  --jade: #046652;
-  --amber: #92500b;
-  --lilac: #6d4795;
-  --upstream: #175f85;
-  --downstream: #855210;
-  --atlas-ink: var(--ink);
+  color-scheme: light;
+  --jade: #00684d;
+  --amber: #955207;
+  --lilac: #72429a;
+  --upstream: #176589;
+  --downstream: #98500a;
+  --atlas-ink: #19382e;
   --atlas-body: #334b40;
   --atlas-muted: #4f655a;
   --atlas-line: #cbd6c9;
-  --atlas-surface: var(--sheet);
-  --atlas-sky: radial-gradient(ellipse at 47% 49%, #edf6ee, #f6f7ee 58%, #fcfaf2);
+  --atlas-surface: #fffdf6;
+  --atlas-sky: #f7f4ea;
   --atlas-control: #fffef9;
   --atlas-active: #d9eee2;
   --atlas-active-line: #689d83;
@@ -42,17 +44,20 @@ body:has(#map-overview[data-full="true"]) .to-top { visibility: hidden; }
   --atlas-flow: linear-gradient(90deg, #e2f1f4, #f6f7ef 48%, #fbefd9);
   --atlas-focus: #974706;
   --atlas-glow: #d19139;
-  --atlas-cta: var(--blue);
-  --atlas-cta-ink: var(--btn-primary-ink);
+  --atlas-cta: #19523e;
+  --atlas-cta-ink: #fffdf6;
   --atlas-shadow: 0 0 0 1px var(--atlas-line), var(--shadow-1);
   --atlas-dot-shadow: none;
 }
-:root[data-theme="dark"] .atlas {
+/* Loading and recovery have no local switch yet. */
+:root[data-theme="dark"] .atlas-loading,
+.atlas[data-sky="night"] {
+  color-scheme: dark;
   --jade: #8df1d0;
   --amber: #ffce77;
-  --lilac: #d4b6ff;
-  --upstream: #71e9ff;
-  --downstream: #ffc16a;
+  --lilac: #d3b8ff;
+  --upstream: #76dbff;
+  --downstream: #ffc575;
   --atlas-ink: #faf6e9;
   --atlas-body: #ddeee3;
   --atlas-muted: #b5cbbf;
@@ -72,7 +77,7 @@ body:has(#map-overview[data-full="true"]) .to-top { visibility: hidden; }
   --atlas-flow: linear-gradient(90deg, #163e40b3, #071f1f 48%, #312d2299);
   --atlas-focus: #fff3ca;
   --atlas-glow: #fff1a6;
-  --atlas-cta: var(--desk-gold);
+  --atlas-cta: #e3c580;
   --atlas-cta-ink: #112822;
   --atlas-shadow: var(--shadow-1);
   --atlas-dot-shadow: 0 0 8px color-mix(in srgb, currentColor 50%, transparent);
@@ -91,39 +96,50 @@ body:has(#map-overview[data-full="true"]) .to-top { visibility: hidden; }
   isolation: isolate;
   font-size: .88rem;
 }
-/* Keep the instrument panel in the site theme. The chart can independently
-   switch between a dark sky and paper without discarding the current camera. */
+.atlas[data-sky] {
+  --map-proved: var(--jade);
+  --map-rest: var(--amber);
+  --map-external: var(--lilac);
+}
 .atlas[data-sky="night"] {
-  --map-proved: #79eac4;
-  --map-rest: #ffbd63;
-  --map-external: #c3a4ff;
-  --map-focus: #ffda91;
+  --map-focus: #fff1bc;
+  --map-halo: #ffcf73;
+  --map-paper: #082923;
+  --map-wash: #031714;
+  --map-edge: #8ecbb8;
+  --map-sector: #5bcba6;
+  --map-route: #4ee1ac;
+  --map-stream-proved: #52eac7;
+  --map-stream-rest: #ffd179;
+  --map-stream-upstream: #70dbff;
+  --map-stream-downstream: #ffc160;
   --map-label-ink: #fcf9e9;
   --map-label: rgb(6 39 36 / 95%);
   --map-rule: rgb(135 227 199 / 42%);
   --map-shadow: 0 3px 12px rgb(0 10 8 / 24%);
   --map-grid: rgb(132 214 190 / 4.5%);
   --map-glow: rgb(115 230 186 / 15%);
-  --map-back: radial-gradient(ellipse at 50% 50%, #0c3934, #062a28 57%, #031c1b);
-}
-:root[data-theme="dark"] .atlas[data-sky="night"] {
-  --map-proved: #8df1d0;
-  --map-rest: #ffce77;
-  --map-external: #d3b8ff;
   --map-back: radial-gradient(ellipse at 50% 50%, #0b302e, #041e1e 57%, #021513);
 }
 .atlas[data-sky="paper"] {
-  --map-proved: #046652;
-  --map-rest: #92500b;
-  --map-external: #6d4795;
-  --map-focus: #974706;
+  --map-focus: var(--atlas-focus);
+  --map-halo: var(--atlas-glow);
+  --map-paper: var(--atlas-surface);
+  --map-wash: var(--atlas-surface);
+  --map-edge: #386951;
+  --map-sector: #217956;
+  --map-route: #74ae8d;
+  --map-stream-proved: #00866b;
+  --map-stream-rest: #bb6b08;
+  --map-stream-upstream: #167aa4;
+  --map-stream-downstream: #c46b0e;
   --map-label-ink: #193d32;
   --map-label: rgb(255 254 249 / 96%);
-  --map-rule: rgb(44 115 87 / 33%);
-  --map-shadow: 0 2px 6px rgb(30 68 49 / 10%);
-  --map-grid: rgb(44 90 68 / 5%);
+  --map-rule: rgb(44 115 87 / 42%);
+  --map-shadow: 0 2px 8px rgb(71 62 31 / 11%);
+  --map-grid: rgb(85 79 48 / 5%);
   --map-glow: rgb(20 110 86 / 10%);
-  --map-back: radial-gradient(ellipse at 50% 50%, #eef6ef, #f7f7ed 58%, #fcfaf2);
+  --map-back: radial-gradient(ellipse at 50% 47%, #fffef8, #faf7ed 62%, #f3eee0);
 }
 .atlas-plot {
   background:
@@ -139,9 +155,9 @@ body:has(#map-overview[data-full="true"]) .to-top { visibility: hidden; }
   box-shadow: var(--map-shadow);
 }
 .atlas .atlas-plot :is(.atlas-field,.atlas-route:enabled) span { color: var(--map-proved); }
-.atlas .atlas-plot .atlas-field[data-sector="external"] span { color:var(--map-external); }
+.atlas .atlas-plot :is(.atlas-field,.atlas-route:enabled)[data-sector="external"] span { color:var(--map-external); }
 .atlas .atlas-plot :is(.atlas-field,.atlas-route:enabled) svg { color:var(--map-focus); }
-.atlas .atlas-plot :is(.atlas-field,.atlas-route:enabled):is(:hover,:focus-visible) {
+.atlas .atlas-plot :is(.atlas-field,.atlas-route:enabled):is(:hover,:focus-visible,[data-lit]) {
   border-color: var(--map-focus);
   color: var(--map-focus);
   box-shadow: 0 0 0 3px var(--map-glow),var(--map-shadow);
@@ -260,6 +276,7 @@ body:has(#map-overview[data-atlas="true"][data-visible="true"]) .to-top { visibi
 .atlas-footer { padding-block: .8rem; border-top: 1px solid var(--atlas-line); background: var(--atlas-field); }
 .atlas-key { flex-wrap: wrap; }
 .atlas .atlas-key button { font-weight: 500; color: var(--atlas-body); padding: .3rem .52rem; border-radius: var(--r-xs); }
+.atlas .atlas-key button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--status-color); }
 .atlas [data-status=proved] { --status-color: var(--jade); }
 .atlas [data-status=rest] { --status-color: var(--amber); }
 .atlas [data-status=external] { --status-color: var(--lilac); }
@@ -633,7 +650,7 @@ body:has(#map-overview[data-atlas="true"][data-visible="true"]) .to-top { visibi
   border-radius: 50%;
   pointer-events: none;
   border: 1.5px solid var(--map-focus);
-  box-shadow: 0 0 4px var(--atlas-panel), inset 0 0 3px var(--atlas-panel);
+  box-shadow: 0 0 4px var(--map-paper), inset 0 0 3px var(--map-paper);
 }
 @media (prefers-reduced-motion:no-preference) {
   .atlas-actions button svg, .atlas-zoom button svg {

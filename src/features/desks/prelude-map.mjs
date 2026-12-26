@@ -1,8 +1,31 @@
 // The prelude is a field-level view. Leave individual lemmas to the atlas.
 const tau = Math.PI * 2
-const jade = '#79f2d1'
-const brass = '#ffcf83'
-const white = '#f4ffef'
+// Arcs and particle trails need six-digit hex colours for their transparent ends.
+// Keep the globe's highlight separate from its stars on the light paper.
+const nightSky = {
+  sky: ['#10463f', '#062c2a', '#031514'],
+  body: ['#277d69', '#0c493f', '#032220', '#196257'],
+  jade: '#79f2d1',
+  brass: '#ffcf83',
+  blue: '#bceffd',
+  spark: '#f4ffef',
+  edge: '#f4ffef',
+  gem: '#ffda9b',
+  fleck: '#dafff4',
+  particle: '#78eacd',
+}
+const daySky = {
+  sky: ['#fffaf0', '#f3f2e6', '#e3e9dc'],
+  body: ['#fffdf4', '#d1e6d4', '#92bda8', '#c1d4b7'],
+  jade: '#166448',
+  brass: '#945716',
+  blue: '#336673',
+  spark: '#154537',
+  edge: '#fffefa',
+  gem: '#97530c',
+  fleck: '#153b31',
+  particle: '#076048',
+}
 
 // Each pair gets one path. Preserve both directions to animate the published feeds.
 export function fieldPaths(links) {
@@ -37,14 +60,16 @@ export function fieldLayout(w, h, mobile) {
   ].map(([x, y, r, tilt]) => ({ x: x * w, y: y * h, r, tilt }))
 }
 
-export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, path: stroke, dust }) {
+export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, path: stroke, dust, dark }) {
+  const palette = dark ? nightSky : daySky
+  const { jade, brass, blue, spark, edge, body: sphere } = palette
   const fields = fieldLayout(w, h, mobile)
   const paths = fieldPaths(model?.links ?? [])
   const core = fields[1]
   const sky = ctx.createRadialGradient(core.x, core.y, 0, core.x, core.y, Math.hypot(w, h) * 0.61)
-  sky.addColorStop(0, '#10463f')
-  sky.addColorStop(0.48, '#062c2a')
-  sky.addColorStop(1, '#031514')
+  sky.addColorStop(0, palette.sky[0])
+  sky.addColorStop(0.48, palette.sky[1])
+  sky.addColorStop(1, palette.sky[2])
 
   for (const [i, field] of fields.entries()) {
     const { r } = field
@@ -53,12 +78,12 @@ export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, path:
     field.sa = Math.sin(field.tilt)
     field.spin = 1
     field.turn = 0
-    field.accent = [jade, brass, '#bceffd', brass, jade][i]
+    field.accent = [jade, brass, blue, brass, jade][i]
     const body = ctx.createRadialGradient(-0.36 * r, -0.52 * r, 0, -0.18 * r, -0.26 * r, 1.32 * r)
-    body.addColorStop(0, '#277d69')
-    body.addColorStop(0.46, '#0c493f')
-    body.addColorStop(0.84, '#032220')
-    body.addColorStop(1, '#196257')
+    body.addColorStop(0, sphere[0])
+    body.addColorStop(0.46, sphere[1])
+    body.addColorStop(0.84, sphere[2])
+    body.addColorStop(1, sphere[3])
     field.body = body
   }
 
@@ -106,7 +131,7 @@ export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, path:
       ctx.lineTo(x, y)
       stroke(trail, 1.9, opacity * 1.75)
       glow(x, y, 12, ink, opacity * 0.75)
-      disk(x, y, 1.9, white, opacity * 1.8)
+      disk(x, y, 1.9, spark, opacity * 1.8)
     }
   }
 
@@ -145,7 +170,7 @@ export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, path:
     stroke(jade, 1.2, alpha * (0.48 + 0.44 * lit))
     ctx.beginPath()
     ctx.arc(0, 0, r, Math.PI * 1.02, Math.PI * 1.68)
-    stroke(white, 1.35, alpha * 0.8)
+    stroke(edge, 1.35, alpha * 0.8)
     ctx.beginPath()
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI)
     stroke(accent, 1.35, alpha * 0.91)
@@ -174,9 +199,11 @@ export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, path:
     ctx.globalAlpha = night
     ctx.fillStyle = sky
     ctx.fillRect(0, 0, w, h)
+    let lastColor
     for (const [u, v, s] of dust) {
-      ctx.globalAlpha = night * (0.15 + 0.53 * s) * (0.78 + 0.22 * Math.sin(u * 132 + t))
-      ctx.fillStyle = s > 0.85 ? brass : white
+      ctx.globalAlpha = night * ((dark ? 0.15 : 0.31) + 0.53 * s) * (0.78 + 0.22 * Math.sin(u * 132 + t))
+      const color = s > 0.85 ? brass : spark
+      if (color !== lastColor) ctx.fillStyle = lastColor = color
       ctx.fillRect(u * w, v * h, 0.65 + s, 0.65 + s)
     }
     if (alpha <= 0) return
@@ -186,5 +213,5 @@ export function createOrrery(ctx, w, h, mobile, model, { glow, disk, star, path:
       if (field.visible) planet(field, i, t, alpha, light[i])
     }
   }
-  return { fields, draw }
+  return { fields, draw, palette }
 }

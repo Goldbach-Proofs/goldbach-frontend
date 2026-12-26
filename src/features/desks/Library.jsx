@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { X } from 'lucide-react'
 import { LemmaTable } from '../../components/Research'
 import { TaskDialog } from '../../components/TaskDialog'
@@ -18,23 +18,39 @@ function routeTitle(id, track) {
   return id
 }
 
+function updateFilters(filters, change) {
+  navigate(libraryHash({ ...filters, page: 1, ...change }))
+  if (change.page) document.getElementById('library')?.scrollIntoView({ behavior: 'instant' })
+}
+
+// The detail ID changes independently of the table's filters and query.
+const LibraryResults = memo(function LibraryResults({ routes, ...filters }) {
+  return (
+    <LemmaTable
+      standalone
+      programs={mainPrograms}
+      routes={routes}
+      filters={filters}
+      update={(change) => updateFilters(filters, change)}
+      openGap={(id) => navigate(libraryHash({ ...filters, lemma: id }), true)}
+    />
+  )
+})
+
 export function Library({ hash, overview }) {
   const { lemma, ...filters } = libraryParams(hash)
   const { q, state, page, route, rarity } = filters
   const narrowed = q.trim() || route || rarity !== 'all'
-  const routes = useMemo(() => routeOptions(overview, routeTitle), [overview])
+  const { tracks, program_counts, route_counts } = overview ?? {}
+  const routes = useMemo(
+    () => routeOptions({ tracks, program_counts, route_counts }, routeTitle),
+    [tracks, program_counts, route_counts],
+  )
   const selected = lemma || new URLSearchParams(location.search).get('lemma')
-  function open(id) {
-    navigate(libraryHash({ ...filters, lemma: id }), true)
-  }
   function close() {
     if (!selected) return
     if (history.state?.fromLibrary) history.back()
     else navigate(libraryHash(filters))
-  }
-  function update(change) {
-    navigate(libraryHash({ ...filters, page: 1, ...change }))
-    if (change.page) document.getElementById('library')?.scrollIntoView({ behavior: 'instant' })
   }
   return (
     <section className="library-page" id="library" aria-labelledby="library-title">
@@ -50,7 +66,10 @@ export function Library({ hash, overview }) {
         </div>
         <div className="library-presets">
           {(q || route || rarity !== 'all' || state !== 'all' || page > 1) && (
-            <button type="button" onClick={() => update({ q: '', state: 'all', route: '', rarity: 'all' })}>
+            <button
+              type="button"
+              onClick={() => updateFilters(filters, { q: '', state: 'all', route: '', rarity: 'all' })}
+            >
               <X size={14} />
               {tr('清除筛选', 'Reset')}
             </button>
@@ -58,7 +77,7 @@ export function Library({ hash, overview }) {
           <button
             type="button"
             aria-pressed={state === 'available'}
-            onClick={() => update({ state: state === 'available' ? 'all' : 'available' })}
+            onClick={() => updateFilters(filters, { state: state === 'available' ? 'all' : 'available' })}
           >
             <i className="live-light" aria-hidden />
             {narrowed ? tr('仅看可领取', 'Available only') : tr('可领取', 'Available')}
@@ -66,14 +85,7 @@ export function Library({ hash, overview }) {
           </button>
         </div>
       </div>
-      <LemmaTable
-        standalone
-        programs={mainPrograms}
-        routes={routes}
-        filters={filters}
-        update={update}
-        openGap={open}
-      />
+      <LibraryResults routes={routes} {...filters} />
       <ModuleBoundary version={selected}>
         <TaskDialog id={selected} onClose={close} programs={mainPrograms} />
       </ModuleBoundary>

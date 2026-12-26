@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
 import { PaperCard, PaperGrid } from '../components/PaperCard'
+import { ProofRankings, refreshProofRankings } from '../components/ProofRankings'
+import { rankingOwner } from '../js/proof-rankings.mjs'
 import { openReading } from '../features/desks/feedback'
 import { lang, tr } from '../js/config.mjs'
 import { deskPath } from '../js/routes.mjs'
@@ -27,6 +30,8 @@ import {
   titleOf,
 } from '../js/my-proofs.mjs'
 import './my-proofs.css'
+
+const emptyItems = []
 
 function withCount(label, count) {
   return lang === 'zh' ? label + '（' + count + '）' : label + ' (' + count + ')'
@@ -76,8 +81,15 @@ function metaBox(label, value) {
   )
 }
 
-function ProofCard({ item, ownerHandle }) {
+const ProofCard = memo(function ProofCard({ item, ownerHandle }) {
   const detail = useRef(null)
+  const [hasOpened, setHasOpened] = useState(false)
+  function openDetail(event) {
+    // Mount the formulas and frozen statement only on first use. showModal
+    // needs the real size and focus target before measuring the entrance.
+    if (!hasOpened) flushSync(() => setHasOpened(true))
+    openReading(event, detail)
+  }
   const info = gradeInfo(item.rarity)
   const title = titleOf(item)
   const excerpt = excerptOf(item)
@@ -106,16 +118,16 @@ function ProofCard({ item, ownerHandle }) {
         </>
       }
       title={
-        <button type="button" className="paper-title-button" aria-haspopup="dialog" onClick={(e) => openReading(e, detail)}>
+        <button type="button" className="paper-title-button" aria-haspopup="dialog" onClick={openDetail}>
           <Formula>{title}</Formula>
         </button>
       }
       authors={'@' + ownerHandle + model}
       excerpt={excerpt}
-      onOpen={(e) => openReading(e, detail)}
+      onOpen={openDetail}
       expandLabel={tr('展开详情', 'Details')}
     >
-      <dialog ref={detail} className="paper-detail" data-grade={info.grade} aria-label={title}>
+      {hasOpened && <dialog ref={detail} className="paper-detail" data-grade={info.grade} aria-label={title}>
         <form method="dialog">
           <button>{tr('关闭', 'Close')} ×</button>
         </form>
@@ -187,7 +199,7 @@ function ProofCard({ item, ownerHandle }) {
           <CopyButton text={item.module || item.task_id} label={tr('复制模块名', 'Copy module')} />
           <CopyButton text={item.task_id} label={tr('复制题号', 'Copy task ID')} />
         </div>
-      </dialog>
+      </dialog>}
       <div className="paper-tools paper-links">
         <a href={deskLink} target="_blank" rel="noreferrer">
           {tr('研究台', 'Desk')} ↗
@@ -201,7 +213,7 @@ function ProofCard({ item, ownerHandle }) {
       </div>
     </PaperCard>
   )
-}
+})
 
 function HandleForm({ draft, setDraft, error, setError, onSubmit }) {
   return (
@@ -253,6 +265,7 @@ export default function MyProofs() {
   const [sort, setSort] = useState('recent')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
+  const client = useQueryClient()
   const query = useQuery({
     queryKey: ['my-proofs', lang, handle],
     queryFn: ({ signal }) => frontendData('my-proofs', handle ? { handle } : {}, signal),
@@ -293,10 +306,28 @@ export default function MyProofs() {
     applyHandle(draft)
   }
   const data = query.data
-  const items = data?.items || []
-  const stats = statsOf(items)
-  const legacyCount = items.filter((item) => item.submission?.legacy).length
-  const filtered = sortProofs(filterProofs(items, { grade, desk, query: search }), sort)
+  const owner = rankingOwner(data, handle)
+  function refresh() {
+    query.refetch()
+    if (owner) refreshProofRankings(client)
+  }
+  const items = data?.items || emptyItems
+  const stats = useMemo(() => statsOf(items), [items])
+  const legacyCount = useMemo(
+    () => items.reduce((count, item) => (item.submission?.legacy ? count + 1 : count), 0),
+    [items],
+  )
+  // Filtering preserves the stable order, so typing and paging don't need
+  // to sort the same records again. The filters still see the full statement.
+  const ordered = useMemo(() => sortProofs(items, sort), [items, sort])
+  const needle = search.trim().toLowerCase()
+  const filtered = useMemo(
+    () =>
+      grade === 'all' && desk === 'all' && !needle
+        ? ordered
+        : filterProofs(ordered, { grade, desk, query: needle }),
+    [ordered, grade, desk, needle],
+  )
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const current = Math.min(page, pages - 1)
   const visible = filtered.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE)
@@ -341,7 +372,7 @@ export default function MyProofs() {
                 {tr('查看我的成果', 'View my proofs')}
               </button>
             )}
-            <button className="mp-btn" type="button" onClick={() => query.refetch()} disabled={query.isFetching}>
+            <button className="mp-btn" type="button" onClick={refresh} disabled={query.isFetching}>
               {query.isFetching ? tr('刷新中…', 'Refreshing…') : tr('刷新', 'Refresh')}
             </button>
           </div>
@@ -415,6 +446,7 @@ export default function MyProofs() {
                 </span>
               </div>
             </section>
+            {owner && <ProofRankings key={data.state + ':' + owner} handle={owner} own={!viewingPublic} />}
             {legacyCount > 0 && <p className="mp-hint">{tr(
               `含 ${legacyCount} 条历史核验记录。仅展示公开题目，历史积分请查看贡献榜。`,
               `Includes ${legacyCount} legacy records. Only public tasks are shown. See the leaderboard for historical points.`,

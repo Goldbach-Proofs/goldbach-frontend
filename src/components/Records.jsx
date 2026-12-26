@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   ACTIVITY_PAGE_SIZE,
@@ -23,7 +23,7 @@ import {
 } from '../features/desks/feedback'
 import { RecordLinks } from '../content/Introduction'
 
-function Activity({ event }) {
+const Activity = memo(function Activity({ event }) {
   const date = new Date(typeof event.at === 'number' ? event.at * 1000 : event.at)
   return (
     <li className="activity-item">
@@ -50,7 +50,7 @@ function Activity({ event }) {
       </div>
     </li>
   )
-}
+})
 
 export function Community({ desk, failed, waiting }) {
   const [current, setPage] = useState(1)
@@ -153,8 +153,9 @@ function Manifest({ run }) {
 }
 
 const identity = (run) => run.run_id + '/' + run.run_attempt
+const indexRuns = (runs) => new Map(runs.map((run) => [identity(run), run]))
 
-function Record({ run }) {
+const Record = memo(function Record({ run }) {
   const status = run.verdict === 'ACCEPTED' ? 'accepted' : 'rejected'
   const agent = run.agent
   return (
@@ -188,7 +189,7 @@ function Record({ run }) {
       {(run.has_manifest || run.manifest) && <Manifest run={run} />}
     </article>
   )
-}
+})
 
 export function Records({ latest }) {
   const [ref, visible] = useNearScreen()
@@ -210,15 +211,18 @@ export function Records({ latest }) {
   const [reading, setReading] = useState(null)
   // Preserve order, not stale verdicts, while someone reads a manifest.
   // Explicit paging always wins. No extra request when revealing the new rows.
+  const fresh = data?.results
+  const held = reading?.page === data?.page ? reading?.results : null
   const pending =
-    reading &&
-    data &&
-    reading.page === data.page &&
-    (reading.results.length !== data.results.length ||
-      reading.results.some((run, i) => identity(run) !== identity(data.results[i])))
-  const results = pending
-    ? reading.results.map((old) => data.results.find((run) => identity(run) === identity(old)) ?? old)
-    : data?.results
+    held &&
+    fresh &&
+    held !== fresh &&
+    (held.length !== fresh.length || held.some((run, i) => identity(run) !== identity(fresh[i])))
+  const results = useMemo(() => {
+    if (!pending) return fresh
+    const current = indexRuns(fresh)
+    return held.map((old) => current.get(identity(old)) ?? old)
+  }, [fresh, held, pending])
   function onToggle(event) {
     if (!event.target.matches('details.manifest')) return
     if (event.target.open) setReading((old) => old ?? data)
@@ -227,17 +231,19 @@ export function Records({ latest }) {
   useLayoutEffect(() => {
     if (!data || !list.current) return
     const before = previous.current
-    if (before && before.page === data.page) {
+    if (before && before.page === data.page && before.results !== results) {
+      const previousRuns = indexRuns(before.results)
+      const currentRuns = indexRuns(results)
       for (const row of list.current.querySelectorAll('[data-run]')) {
         const key = row.dataset.run
-        const old = before.results.find((run) => identity(run) === key)
-        const now = results.find((run) => identity(run) === key)
+        const old = previousRuns.get(key)
+        const now = currentRuns.get(key)
         if (!old || old.verdict !== now?.verdict) markReturn(row)
       }
     }
     previous.current = { page: data.page, results }
     if (reading && reading.page !== data.page) setReading(null)
-  }, [data, reading, pending])
+  }, [data, reading, results])
   function showLatest() {
     const heading = document.getElementById('recent-runs')
     heading.focus({ preventScroll: true })

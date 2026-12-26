@@ -1,5 +1,6 @@
 import { publicPage, paperPath, paperAnchor } from './paperLinks.mjs'
-import { useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { openReading } from '../features/desks/feedback'
 import { Navigation } from '../components/Navigation'
@@ -16,6 +17,7 @@ const endpoint = '/auth/zhihu/sponsors/library'
 const settings = '/?view=settings&lang=' + lang
 const units = '/auth/zhihu/sponsors?lang=' + lang
 const providers = { arxiv: 'arXiv', hexagon: 'Hexagon', zenodo: 'Zenodo', github: 'GitHub' }
+const pageSize = 12
 function GradeSelect({ grade, change, busy }) {
   return (
     <select
@@ -67,9 +69,15 @@ async function request(fields) {
   return data
 }
 
-function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
+const Paper = memo(function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
   const detail = useRef(null)
+  const [hasOpened, setHasOpened] = useState(false)
   const [copy, setCopy] = useState('')
+  function openAbstract(event) {
+    // Mount the full formulas before showModal measures the dialog and moves focus.
+    if (!hasOpened) flushSync(() => setHasOpened(true))
+    openReading(event, detail)
+  }
   async function cite() {
     const key = p.source + p.external_id.replace(/[^a-zA-Z0-9]/g, '')
     const ref =
@@ -119,10 +127,10 @@ function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
       }
       authors={p.authors.join(' · ')}
       excerpt={p.abstract && (lang === 'zh' && p.abstract_zh ? p.abstract_zh : p.abstract)}
-      onOpen={p.abstract ? (e) => openReading(e, detail) : undefined}
+      onOpen={p.abstract ? openAbstract : undefined}
       expandLabel={tr('展开摘要', 'Full abstract')}
     >
-      {p.abstract && (
+      {hasOpened && p.abstract && (
         <dialog ref={detail} className="paper-detail" aria-label={p.title}>
           <form method="dialog">
             <button>{tr('关闭', 'Close')} ×</button>
@@ -191,7 +199,7 @@ function Paper({ paper: p, edit, mutate, busy, admin, controls, drop }) {
       </div>
     </PaperCard>
   )
-}
+})
 
 function Editor({ item, mutate, busy, close }) {
   const [url, setUrl] = useState(item?.url || '')
@@ -425,40 +433,62 @@ function Members({ data, mutate, busy }) {
   )
 }
 
+function searchText(p) {
+  return [
+    p.title,
+    ...p.authors,
+    p.external_id,
+    p.abstract || '',
+    p.abstract_zh || '',
+    ...(p.related || []),
+    ...(p.resources || []).map((r) => r[1]),
+  ]
+    .join(' ')
+    .toLowerCase()
+}
+
+function peer(matches, index, step) {
+  const p = matches[index]
+  for (let i = index + step; i >= 0 && i < matches.length; i += step) {
+    const other = matches[i]
+    if (other.grade === p.grade && other.pinned === p.pinned) return other
+  }
+}
+
 function Catalogue({ papers, admin, edit, mutate, busy }) {
   const managing = Boolean(edit)
   const [q, setQ] = useState('')
   const [src, setSrc] = useState('')
   const [page, setPage] = useState(() => {
     if (managing || !location.hash.startsWith('#paper-')) return 0
-    const index = papers.findIndex((p) => paperAnchor(p.id) === location.hash.slice(1))
-    return Math.max(0, Math.floor(index / 12))
+    const anchor = location.hash.slice(1)
+    const index = papers.findIndex((p) => paperAnchor(p.id) === anchor)
+    return Math.max(0, Math.floor(index / pageSize))
   })
   useInitialAnchor(!managing && location.hash.startsWith('#paper-'))
   const [tier, setTier] = useState('all')
   const [latest, setLatest] = useState(false)
-  const matches = papers.filter(
-    (p) =>
-      (tier === 'all' || (p.grade || '') === tier) &&
-      (!src ||
-        p.source === src ||
-        [...(p.related || []), ...(p.resources || []).map((r) => r[1])].some((url) =>
-          url.includes(src + '.'),
-        )) &&
-      [
-        p.title,
-        ...p.authors,
-        p.external_id,
-        p.abstract || '',
-        p.abstract_zh || '',
-        ...(p.related || []),
-        ...(p.resources || []).map((r) => r[1]),
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(q.trim().toLowerCase()),
-  )
-  if (latest) matches.sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''))
+  const candidates = useMemo(() => {
+    if (tier === 'all' && !src) return papers
+    const domain = src + '.'
+    return papers.filter(
+      (p) =>
+        (tier === 'all' || (p.grade || '') === tier) &&
+        (!src ||
+          p.source === src ||
+          p.related?.some((url) => url.includes(domain)) ||
+          p.resources?.some(([, url]) => url.includes(domain))),
+    )
+  }, [papers, tier, src])
+  const query = q.trim().toLowerCase()
+  const searching = Boolean(query)
+  // Build the bilingual index only during a search and reuse it across keystrokes.
+  const index = useMemo(() => (searching ? candidates.map(searchText) : null), [candidates, searching])
+  const matches = useMemo(() => {
+    const rows = index ? candidates.filter((_, i) => index[i].includes(query)) : candidates
+    if (!latest) return rows
+    return [...rows].sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''))
+  }, [candidates, index, query, latest])
   function shift(from, to) {
     if (!from || !to || busy || from === to) return
     mutate({
@@ -469,9 +499,9 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
       target_revision: to.revision,
     })
   }
-  function tools(p) {
-    const group = matches.filter((x) => x.grade === p.grade && x.pinned === p.pinned)
-    const i = group.indexOf(p)
+  function tools(p, index) {
+    const previous = !latest && peer(matches, index, -1)
+    const next = !latest && peer(matches, index, 1)
     return (
       <div className="paper-tools paper-controls">
         <GradeSelect
@@ -498,10 +528,10 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
             >
               ⠿
             </span>
-            <button disabled={busy || !i} onClick={() => shift(p, group[i - 1])}>
+            <button disabled={busy || !previous} onClick={() => shift(p, previous)}>
               ↑ {tr('上移', 'Up')}
             </button>
-            <button disabled={busy || i === group.length - 1} onClick={() => shift(p, group[i + 1])}>
+            <button disabled={busy || !next} onClick={() => shift(p, next)}>
               ↓ {tr('下移', 'Down')}
             </button>
           </>
@@ -509,7 +539,9 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
       </div>
     )
   }
-  const current = Math.min(page, Math.max(0, Math.ceil(matches.length / 12) - 1))
+  const pages = Math.ceil(matches.length / pageSize)
+  const current = Math.min(page, Math.max(0, pages - 1))
+  const start = current * pageSize
   function move(to) {
     setPage(to)
     window.scrollTo(0, 0)
@@ -578,11 +610,11 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
       </div>
       {!matches.length && <p>{tr('没有符合条件的论文。', 'No matching papers.')}</p>}
       <PaperGrid managing={managing}>
-        {matches.slice(current * 12, current * 12 + 12).map((p) => (
+        {matches.slice(start, start + pageSize).map((p, i) => (
           <Paper
             key={p.id}
             paper={p}
-            controls={edit && tools(p)}
+            controls={edit && tools(p, start + i)}
             drop={
               edit && !latest
                 ? (e) => {
@@ -598,13 +630,13 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
           />
         ))}
       </PaperGrid>
-      {matches.length > 12 && (
+      {pages > 1 && (
         <div className="paper-tools paper-pages">
           <button disabled={!current} onClick={() => move(current - 1)}>
             {tr('上一页', 'Previous')}
           </button>
-          {current + 1} / {Math.ceil(matches.length / 12)}
-          <button disabled={(current + 1) * 12 >= matches.length} onClick={() => move(current + 1)}>
+          {current + 1} / {pages}
+          <button disabled={current + 1 >= pages} onClick={() => move(current + 1)}>
             {tr('下一页', 'Next')}
           </button>
         </div>
@@ -700,7 +732,7 @@ function Settings() {
 
 // The public response already contains the full catalogue. Never use the
 // management query for metadata, including when a signed-in admin visits.
-function ResearchMetadata({ papers }) {
+const ResearchMetadata = memo(function ResearchMetadata({ papers }) {
   const origin = 'https://www.goldbach.tech'
   const canonical = origin + publicPage
   const metadata = {
@@ -738,7 +770,7 @@ function ResearchMetadata({ papers }) {
       <script type="application/ld+json">{JSON.stringify(metadata).replaceAll('<', '\\u003c')}</script>
     </>
   )
-}
+})
 
 function PublicLibrary() {
   const list = useFrontend('papers')
@@ -749,7 +781,7 @@ function PublicLibrary() {
   return (
     <>
       <ResearchMetadata papers={list.data.papers} />
-      <Catalogue papers={list.data.papers} admin={account.data?.admin} />
+      <Catalogue papers={list.data.papers} admin={Boolean(account.data?.admin)} />
     </>
   )
 }

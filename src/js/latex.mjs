@@ -121,6 +121,8 @@ const SUP_CHARS = Object.keys(SUP_MAP)
   .filter((k) => k !== '·' && k !== '⁄' && k !== 'ᐟ')
   .join('')
 const SUB_CHARS = Object.keys(SUB_MAP).join('')
+const SUB_SUP_RE = new RegExp(`^[${SUB_CHARS}${SUP_CHARS}_^]`)
+const LEADING_SCRIPT_RE = new RegExp(`^[${SUB_CHARS}${SUP_CHARS}]`)
 const SUP_RUN_RE = new RegExp(`([${SUP_CHARS}](?:[${SUP_CHARS}·⁄ᐟ]*[${SUP_CHARS}])?)`, 'g')
 const SUB_RUN_RE = new RegExp(`([${SUB_CHARS}]+)`, 'g')
 
@@ -776,9 +778,6 @@ function extractMathSpansFromChunk(chunk) {
   const spans = []
   const n = chunk.length
 
-  const SUB_SUP_RE = new RegExp(`^[${SUB_CHARS}${SUP_CHARS}_^]`)
-  const LEADING_SCRIPT_RE = new RegExp(`^[${SUB_CHARS}${SUP_CHARS}]`)
-
   function isProseWordAt(pos) {
     if (pos > 0 && (chunk[pos - 1] === '_' || chunk[pos - 1] === '^')) return 0
     const m = chunk.slice(pos).match(/^[A-Za-z]{2,}(?:['’][a-z]+)?(?:-[A-Za-z]{2,})*/)
@@ -967,19 +966,25 @@ function extractMathSpansFromChunk(chunk) {
 
   for (let [s, e] of rawSegs) {
     ;[s, e] = trimEdges(s, e)
-    // Trim unbalanced outer '(' unless half-open "(..., ...]"
-    while (s < e && chunk[s] === '(' && !isHalfOpenInterval(chunk.slice(s, e))) {
-      if (findBalancedEnd(chunk.slice(s, e), 0, '(', ')') === -1) s++
-      else break
-    }
-    while (e > s && chunk[e - 1] === ')' && !isHalfOpenInterval(chunk.slice(s, e))) {
-      let d = 0
-      for (let k = s; k < e; k++) {
-        if (chunk[k] === '(') d++
-        else if (chunk[k] === ')') d--
+    if (s < e && (chunk[s] === '(' || chunk[e - 1] === ')') && !isHalfOpenInterval(chunk.slice(s, e))) {
+      // The minimum depth after the initial run counts the leading opens
+      // that never close. Scan once even for long runs of unmatched parens.
+      let k = s
+      while (k < e && chunk[k] === '(') k++
+      let depth = k - s
+      let unmatched = depth
+      for (; k < e; k++) {
+        if (chunk[k] === '(') depth++
+        else if (chunk[k] === ')') {
+          depth--
+          unmatched = Math.min(unmatched, depth)
+        }
       }
-      if (d < 0) e--
-      else break
+      s += Math.max(0, unmatched)
+      while (depth < 0 && chunk[e - 1] === ')') {
+        e--
+        depth++
+      }
     }
     ;[s, e] = trimEdges(s, e)
     if (e <= s) continue
@@ -1231,8 +1236,30 @@ function collectCoalescedSubSupHits(root, hits, consumed) {
   }
 }
 
+function collectTextHit(root, node, bareMath, hits) {
+  const value = node.nodeValue
+  if (!value) return
+  const explicit = hasLatex(value)
+  if (!explicit && !(bareMath && BARE_QUICK_RE.test(value))) return
+  if (isExcludedNode(node, root)) return
+  const useBare = bareMath && allowsBareMathOnNode(node)
+  if (!explicit && !useBare) return
+  const tokens = tokenizeTextWithMath(value, { bareMath: useBare })
+  if (tokens.some((t) => t.type === 'math')) hits.push([node, tokens])
+}
+
 function collectMathTextNodes(root, { bareMath = true, wholeFormula = false } = {}) {
   const hits = []
+  // Formula writes a single text node. It cannot have nested sub/sup or KaTeX.
+  const leaf = root.firstChild
+  if (leaf?.nodeType === 3 && leaf === root.lastChild) {
+    if (!wholeFormula) collectTextHit(root, leaf, bareMath, hits)
+    else if (leaf.nodeValue?.trim() && !isExcludedNode(leaf, root)) {
+      const tokens = tokenizeWholeFormula(leaf.nodeValue)
+      if (tokens.some((t) => t.type === 'math')) hits.push([leaf, tokens])
+    }
+    return hits
+  }
   if (wholeFormula) {
     if (typeof root.querySelector === 'function' && root.querySelector('math, .katex')) return hits
     const walker = document.createTreeWalker(root, 4)
@@ -1253,12 +1280,7 @@ function collectMathTextNodes(root, { bareMath = true, wholeFormula = false } = 
   let node
   while ((node = walker.nextNode())) {
     if (consumed.has(node)) continue
-    const value = node.nodeValue
-    if (!value || isExcludedNode(node, root)) continue
-    const useBare = bareMath && allowsBareMathOnNode(node)
-    if (!hasLatex(value) && !(useBare && BARE_QUICK_RE.test(value))) continue
-    const tokens = tokenizeTextWithMath(value, { bareMath: useBare })
-    if (tokens.some((t) => t.type === 'math')) hits.push([node, tokens])
+    collectTextHit(root, node, bareMath, hits)
   }
   return hits
 }

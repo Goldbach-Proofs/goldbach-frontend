@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { lang, locale, problemFlag, repository, strings, topic, tr } from '../js/config.mjs'
-import { invalidateTasks, taskQuery } from '../api/tasks.mjs'
+import { invalidateTasks, taskPreview, taskQuery } from '../api/tasks.mjs'
 import { fetchPublicJson } from '../api/http.mjs'
 import { fetchHardFlagPermission, submitHardFlag } from '../js/api.mjs'
 import {
@@ -23,7 +23,7 @@ import {
 } from '../js/evidence.mjs'
 import { renderMathIn } from '../js/latex.mjs'
 import { safeLink } from '../js/frontend.mjs'
-import { Failure, Formula, Loading, RunLink } from './Common'
+import { Failure, Formula, RunLink } from './Common'
 import { markReturn, useExitValue, useGrowth } from '../features/desks/feedback'
 import { openDialog } from '../js/origin.mjs'
 import { SaveTask } from '../features/desks/SavedTasks'
@@ -417,6 +417,56 @@ function ImpactScore({ gap }) {
   )
 }
 
+function DetailFailure({ query }) {
+  const { status, retryAt } = query.error
+  const [now, setNow] = useState(Date.now)
+  const seconds = Math.ceil((retryAt - now) / 1000)
+  useEffect(() => {
+    if (status !== 429 || !retryAt) return
+    const timer = setInterval(() => {
+      setNow(Date.now())
+      if (Date.now() >= retryAt) clearInterval(timer)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [status, retryAt])
+  if (status === 429 && seconds > 0) {
+    return (
+      <Failure text={tr(`详情服务繁忙，请在 ${seconds} 秒后重试。`, `Details are busy. Retry in ${seconds}s.`)} />
+    )
+  }
+  return (
+    <Failure
+      query={query}
+      text={
+        status === 404 || status === 410
+          ? tr('该引理已不可用。', 'This lemma is no longer available.')
+          : status === 429
+            ? tr('详情服务繁忙，现在可以重试。', 'Details are busy. You can retry now.')
+            : undefined
+      }
+    />
+  )
+}
+
+function DetailPreview({ id, pending }) {
+  const gap = taskPreview(useQueryClient(), id)
+  return (
+    <>
+      <div className="detail-identity">
+        <code>{id}</code>
+        {gap && <Badges gap={gap} />}
+      </div>
+      {gap?.plain_statement && <Formula as="h3">{localize(gap.plain_statement, lang)}</Formula>}
+      {gap?.statement_preview && <pre className="detail-statement">{gap.statement_preview}</pre>}
+      {pending && (
+        <p className="detail-context" role="status">
+          {tr('正在加载完整题面和核验记录…', 'Loading the full statement and verification records…')}
+        </p>
+      )}
+    </>
+  )
+}
+
 export function TaskDialog({ id, onClose, programs }) {
   const ref = useRef(null)
   const trigger = useRef(null)
@@ -497,16 +547,10 @@ export function TaskDialog({ id, onClose, programs }) {
           </form>
         </div>
         <div className="lemma-detail-content" id="lemma-detail-content">
-          {visible && query.isError && (
-            <Failure
-              query={query}
-              text={
-                query.error.status === 404
-                  ? tr('该引理已不可用。', 'This lemma is no longer available.')
-                  : undefined
-              }
-            />
+          {visible && !query.data && ![401, 403, 404, 410].includes(query.error?.status) && (
+            <DetailPreview id={visible} pending={query.isPending} />
           )}
+          {visible && query.isError && <DetailFailure key={'failure:' + visible} query={query} />}
           {visible && query.data && (
             <Detail
               key={visible}
@@ -516,7 +560,6 @@ export function TaskDialog({ id, onClose, programs }) {
               unavailable={query.isError || query.isFetching}
             />
           )}
-          {visible && query.isPending && <Loading />}
         </div>
       </dialog>
     </>

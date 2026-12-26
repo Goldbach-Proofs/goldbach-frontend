@@ -55,6 +55,19 @@ export function taskPageQuery(params) {
   })
 }
 
+// A list row is a read-only preview, never an authoritative detail cache entry.
+// In particular, an old list verdict must not enable claim or review actions.
+/** @param {QueryClient} client @param {string} id */
+export function taskPreview(client, id) {
+  const pages = client.getQueryCache().findAll({ queryKey: ['tasks', topic, lang], type: 'active' })
+  for (const page of pages.sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)) {
+    if (page.state.isInvalidated || page.state.status !== 'success') continue
+    const data = /** @type {TaskPage} */ (page.state.data)
+    const gap = data.gaps.find((row) => row.id === id)
+    if (gap) return gap
+  }
+}
+
 /** @param {QueryClient} client @param {string} [id] */
 export function invalidateTasks(client, id) {
   return Promise.all([

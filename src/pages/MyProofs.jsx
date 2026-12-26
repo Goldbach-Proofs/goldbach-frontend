@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
-import { PaperCard, PaperGrid } from '../components/PaperCard'
+import { Badge, CardExcerpt } from '../components/PaperBadge'
 import { ProofRankings, refreshProofRankings } from '../components/ProofRankings'
 import { rankingOwner } from '../js/proof-rankings.mjs'
 import { openReading } from '../features/desks/feedback'
@@ -29,6 +29,7 @@ import {
   tiers,
   titleOf,
 } from '../js/my-proofs.mjs'
+import './papers.css'
 import './my-proofs.css'
 
 const emptyItems = []
@@ -106,27 +107,35 @@ const ProofCard = memo(function ProofCard({ item, ownerHandle }) {
   if (item.brief?.zh) brief.push(item.brief.zh)
   if (item.brief?.en && item.brief.en !== item.brief.zh) brief.push(item.brief.en)
   return (
-    <PaperCard
-      grade={info.grade}
-      variant={hashStr(item.task_id)}
-      meta={
-        <>
-          <span className="paper-label">{item.desk}</span>
-          {sub.kind === 'cut' && <b>{tr('拆题', 'Reduction')}</b>}
-          <span className="paper-id" title={item.task_id}>{item.task_id}</span>
-          <time>{date}</time>
-        </>
-      }
-      title={
-        <button type="button" className="paper-title-button" aria-haspopup="dialog" onClick={openDetail}>
+    <article className="paper-entry" data-grade={info.grade}>
+      <div className="paper-tools paper-head">
+        <Badge grade={item.rarity} variant={hashStr(item.task_id)} />
+      </div>
+      <div className="paper-tools">
+        <span className="paper-label">{item.desk}</span>
+        <span className="paper-id" title={item.task_id}>
+          {item.task_id}
+        </span>
+        <time>{date}</time>
+      </div>
+      <h2>
+        <button type="button" className="mp-title-button" onClick={openDetail}>
           <Formula>{title}</Formula>
         </button>
-      }
-      authors={'@' + ownerHandle + model}
-      excerpt={excerpt}
-      onOpen={openDetail}
-      expandLabel={tr('展开详情', 'Details')}
-    >
+      </h2>
+      <p className="paper-authors">
+        @{ownerHandle}
+        {model}
+      </p>
+      {excerpt && <CardExcerpt>{excerpt}</CardExcerpt>}
+      <button
+        className="paper-expand"
+        type="button"
+        aria-haspopup="dialog"
+        onClick={openDetail}
+      >
+        {tr('展开详情', 'Details')}
+      </button>
       {hasOpened && <dialog ref={detail} className="paper-detail" data-grade={info.grade} aria-label={title}>
         <form method="dialog">
           <button>{tr('关闭', 'Close')} ×</button>
@@ -144,7 +153,7 @@ const ProofCard = memo(function ProofCard({ item, ownerHandle }) {
           {metaBox(tr('等级', 'Grade'), gradeLabel)}
           {metaBox(tr('点值', 'Points'), item.points ? String(item.points) : item.points_awarded ? String(item.points_awarded) : '')}
           {metaBox(tr('提交模型', 'Model'), sub.model ? sub.model + (sub.harness ? ' / ' + sub.harness : '') : '')}
-          {metaBox(sub.legacy ? tr('历史核验编号', 'Legacy run') : tr('提交编号', 'Submission'), sub.id)}
+          {metaBox(tr('提交编号', 'Submission'), sub.id)}
           {metaBox(tr('通过时间', 'Accepted'), detailDate)}
           {metaBox(tr('路线 / 角色', 'Route / role'), [item.route_id, item.role].filter(Boolean).join(' / '))}
           {metaBox(tr('来源文件', 'File'), item.file)}
@@ -211,7 +220,7 @@ const ProofCard = memo(function ProofCard({ item, ownerHandle }) {
         )}
         <CopyButton text={item.module || item.task_id} label={tr('复制模块名', 'Copy module')} />
       </div>
-    </PaperCard>
+    </article>
   )
 })
 
@@ -313,10 +322,6 @@ export default function MyProofs() {
   }
   const items = data?.items || emptyItems
   const stats = useMemo(() => statsOf(items), [items])
-  const legacyCount = useMemo(
-    () => items.reduce((count, item) => (item.submission?.legacy ? count + 1 : count), 0),
-    [items],
-  )
   // Filtering preserves the stable order, so typing and paging don't need
   // to sort the same records again. The filters still see the full statement.
   const ordered = useMemo(() => sortProofs(items, sort), [items, sort])
@@ -435,8 +440,8 @@ export default function MyProofs() {
                 <span>{tr('覆盖研究台', 'Desks covered')}</span>
               </div>
               <div className="mp-stat">
-                <b>{legacyCount && legacyCount === items.length ? '—' : stats.points}</b>
-                <span>{legacyCount ? tr('新版提交积分', 'Modern submission points') : tr('累计积分', 'Total points')}</span>
+                <b>{stats.points}</b>
+                <span>{tr('累计积分', 'Total points')}</span>
               </div>
               <div className="mp-stat" data-grade={stats.highest || undefined}>
                 <b>{stats.highest || '—'}</b>
@@ -447,10 +452,6 @@ export default function MyProofs() {
               </div>
             </section>
             {owner && <ProofRankings key={data.state + ':' + owner} handle={owner} own={!viewingPublic} />}
-            {legacyCount > 0 && <p className="mp-hint">{tr(
-              `含 ${legacyCount} 条历史核验记录。仅展示公开题目，历史积分请查看贡献榜。`,
-              `Includes ${legacyCount} legacy records. Only public tasks are shown. See the leaderboard for historical points.`,
-            )}</p>}
             <div className="tier-bar" role="group" aria-label={tr('按等级筛选', 'Filter by grade')}>
               <button type="button" data-grade="all" aria-pressed={grade === 'all'} onClick={() => selectGrade('all')}>
                 {tr('全部', 'All')} <span className="mp-tb-count">{items.length}</span>
@@ -531,11 +532,11 @@ export default function MyProofs() {
                   )}
             </p>
             {visible.length ? (
-              <PaperGrid>
+              <div className="paper-grid mp-grid">
                 {visible.map((item) => (
                   <ProofCard key={item.submission?.id || item.task_id} item={item} ownerHandle={data.handle} />
                 ))}
-              </PaperGrid>
+              </div>
             ) : (
               <div className="mp-empty">
                 <strong>{tr('没有符合条件的题目', 'No matching proofs')}</strong>

@@ -1,17 +1,17 @@
 import { publicPage, paperPath, paperAnchor } from './paperLinks.mjs'
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
-import { openReading } from '../features/desks/feedback'
+import { motionEnabled, openReading } from '../features/desks/feedback'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
-import { Badge } from '../components/PaperBadge'
-import { PaperCard, PaperGrid } from '../components/PaperCard'
+import { Badge, CardExcerpt } from '../components/PaperBadge'
 import { lang, tr } from '../js/config.mjs'
 import { tiers } from '../js/my-proofs.mjs'
 import { route } from '../js/routes.mjs'
 import { safeLink } from '../js/frontend.mjs'
 import { useFrontend, useTitle, useInitialAnchor } from '../hooks'
+import './papers.css'
 
 const endpoint = '/auth/zhihu/sponsors/library'
 const settings = '/?view=settings&lang=' + lang
@@ -100,57 +100,60 @@ const Paper = memo(function Paper({ paper: p, edit, mutate, busy, admin, control
   }
   const links = [p.url, ...(p.related || [])]
   return (
-    <PaperCard
+    <article
       id={!edit && p.id ? paperAnchor(p.id) : undefined}
-      grade={p.grade}
-      variant={p.position || 0}
-      controls={controls}
+      className="paper-entry"
+      data-grade={p.grade || ''}
       onDragOver={drop ? (e) => e.preventDefault() : undefined}
       onDrop={drop}
-      meta={
-        <>
-          {p.pinned && <b>{tr('置顶', 'Pinned')}</b>}
-          <span className="paper-label">{providers[p.source]}</span>
-          <span className="paper-id">
-            {p.source === 'github' ? p.external_id.split('/').slice(0, 2).join('/') : p.external_id}{' '}
-            {p.version}
-          </span>
-          <time>{p.published_at}</time>
-          {p.source_status && p.source_status !== 'published' && <span>{p.source_status}</span>}
-          {p.status && <b>{labels[p.status]}</b>}
-        </>
-      }
-      title={
+    >
+      <div className="paper-tools paper-head">
+        <Badge grade={p.grade} variant={p.position || 0} />
+        {controls}
+      </div>
+      <div className="paper-tools">
+        {p.pinned && <b>{tr('置顶', 'Pinned')}</b>}
+        <span className="paper-label">{providers[p.source]}</span>
+        <span className="paper-id">
+          {p.source === 'github' ? p.external_id.split('/').slice(0, 2).join('/') : p.external_id} {p.version}
+        </span>
+        <time>{p.published_at}</time>
+        {p.source_status && p.source_status !== 'published' && <span>{p.source_status}</span>}
+        {p.status && <b>{labels[p.status]}</b>}
+      </div>
+      <h2>
         <a href={safeLink(p.url)} target="_blank" rel="noreferrer">
           <Formula>{p.title}</Formula>
         </a>
-      }
-      authors={p.authors.join(' · ')}
-      excerpt={p.abstract && (lang === 'zh' && p.abstract_zh ? p.abstract_zh : p.abstract)}
-      onOpen={p.abstract ? openAbstract : undefined}
-      expandLabel={tr('展开摘要', 'Full abstract')}
-    >
-      {hasOpened && p.abstract && (
-        <dialog ref={detail} className="paper-detail" aria-label={p.title}>
-          <form method="dialog">
-            <button>{tr('关闭', 'Close')} ×</button>
-          </form>
-          <h2>
-            <Formula>{p.title}</Formula>
-          </h2>
-          <p className="paper-authors">{p.authors.join(' · ')}</p>
-          {lang === 'zh' && p.abstract_zh && (
+      </h2>
+      <p className="paper-authors">{p.authors.join(' · ')}</p>
+      {p.abstract && (
+        <>
+          <CardExcerpt>{lang === 'zh' && p.abstract_zh ? p.abstract_zh : p.abstract}</CardExcerpt>
+          <button className="paper-expand" aria-haspopup="dialog" onClick={openAbstract}>
+            {tr('展开摘要', 'Full abstract')}
+          </button>
+          {hasOpened && <dialog ref={detail} className="paper-detail" aria-label={p.title}>
+            <form method="dialog">
+              <button>{tr('关闭', 'Close')} ×</button>
+            </form>
+            <h2>
+              <Formula>{p.title}</Formula>
+            </h2>
+            <p className="paper-authors">{p.authors.join(' · ')}</p>
+            {lang === 'zh' && p.abstract_zh && (
+              <Formula as="p" className="paper-summary" inline={false}>
+                {p.abstract_zh}
+              </Formula>
+            )}
             <Formula as="p" className="paper-summary" inline={false}>
-              {p.abstract_zh}
+              {p.abstract}
             </Formula>
-          )}
-          <Formula as="p" className="paper-summary" inline={false}>
-            {p.abstract}
-          </Formula>
-          <a href={safeLink(p.url)} target="_blank" rel="noreferrer">
-            {tr('查看原文', 'Read original')} ↗
-          </a>
-        </dialog>
+            <a href={safeLink(p.url)} target="_blank" rel="noreferrer">
+              {tr('查看原文', 'Read original')} ↗
+            </a>
+          </dialog>}
+        </>
       )}
       <div className="paper-tools paper-links">
         {!edit && p.id && <a href={paperPath(p.id)}>{tr('成果详情与引用', 'Details and citation')} ↗</a>}
@@ -197,7 +200,7 @@ const Paper = memo(function Paper({ paper: p, edit, mutate, busy, admin, control
           </>
         )}
       </div>
-    </PaperCard>
+    </article>
   )
 })
 
@@ -456,7 +459,41 @@ function peer(matches, index, step) {
 }
 
 function Catalogue({ papers, admin, edit, mutate, busy }) {
+  const grid = useRef(null)
   const managing = Boolean(edit)
+  useLayoutEffect(() => {
+    if (managing || !motionEnabled()) return
+    const deck = grid.current
+    const bounds = deck.getBoundingClientRect()
+    const cards = Array.from(deck.children)
+      .map((card) => ({ card, rect: card.getBoundingClientRect() }))
+      .filter(({ rect }) => rect.top < window.innerHeight && rect.bottom > 0)
+    if (!cards.length) return
+
+    // Deal from a shared stack near the top of the first visible row.
+    const origin = bounds.left + bounds.width / 2
+    cards.forEach(({ card, rect }, index) => {
+      card.style.setProperty('--deal-x', origin - rect.left - rect.width / 2 + 'px')
+      card.style.setProperty('--deal-y', cards[0].rect.top - rect.top - 54 + 'px')
+      card.style.setProperty('--deal-delay', Math.min(index, 6) * 95 + 'ms')
+      card.classList.add('paper-deal')
+    })
+    const events = new AbortController()
+    function finish() {
+      events.abort()
+      window.clearTimeout(timer)
+      cards.forEach(({ card }) => {
+        card.classList.remove('paper-deal')
+        for (const key of ['--deal-x', '--deal-y', '--deal-delay']) card.style.removeProperty(key)
+      })
+    }
+    const timer = window.setTimeout(finish, 1320)
+    for (const event of ['focusin', 'pointerdown', 'resize']) {
+      window.addEventListener(event, finish, { signal: events.signal })
+    }
+    return finish
+  }, [managing])
+
   const [q, setQ] = useState('')
   const [src, setSrc] = useState('')
   const [page, setPage] = useState(() => {
@@ -609,7 +646,7 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
           ))}
       </div>
       {!matches.length && <p>{tr('没有符合条件的论文。', 'No matching papers.')}</p>}
-      <PaperGrid managing={managing}>
+      <div className="paper-grid" ref={grid}>
         {matches.slice(start, start + pageSize).map((p, i) => (
           <Paper
             key={p.id}
@@ -629,7 +666,7 @@ function Catalogue({ papers, admin, edit, mutate, busy }) {
             {...{ admin, edit, mutate, busy }}
           />
         ))}
-      </PaperGrid>
+      </div>
       {pages > 1 && (
         <div className="paper-tools paper-pages">
           <button disabled={!current} onClick={() => move(current - 1)}>

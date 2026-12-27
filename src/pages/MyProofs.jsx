@@ -262,12 +262,14 @@ export default function MyProofs() {
   const [serverSearch, setServerSearch] = useState('')
   const [page, setPage] = useState(0)
   useEffect(() => {
+    const next = search.trim().slice(0, 200)
+    if (next === serverSearch) return
     const timer = window.setTimeout(() => {
-      setServerSearch(search.trim())
+      setServerSearch(next)
       setPage(0)
     }, 250)
     return () => window.clearTimeout(timer)
-  }, [search])
+  }, [search, serverSearch])
   const query = useQuery({
     queryKey: ['my-proofs', lang, handle, page, grade, desk, sort, serverSearch],
     queryFn: ({ signal }) => {
@@ -276,9 +278,11 @@ export default function MyProofs() {
       if (grade !== 'all') params.grade = grade === '' ? 'none' : grade
       if (desk !== 'all') params.desk = desk
       if (sort !== 'recent') params.sort = sort
-      if (serverSearch) params.q = serverSearch
+      if (serverSearch) params.q = serverSearch.slice(0, 200)
       return frontendData('my-proofs', params, signal)
     },
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey?.[2] === handle ? previousData : undefined,
     staleTime: 30000,
     gcTime: 60000,
     refetchOnWindowFocus: false,
@@ -325,8 +329,8 @@ export default function MyProofs() {
   const acceptedTotal = data?.accepted_count ?? total
   const visible = items
   useEffect(() => {
-    if (data?.page && data.page - 1 !== page) setPage(data.page - 1)
-  }, [data?.page, page])
+    if (!query.isPlaceholderData && data?.page && data.page - 1 !== page) setPage(data.page - 1)
+  }, [query.isPlaceholderData, data?.page, page])
   const viewingPublic = data?.state === 'public'
   const waiting = data?.state === 'login' || data?.state === 'link'
   let subtitle = tr('正在读取已通过权威 Lean 核验的题目…', 'Loading accepted proofs…')
@@ -473,6 +477,7 @@ export default function MyProofs() {
             <div className="paper-tools paper-filter mp-filter">
               <input
                 type="search"
+                maxLength={200}
                 value={search}
                 placeholder={tr('搜索题目、模块、题号或研究台', 'Search title, module, task or desk')}
                 aria-label={tr('搜索题目', 'Search proofs')}

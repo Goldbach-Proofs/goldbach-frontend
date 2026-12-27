@@ -3309,8 +3309,31 @@ test('my proofs view resolves the linked account, filters and opens details', as
       },
     ],
   }
+  const stats = { accepted: 2, desks: 2, points: 10, highest: 'SSR', grades: { SSR: 1, R: 1 }, desk_counts: { goldbach: 1, bsd: 1 } }
   const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
-    p.route('**/api/frontend/my-proofs*', (r) => r.fulfill({ json: ready })),
+    p.route('**/api/frontend/my-proofs*', (r) => {
+      const url = new URL(r.request().url())
+      const grade = url.searchParams.get('grade')
+      const desk = url.searchParams.get('desk')
+      const query = (url.searchParams.get('q') || '').trim().toLowerCase()
+      const pageNo = Number(url.searchParams.get('page') || 1)
+      const limit = Number(url.searchParams.get('limit') || 200)
+      let items = ready.items.filter((item) => {
+        if (grade === 'none' && item.rarity) return false
+        if (grade && grade !== 'none' && (item.rarity || '') !== grade) return false
+        if (desk && item.desk !== desk) return false
+        if (!query) return true
+        return [
+          item.task_id, item.module, item.desk, item.plain?.zh, item.plain?.en,
+          item.brief?.zh, item.brief?.en, item.statement,
+        ].join(' ').toLowerCase().includes(query)
+      })
+      const total = items.length
+      const pages = total ? Math.ceil(total / limit) : 0
+      const current = pages ? Math.min(pageNo, pages) : 1
+      items = items.slice((current - 1) * limit, current * limit)
+      return r.fulfill({ json: { ...ready, total, page: current, limit, pages, stats, items } })
+    }),
   )
   await page.getByRole('heading', { name: '我的成果' }).waitFor()
   await page.locator('.workspace-primary a[href*="view=my-proofs"][aria-current="page"]').waitFor()
@@ -3318,8 +3341,10 @@ test('my proofs view resolves the linked account, filters and opens details', as
   assert.equal(await page.locator('.paper-grid article').count(), 2)
   assert.equal(await page.locator('.mp-stat b').first().textContent(), '2')
   await page.locator('.tier-bar button[data-grade="SSR"]').click()
+  await page.waitForFunction(() => document.querySelectorAll('.paper-grid article').length === 1)
   assert.equal(await page.locator('.paper-grid article').count(), 1)
   await page.locator('.tier-bar button[data-grade="all"]').click()
+  await page.waitForFunction(() => document.querySelectorAll('.paper-grid article').length === 2)
   await page.getByRole('button', { name: '展开详情' }).first().click()
   const dialog = page.locator('dialog.paper-detail[open]')
   await dialog.waitFor()
@@ -3329,6 +3354,59 @@ test('my proofs view resolves the linked account, filters and opens details', as
   await dialog.waitFor({ state: 'hidden' })
   await page.locator('input[type=search]').fill('missing')
   await page.locator('.mp-empty').waitFor()
+})
+
+test('my proofs paginates a large accepted list through the server', async (t) => {
+  const items = Array.from({ length: 205 }, (_, index) => ({
+    task_id: 'L-' + (205 - index),
+    desk: index % 2 ? 'bsd' : 'goldbach',
+    module: 'M' + index,
+    file: 'M' + index,
+    points: 1,
+    points_awarded: 1,
+    rarity: index < 3 ? 'UR' : 'R',
+    power: 67 - index,
+    plain: { zh: '题目' + index, en: 'Proof ' + index },
+    brief: { zh: '', en: '' },
+    statement: 'theorem t' + index + ' : True := by trivial',
+    submission: { id: 'sub-' + index, created_at: 100 - index, finished_at: 100 - index },
+  }))
+  const stats = {
+    accepted: 205, desks: 2, points: 205, highest: 'UR',
+    grades: { UR: 3, R: 202 }, desk_counts: { goldbach: 103, bsd: 102 },
+  }
+  const pagesSeen = []
+  const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
+    p.route('**/api/frontend/my-proofs*', (r) => {
+      const url = new URL(r.request().url())
+      const pageNo = Number(url.searchParams.get('page') || 1)
+      const limit = Number(url.searchParams.get('limit') || 200)
+      const grade = url.searchParams.get('grade')
+      pagesSeen.push({ page: pageNo, limit, grade })
+      let list = grade ? items.filter((item) => item.rarity === grade) : items
+      const total = list.length
+      const pages = total ? Math.ceil(total / limit) : 0
+      const current = pages ? Math.min(pageNo, pages) : 1
+      list = list.slice((current - 1) * limit, current * limit)
+      return r.fulfill({
+        json: {
+          state: 'ready', handle: 'octocat', fetched_at: 1, accepted_count: 205,
+          total, page: current, limit, pages, stats, items: list,
+        },
+      })
+    }),
+  )
+  await page.locator('.paper-grid article').first().waitFor()
+  assert.equal(await page.locator('.paper-grid article').count(), 200)
+  await page.locator('.mp-pages span').filter({ hasText: '1 / 2' }).waitFor()
+  await page.locator('.mp-pages button').filter({ hasText: '下一页' }).click()
+  await page.locator('.mp-pages span').filter({ hasText: '2 / 2' }).waitFor()
+  assert.equal(await page.locator('.paper-grid article').count(), 5)
+  await page.locator('.tier-bar button[data-grade="UR"]').click()
+  await page.locator('.mp-count').filter({ hasText: '显示 3 / 205' }).waitFor()
+  assert.equal(await page.locator('.paper-grid article').count(), 3)
+  assert.deepEqual(pagesSeen.map((entry) => [entry.page, entry.limit]), [[1, 200], [2, 200], [1, 200]])
+  assert.equal(pagesSeen.at(-1).grade, 'UR')
 })
 
 test('my proofs falls back to manual GitHub username with a binding link', async (t) => {
@@ -3357,9 +3435,20 @@ test('my proofs falls back to manual GitHub username with a binding link', async
   const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
     p.route('**/api/frontend/my-proofs*', (r) => {
       const handle = new URL(r.request().url()).searchParams.get('handle')
-      if (handle === 'octocat') return r.fulfill({ json: ready })
+      if (handle === 'octocat') {
+        return r.fulfill({
+          json: {
+            ...ready, total: 1, page: 1, limit: 200, pages: 1,
+            stats: { accepted: 1, desks: 1, points: 7, highest: 'SSR', grades: { SSR: 1 }, desk_counts: { goldbach: 1 } },
+          },
+        })
+      }
       return r.fulfill({
-        json: { state: 'link', handle: '', fetched_at: 1, accepted_count: 0, items: [] },
+        json: {
+          state: 'link', handle: '', fetched_at: 1, accepted_count: 0, total: 0,
+          page: 1, limit: 200, pages: 0,
+          stats: { accepted: 0, desks: 0, points: 0, highest: '', grades: {}, desk_counts: {} }, items: [],
+        },
       })
     }),
   )

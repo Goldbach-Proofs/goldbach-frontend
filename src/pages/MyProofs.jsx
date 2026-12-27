@@ -15,14 +15,12 @@ import {
   PAGE_SIZE,
   acceptedAt,
   excerptOf,
-  filterProofs,
   formatDate,
   formatDateTime,
   gradeInfo,
   hashStr,
   proofHref,
-  sortProofs,
-  statsOf,
+  statsFromPayload,
   tiers,
   titleOf,
 } from '../js/my-proofs.mjs'
@@ -261,10 +259,26 @@ export default function MyProofs() {
   const [desk, setDesk] = useState('all')
   const [sort, setSort] = useState('recent')
   const [search, setSearch] = useState('')
+  const [serverSearch, setServerSearch] = useState('')
   const [page, setPage] = useState(0)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setServerSearch(search.trim())
+      setPage(0)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [search])
   const query = useQuery({
-    queryKey: ['my-proofs', lang, handle],
-    queryFn: ({ signal }) => frontendData('my-proofs', handle ? { handle } : {}, signal),
+    queryKey: ['my-proofs', lang, handle, page, grade, desk, sort, serverSearch],
+    queryFn: ({ signal }) => {
+      const params = { page: String(page + 1), limit: String(PAGE_SIZE) }
+      if (handle) params.handle = handle
+      if (grade !== 'all') params.grade = grade === '' ? 'none' : grade
+      if (desk !== 'all') params.desk = desk
+      if (sort !== 'recent') params.sort = sort
+      if (serverSearch) params.q = serverSearch
+      return frontendData('my-proofs', params, signal)
+    },
     staleTime: 30000,
     gcTime: 60000,
     refetchOnWindowFocus: false,
@@ -275,6 +289,7 @@ export default function MyProofs() {
     setDesk('all')
     setSort('recent')
     setSearch('')
+    setServerSearch('')
     setPage(0)
   }, [handle])
   function applyHandle(raw) {
@@ -303,11 +318,15 @@ export default function MyProofs() {
   }
   const data = query.data
   const items = data?.items || []
-  const stats = statsOf(items)
-  const filtered = sortProofs(filterProofs(items, { grade, desk, query: search }), sort)
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const current = Math.min(page, pages - 1)
-  const visible = filtered.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE)
+  const stats = statsFromPayload(data, items)
+  const pages = Math.max(1, data?.pages || 1)
+  const current = Math.max(0, (data?.page || page + 1) - 1)
+  const total = data?.total ?? items.length
+  const acceptedTotal = data?.accepted_count ?? total
+  const visible = items
+  useEffect(() => {
+    if (data?.page && data.page - 1 !== page) setPage(data.page - 1)
+  }, [data?.page, page])
   const viewingPublic = data?.state === 'public'
   const waiting = data?.state === 'login' || data?.state === 'link'
   let subtitle = tr('正在读取已通过权威 Lean 核验的题目…', 'Loading accepted proofs…')
@@ -425,7 +444,7 @@ export default function MyProofs() {
             </section>
             <div className="tier-bar" role="group" aria-label={tr('按等级筛选', 'Filter by grade')}>
               <button type="button" data-grade="all" aria-pressed={grade === 'all'} onClick={() => selectGrade('all')}>
-                {tr('全部', 'All')} <span className="mp-tb-count">{items.length}</span>
+                {tr('全部', 'All')} <span className="mp-tb-count">{stats.accepted}</span>
               </button>
               {GRADE_KEYS.filter((key) => stats.grades[key]).map((key) => (
                 <button
@@ -457,10 +476,7 @@ export default function MyProofs() {
                 value={search}
                 placeholder={tr('搜索题目、模块、题号或研究台', 'Search title, module, task or desk')}
                 aria-label={tr('搜索题目', 'Search proofs')}
-                onChange={(e) => {
-                  setSearch(e.target.value)
-                  setPage(0)
-                }}
+                onChange={(e) => setSearch(e.target.value)}
               />
               <select
                 aria-label={tr('研究台', 'Desk')}
@@ -495,11 +511,11 @@ export default function MyProofs() {
               </select>
             </div>
             <p className="mp-count">
-              {filtered.length === items.length
-                ? tr('共 ' + items.length + ' 道已通过题目', items.length + (items.length === 1 ? ' accepted proof' : ' accepted proofs'))
+              {total === acceptedTotal
+                ? tr('共 ' + acceptedTotal + ' 道已通过题目', acceptedTotal + (acceptedTotal === 1 ? ' accepted proof' : ' accepted proofs'))
                 : tr(
-                    '显示 ' + filtered.length + ' / ' + items.length + ' 道已通过题目',
-                    'Showing ' + filtered.length + ' of ' + items.length + ' accepted proofs',
+                    '显示 ' + total + ' / ' + acceptedTotal + ' 道已通过题目',
+                    'Showing ' + total + ' of ' + acceptedTotal + ' accepted proofs',
                   )}
             </p>
             {visible.length ? (
@@ -514,7 +530,7 @@ export default function MyProofs() {
                 <span>{tr('试试清除搜索或切换筛选条件。', 'Try clearing the search or changing filters.')}</span>
               </div>
             )}
-            {filtered.length > PAGE_SIZE && (
+            {pages > 1 && (
               <div className="paper-tools paper-pages mp-pages">
                 <button type="button" disabled={!current} onClick={() => movePage(current - 1)}>
                   {tr('上一页', 'Previous')}

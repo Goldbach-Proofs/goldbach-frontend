@@ -3309,8 +3309,30 @@ test('my proofs view resolves the linked account, filters and opens details', as
       },
     ],
   }
+  const stats = { accepted: 2, desks: 2, points: 10, highest: 'SSR', grades: { SSR: 1, R: 1 }, desk_counts: { goldbach: 1, bsd: 1 } }
   const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
-    p.route('**/api/frontend/my-proofs*', (r) => r.fulfill({ json: ready })),
+    p.route('**/api/frontend/my-proofs*', (r) => {
+      const url = new URL(r.request().url())
+      const grade = url.searchParams.get('grade')
+      const desk = url.searchParams.get('desk')
+      const query = (url.searchParams.get('q') || '').trim().toLowerCase()
+      const pageNo = Number(url.searchParams.get('page') || 1)
+      const limit = Number(url.searchParams.get('limit') || 200)
+      let items = ready.items.filter((item) => {
+        if (grade && (item.rarity || '') !== grade) return false
+        if (desk && item.desk !== desk) return false
+        if (!query) return true
+        return [
+          item.task_id, item.module, item.desk, item.plain?.zh, item.plain?.en,
+          item.brief?.zh, item.brief?.en, item.statement,
+        ].join(' ').toLowerCase().includes(query)
+      })
+      const total = items.length
+      const pages = total ? Math.ceil(total / limit) : 0
+      const current = pages ? Math.min(pageNo, pages) : 1
+      items = items.slice((current - 1) * limit, current * limit)
+      return r.fulfill({ json: { ...ready, total, page: current, limit, pages, stats, items } })
+    }),
   )
   await page.getByRole('heading', { name: '我的成果' }).waitFor()
   await page.locator('.workspace-primary a[href*="view=my-proofs"][aria-current="page"]').waitFor()
@@ -3357,9 +3379,20 @@ test('my proofs falls back to manual GitHub username with a binding link', async
   const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
     p.route('**/api/frontend/my-proofs*', (r) => {
       const handle = new URL(r.request().url()).searchParams.get('handle')
-      if (handle === 'octocat') return r.fulfill({ json: ready })
+      if (handle === 'octocat') {
+        return r.fulfill({
+          json: {
+            ...ready, total: 1, page: 1, limit: 200, pages: 1,
+            stats: { accepted: 1, desks: 1, points: 7, highest: 'SSR', grades: { SSR: 1 }, desk_counts: { goldbach: 1 } },
+          },
+        })
+      }
       return r.fulfill({
-        json: { state: 'link', handle: '', fetched_at: 1, accepted_count: 0, items: [] },
+        json: {
+          state: 'link', handle: '', fetched_at: 1, accepted_count: 0, total: 0,
+          page: 1, limit: 200, pages: 0,
+          stats: { accepted: 0, desks: 0, points: 0, highest: '', grades: {}, desk_counts: {} }, items: [],
+        },
       })
     }),
   )

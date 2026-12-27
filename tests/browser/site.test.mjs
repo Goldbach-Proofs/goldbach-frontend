@@ -5233,10 +5233,11 @@ test('V5 gallery: home has shared counters and working organization search', asy
     'https://prove2.me/',
     'https://www.producthunt.com/products/jiayu-atlas',
     'https://lean4human.org/',
+    'https://shoal.club/',
   ])
   await friends.scrollIntoViewIfNeeded()
   await friends.locator('img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())))
-  assert.equal(await friends.locator('img').count(), 3)
+  assert.equal(await friends.locator('img').count(), 4)
   assert.equal(await friends.getByRole('link', { name: 'Lean4Human' }).getAttribute('target'), '_blank')
   const org = page.locator('#participating')
   assert.equal(await org.locator('.emblem-spread a').count(), 4)

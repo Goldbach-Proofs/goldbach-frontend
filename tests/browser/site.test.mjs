@@ -3319,7 +3319,8 @@ test('my proofs view resolves the linked account, filters and opens details', as
       const pageNo = Number(url.searchParams.get('page') || 1)
       const limit = Number(url.searchParams.get('limit') || 200)
       let items = ready.items.filter((item) => {
-        if (grade && (item.rarity || '') !== grade) return false
+        if (grade === 'none' && item.rarity) return false
+        if (grade && grade !== 'none' && (item.rarity || '') !== grade) return false
         if (desk && item.desk !== desk) return false
         if (!query) return true
         return [
@@ -3340,10 +3341,10 @@ test('my proofs view resolves the linked account, filters and opens details', as
   assert.equal(await page.locator('.paper-grid article').count(), 2)
   assert.equal(await page.locator('.mp-stat b').first().textContent(), '2')
   await page.locator('.tier-bar button[data-grade="SSR"]').click()
-  await page.locator('.paper-grid article').first().waitFor()
+  await page.waitForFunction(() => document.querySelectorAll('.paper-grid article').length === 1)
   assert.equal(await page.locator('.paper-grid article').count(), 1)
   await page.locator('.tier-bar button[data-grade="all"]').click()
-  await page.locator('.paper-grid article').nth(1).waitFor()
+  await page.waitForFunction(() => document.querySelectorAll('.paper-grid article').length === 2)
   await page.getByRole('button', { name: '展开详情' }).first().click()
   const dialog = page.locator('dialog.paper-detail[open]')
   await dialog.waitFor()

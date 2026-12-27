@@ -15,7 +15,7 @@ export const GRADE_KEYS = ['EX', 'UR', 'SSR', 'SR', 'R', 'N', 'C']
 export const GRADE_RANK = { EX: 0, UR: 1, SSR: 2, SR: 3, R: 4, N: 5, C: 6, '': 7 }
 export const HANDLE_RE = /^(?=.{1,39}$)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/
 export const PROOF_REPO = repository + '/blob/main/'
-export const PAGE_SIZE = 12
+export const PAGE_SIZE = 200
 
 export function gradeInfo(grade) {
   const key = Object.prototype.hasOwnProperty.call(tiers, grade) ? grade : ''
@@ -93,6 +93,19 @@ export function statsOf(items) {
     highest,
     grades,
     deskCounts: desks,
+  }
+}
+
+export function statsFromPayload(data, items = []) {
+  const stats = data?.stats
+  if (!stats) return statsOf(items)
+  return {
+    accepted: stats.accepted || 0,
+    desks: stats.desks || 0,
+    points: stats.points || 0,
+    highest: stats.highest || '',
+    grades: stats.grades || {},
+    deskCounts: stats.desk_counts || {},
   }
 }
 

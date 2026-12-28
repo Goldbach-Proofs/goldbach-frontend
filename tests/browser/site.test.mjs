@@ -3226,7 +3226,7 @@ test('research highlights target the existing catalogue and all published record
   assert.equal(records.itemListElement[12].item.abstract, 'Exact result 12')
   assert.equal(
     await page.locator('link[rel=canonical]').getAttribute('href'),
-    'https://www.goldbach.tech/?view=papers&lang=zh',
+    'https://www.goldbach.tech/papers',
   )
   assert.equal(await page.locator('.paper-library a[href="/papers"]').count(), 0)
   assert.equal(await page.locator('.paper-entry').count(), 1)

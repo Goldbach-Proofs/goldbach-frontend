@@ -556,14 +556,14 @@ export function GoldbachPrelude({ data, hash, credits }) {
               </h1>
               <p className="hero-question">
                 {tr(
-                  '每个不小于 4 的偶数，都是两个素数之和吗？',
-                  'Is every even integer of at least 4 a sum of two primes?',
+                  '每个大于 2 的偶数，是否都可以拆成两个素数的和吗？',
+                  'Is every even > 2 a sum of two primes?',
                 )}
               </p>
               <p className="conjecture-origin">
                 {tr(
-                  '这个猜想源于 1742 年哥德巴赫与欧拉的通信。',
-                  'The conjecture dates back to letters exchanged by Goldbach and Euler in 1742.',
+                  '1742 年，哥德巴赫把这个问题寄给欧拉。欧拉深信它是真的，却坦言自己无法证明。这个谜题，从此悬而未决。',
+                  'In 1742, Goldbach posed this puzzle to Euler. Euler believed it was true but could not prove it. It remains open.',
                 )}
               </p>
               <GoldbachIntro />

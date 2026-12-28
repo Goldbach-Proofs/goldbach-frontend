@@ -621,6 +621,18 @@ test('the prelude has a keyboard-accessible reduced-motion path and a working ro
     assert.ok(await story.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     assert.ok(await hero.locator('.prelude-rail').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     assert.match(await hero.locator('.conjecture-origin').textContent(), /1742/)
+    assert.equal(
+      await hero.locator('.hero-question').textContent(),
+      lang === 'zh'
+        ? '每个大于 2 的偶数，是否都可以拆成两个素数的和吗？'
+        : 'Is every even > 2 a sum of two primes?',
+    )
+    assert.equal(
+      await hero.locator('.conjecture-origin').textContent(),
+      lang === 'zh'
+        ? '1742 年，哥德巴赫把这个问题寄给欧拉。欧拉深信它是真的，却坦言自己无法证明。这个谜题，从此悬而未决。'
+        : 'In 1742, Goldbach posed this puzzle to Euler. Euler believed it was true but could not prove it. It remains open.',
+    )
     await hero.locator('.prelude-nav button').first().press('Enter')
     assert.equal(await hero.locator('.orbit-try,.prelude-sums,.even-picker').count(), 0)
     await hero.locator('.prelude-nav button').last().click()
@@ -5218,6 +5230,54 @@ test('V5 gallery: secondary pages keep the community band without mounting organ
   await page.locator('.partner-page #funding').waitFor()
 })
 
+test('donation ranks keep their position across pages and only decorate the top ten', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#donations', 375, async (p) => {
+    await p.route('**/api/frontend/site?*', (r) =>
+      r.fulfill({
+        json: {
+          groups: [],
+          walls: [],
+          credits: {},
+          donations: {
+            tabs: { today: '今日捐赠', month: '本月捐赠', cumulative: '累计捐赠', all: '全部支持者' },
+            url: 'https://example.org/support',
+            hidden_amount: '金额未公开',
+          },
+        },
+      }),
+    )
+    await p.route('**/api/frontend/donations?*', (r) => {
+      const params = new URL(r.request().url()).searchParams
+      const page = Number(params.get('page'))
+      const items = Array.from({ length: page === 1 ? 10 : 1 }, (_, i) => ({
+        rank: (page - 1) * 10 + i + 1,
+        name: params.get('tab') + i,
+        initial: 'A',
+        amount: '¥1,000',
+      }))
+      if (page === 2) items.push({ name: 'Private', initial: 'P', amount: null })
+      return r.fulfill({ json: { page, items, empty: false, more_label: page === 1 ? '加载更多' : '' } })
+    })
+  })
+  const board = page.locator('#donations')
+  await board.locator('[data-donations-tab=cumulative][aria-pressed=true]').waitFor()
+  assert.match(await board.locator('.donations-cta').innerText(), /前往捐赠/)
+  const panel = board.locator('[data-donations-panel=cumulative]')
+  await panel.locator('.donations-more').click()
+  await panel.locator('[data-rank="11"]').waitFor()
+  assert.equal(await panel.locator('[data-award=crown] svg').count(), 3)
+  assert.equal(await panel.locator('[data-award=badge]').count(), 7)
+  assert.equal(await panel.locator('.donation-rank').count(), 11)
+  assert.ok(await panel.locator('.donations-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  for (const tab of ['today', 'month']) {
+    await board.locator(`[data-donations-tab=${tab}]`).click()
+    await board
+      .locator(`[data-donations-panel=${tab}] [data-rank="1"]`)
+      .getByText(tab + '0')
+      .waitFor()
+  }
+})
+
 test('home and topic desks show all three independent boards without switching pages', async (t) => {
   for (const [path, width] of [
     ['/?lang=zh', 390],
@@ -5228,7 +5288,7 @@ test('home and topic desks show all three independent boards without switching p
     await page.locator('#site-rankings-list .ranking-row').first().waitFor()
     await page.locator('#donations [data-donations-tab=all][aria-pressed=true]').waitFor()
     const headings = page.locator('#rankings-title, #site-rankings-title, #donations-title')
-    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '爱发电捐款榜'])
+    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '爱发电捐赠榜'])
     const boxes = await headings.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
     assert.ok(boxes.every((box, i) => box.height > 0 && (!i || box.top > boxes[i - 1].bottom)))
     assert.equal(await page.locator('.home-contributors, .contributor-open').count(), 0)

@@ -1,0 +1,1 @@
+var e=`—`,t=new Set,n=()=>e;function r(e){return t.add(e),()=>t.delete(e)}function i(n){if(e!==n){e=n;for(let e of t)e()}}export{i as n,r,n as t};

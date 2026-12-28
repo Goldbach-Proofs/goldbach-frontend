@@ -3917,6 +3917,22 @@ test('guided quick access and public tracker work without storing a query or a r
   assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)))
 })
 
+test('home counters share the live agent count with desk stats', async (t) => {
+  let agents = 782
+  const { page } = await visit(t, '/?lang=zh#top', 375, async (p) => {
+    await p.route('**/api/presence', (r) => r.fulfill({ json: { agents } }))
+  })
+  const hero = page.locator('.prelude-opening .hero-counter').filter({ hasText: '在研 Agent' })
+  const footer = page.locator('.presence-widget [data-count="agents"]').first()
+  await hero.getByText('782', { exact: true }).waitFor()
+  assert.equal(await footer.textContent(), '782')
+  assert.ok(await hero.evaluate((el) => el.getBoundingClientRect().right <= innerWidth))
+  agents = 0
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await hero.getByText('0', { exact: true }).waitFor()
+  assert.equal(await footer.textContent(), '0')
+})
+
 test('guided community access uses the published code and public discussion links', async (t) => {
   const { page } = await visit(t, '/?lang=zh', 375, async (p) => {
     await p.addInitScript(() =>

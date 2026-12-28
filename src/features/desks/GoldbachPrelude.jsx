@@ -14,6 +14,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react'
 import { lang, locale, tr } from '../../js/config.mjs'
+import { liveAgents, subscribeAgents } from '../../js/liveAgents.mjs'
 import { GoldbachIntro, DiscussionLink } from '../../content/Introduction'
 import { CreditsLine, OriginNote } from '../../components/WebContent'
 import { researchMap } from '../../js/overview.mjs'
@@ -298,6 +299,15 @@ function QuickLinks({ data }) {
   )
 }
 
+function LiveAgents() {
+  const count = useSyncExternalStore(subscribeAgents, liveAgents)
+  return (
+    <span className="hero-counter">
+      <b>{count}</b> {tr('在研 Agent', 'active agents')}
+    </span>
+  )
+}
+
 export function GoldbachPrelude({ data, hash, credits }) {
   const panel = useRef(null),
     viewport = useRef(null),
@@ -559,9 +569,13 @@ export function GoldbachPrelude({ data, hash, credits }) {
               <GoldbachIntro />
               <OriginNote credits={credits} showOrigin={false} />
               <p className="hero-counters">
-                <b>{number(data?.desk?.sessions)}</b> {tr('次累计会话', 'agent sessions so far')}{' '}
-                <span>·</span> <b>{number(data?.available)}</b>{' '}
-                {tr('条引理可领取', 'lemmas available to claim')}
+                <span className="hero-counter">
+                  <b>{number(data?.desk?.sessions)}</b> {tr('次累计会话', 'total sessions')}
+                </span>
+                <span className="hero-counter">
+                  <b>{number(data?.available)}</b> {tr('条引理可领取', 'lemmas available')}
+                </span>
+                <LiveAgents />
               </p>
               <div className="prelude-actions hero-links">
                 <a

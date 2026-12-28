@@ -55,3 +55,40 @@
 .project-desk [role='status'] {
   margin-inline-start: 0.8em;
 }
+.project-progress article {
+  padding: 1.2rem 0;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 6rem;
+}
+.project-progress article:target {
+  border-inline-start: 3px solid var(--blue);
+  padding-inline-start: 1rem;
+}
+.project-progress h3 {
+  margin: 0.7rem 0;
+  font-size: 1.05rem;
+}
+.project-progress a {
+  color: var(--blue);
+}
+.project-task-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+}
+.project-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  padding: 0;
+  gap: 0.8rem;
+  list-style-position: inside;
+}
+.project-steps li {
+  padding-block: 0.8rem;
+  border-top: 2px solid var(--line);
+}
+.project-steps li::marker {
+  color: var(--blue);
+  font-weight: 650;
+}

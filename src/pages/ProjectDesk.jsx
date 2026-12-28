@@ -7,6 +7,7 @@ import { Navigation } from '../components/Navigation'
 import { Failure, Loading } from '../components/Common'
 import { useTitle } from '../hooks'
 import './ProjectDesk.css'
+import ProjectProgress from './ProjectProgress'
 
 const roles = [
   [
@@ -35,6 +36,7 @@ const roles = [
 export default function ProjectDesk({ slug }) {
   const query = useQuery({
     queryKey: ['project-desk', slug, lang],
+    refetchInterval: 60000,
     queryFn: ({ signal }) =>
       fetchPublicJson('/api/v1/projects/' + encodeURIComponent(slug) + '?lang=' + lang, signal),
   })
@@ -97,6 +99,7 @@ export default function ProjectDesk({ slug }) {
                 <p>{data.guide}</p>
               </details>
             </section>
+            <ProjectProgress data={data} />
             <div className="project-roles">
               {roles.map(([name, description], i) => (
                 <section key={name}>
@@ -112,6 +115,12 @@ export default function ProjectDesk({ slug }) {
                 {tr(
                   '公告获批并合入后才能认领。开发成果须由另一位用户批准最新版本，再进入 Lean 核验。正式合入的文件只读，后续扩展另建目录。',
                   'Claims open after proposal approval and merge. Another user must approve the latest implementation before Lean verification. Merged files remain read-only. Extensions use new directories.',
+                )}
+              </p>
+              <p>
+                {tr(
+                  '公告或成果合入后，提交者和首位有效批准者各得 1 分。同一 PR 修改或重试不会重复计分。',
+                  'A merged proposal or implementation earns one point each for the author and first valid approver. Revisions and retries do not earn extra points.',
                 )}
               </p>
               <a

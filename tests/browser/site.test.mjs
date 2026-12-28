@@ -5672,5 +5672,23 @@ test('project preview copies one prompt and does not switch roles on the client'
   assert.equal(await page.evaluate(()=>window.copied),prompt)
   assert.equal(await page.locator('.project-roles section').count(),3)
   assert.equal(await page.locator('.project-desk select').count(),0)
+  assert.equal(await page.locator('.project-steps li').count(),4)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
+})
+test('project tasks link to their prerequisites and merged files', async t => {
+  const task = {goal:'Shared definition',source:'https://jihaoliu.org/abs/2612.0205/',location:'§1',acceptance:'No placeholders',dependencies:[],waiting:[]}
+  const {page} = await visit(t, '/problems/?project=sample&lang=en', 375, async p => {
+    await p.route('**/api/v1/projects/sample?*',route=>route.fulfill({json:{
+      project:'sample', title:{en:'Sample'}, phase:'active', papers:[], repository:'example/example',root:'lean/Conjectures/Sample',
+      progress:[{...task,id:'T000001',state:'done',pr:5,files:['lean/Definitions.lean']},
+                {...task,id:'T000002',state:'claimed',issue:8},
+                {...task,id:'T000003',state:'blocked',dependencies:['T000001','T000002'],waiting:['T000002']}],
+    }}))
+  })
+  await page.locator('#T000003').waitFor()
+  assert.match(await page.locator('#T000003').innerText(),/T000002 Pending/)
+  await page.locator('#T000003 a[href="#T000001"]').click()
+  await page.locator('#T000001 summary').click()
+  assert.equal(await page.locator('#T000001 .project-source').getAttribute('href'),'https://github.com/example/example/blob/main/lean/Definitions.lean')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
 })

@@ -1,4 +1,5 @@
 import { localPreview } from './config.mjs'
+import { publishAgents } from './liveAgents.mjs'
 ;(() => {
   const widgets = Array.from(document.querySelectorAll('.presence-widget'))
   if (!widgets.length) return
@@ -31,6 +32,7 @@ import { localPreview } from './config.mjs'
   function render(value) {
     for (const key of fields) {
       const text = value && Number.isSafeInteger(value[key]) ? format.format(value[key]) : '—'
+      if (key === 'agents') publishAgents(text)
       for (const node of slots[key]) node.textContent = text
     }
   }

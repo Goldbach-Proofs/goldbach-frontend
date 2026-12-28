@@ -34,6 +34,11 @@ function Board({ site, profile, query, desk }) {
         <Status data={data} site={site} prompt={profile.prompt} />
       </ModuleBoundary>
       <main id="main" className="shell">
+        {profile.project && (
+          <a className="button button-primary" href={'/problems/?project=' + profile.slug + '&lang=' + lang}>
+            {tr('进入工程制研究台', 'Open project desk')}
+          </a>
+        )}
         {desk.data && desk.isError && (
           <Failure
             query={desk}

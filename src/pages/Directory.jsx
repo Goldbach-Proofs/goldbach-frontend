@@ -9,7 +9,15 @@ import { getDeskTitle } from '../features/desks/profile'
 import { DeskTitle } from '../features/desks/DeskTitle'
 import { useListChange } from '../features/desks/feedback'
 
+import ProjectDesk from './ProjectDesk'
+
 export default function Directory() {
+  const slug = new URLSearchParams(location.search).get('project')
+  if (slug && /^[a-z0-9-]{1,100}$/.test(slug)) return <ProjectDesk slug={slug} />
+  return <DirectoryList />
+}
+
+function DirectoryList() {
   const site = useFrontend('site')
   const problems = useFrontend('problems')
   const list = useListChange(problems.data ? 1 : null)

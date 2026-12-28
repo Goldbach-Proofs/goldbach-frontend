@@ -43,6 +43,6 @@ export function deskProfile(desk?: Desk) {
       researchMap: desk?.features?.researchMap !== false,
       metric: desk?.features?.metric ?? metrics.get(desk?.slug ?? ''),
     },
-    prompt: import.meta.env.VITE_PUBLIC_SITE ? undefined : desk?.prompt || undefined,
+    prompt: import.meta.env.VITE_PUBLIC_SITE && !desk?.project ? undefined : desk?.prompt || undefined,
   }
 }

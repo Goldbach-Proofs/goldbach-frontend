@@ -34,6 +34,16 @@ class EntryTests(unittest.TestCase):
         self.catalogues = {lang: {'items': [dict(slug='twin-primes', title='A & <B>')]}
                            for lang in ('zh', 'en')}
 
+    def test_papers_entry(self):
+        shell = self.data['index'].replace('<div id="root"></div>',
+                                           '<body><div id="root"><noscript>Enable JS</noscript></div></body>')
+        for lang, path in [('en', '/en/papers'), ('zh', '/papers')]:
+            page = entry.papers_entry(shell, lang)
+            self.assertIn(f'virtual="/research/entry-{lang}"', page)
+            self.assertIn(f'rel="canonical" href="https://www.goldbach.tech{path}"', page)
+            self.assertNotIn('Enable JS', page)
+            self.assertIn('<div id="root"></div>', page)
+
     def test_pages_version_the_bootstrap_and_only_rewrite_public_assets(self):
         pages = dict(entry.pages(self.data, self.catalogues))
         self.assertEqual(len(pages), 14)

@@ -5657,3 +5657,20 @@ test('effects: atlas retains its selection, zoom and pause while the rendering b
   assert.equal(await page.locator('.atlas-scale').innerText(), zoom)
   assert.equal(await page.locator('.atlas-detail code').innerText(), node.id)
 })
+test('project preview copies one prompt and does not switch roles on the client', async (t) => {
+  const prompt = 'goldbach-cli project join sample'
+  const {page} = await visit(t, '/problems/?project=sample&lang=zh', 375, async p => {
+    await p.route('**/api/v1/projects/sample?*', route => route.fulfill({json:{
+      project:'sample', title:{zh:'工程预览',en:'Preview'}, phase:'preview', papers:[],
+      repository:'example/example', root:'lean/Conjectures/Sample', prompt, guide:prompt,
+    }}))
+    await p.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: value => {window.copied = value} } })
+    })
+  })
+  await page.locator('.project-desk button').click()
+  assert.equal(await page.evaluate(()=>window.copied),prompt)
+  assert.equal(await page.locator('.project-roles section').count(),3)
+  assert.equal(await page.locator('.project-desk select').count(),0)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
+})

@@ -141,6 +141,7 @@ export async function legacyData(resource, params, signal) {
     return {
       ...page,
       items: list(parse(html), 'li').map((row) => ({
+        rank: Number(row.dataset.rank) || undefined,
         name: text(row, '.who strong'),
         initial: text(row, '.avatar'),
         anonymous: !!row.querySelector('.avatar.anon'),

@@ -595,8 +595,8 @@ export default function Workspace() {
       : pages[section].label + tr(' · 哥德巴赫研究台', ' · Goldbach Research'),
     profile.question ||
       tr(
-        '每个不小于 4 的偶数，都是两个素数之和吗？',
-        'Is every even integer of at least 4 a sum of two primes?',
+        '每个大于 2 的偶数，是否都可以拆成两个素数的和吗？',
+        'Is every even > 2 a sum of two primes?',
       ),
   )
   return (

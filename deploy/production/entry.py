@@ -76,6 +76,18 @@ def render(page, lang, title, description):
     return change(r'(<meta name="description" content=")[^"]*(")', description, page)
 
 
+def papers_entry(page, lang):
+    title = 'Our Goldbach 科研成果' if lang == 'zh' else 'Our Goldbach research achievements'
+    base = 'https://www.goldbach.tech'
+    url = base + ('/papers' if lang == 'zh' else '/en/papers')
+    head = (f'<link rel="canonical" href="{url}"><meta property="og:url" content="{url}">'
+            f'<link rel="alternate" hreflang="zh" href="{base}/papers">'
+            f'<link rel="alternate" hreflang="en" href="{base}/en/papers">')
+    page = render(page, lang, title, title).replace('</head>', head + '</head>')
+    include = f'<!--# include virtual="/research/entry-{lang}" -->'
+    return re.sub(r'<noscript>.*?</noscript>', '', page, flags=re.S).replace('</body>', include + '</body>')
+
+
 def pages(data, catalogues):
     page = template(data)
     for i, lang in enumerate(('zh', 'en')):

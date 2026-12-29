@@ -5723,6 +5723,8 @@ test('project tasks link to their prerequisites and merged files', async t => {
                 {...task,id:'T000002',state:'review',issue:8,pr:10,report:'## Declarations\nfoo\n## Alignment\nexact\n## Checks\ncompiled',
                  plan:{paper_analysis:'Foundations',paper_estimate:'Three stages',statement:'def ExampleSignature : Nat',lean_lines:85,files:1,modules:3,compile_minutes:4,replay_minutes:5}},
                 {...task,id:'T000004',state:'ready',issue:9},
+                {...task,id:'T000005',state:'ci',kind:'implementation',pr:11},
+                {...task,id:'T000006',state:'ci',kind:'implementation',pr:12,ci_run:345},
                 {...task,id:'T000003',module:'Adeles',state:'blocked',dependencies:['T000001','T000002'],waiting:['T000002']}],
     }}))
   })
@@ -5731,6 +5733,9 @@ test('project tasks link to their prerequisites and merged files', async t => {
   assert.match(await page.locator('.project-desk').innerText(),/Every account can act as architect, developer and reviewer/)
   assert.match(await page.locator('#T000003').innerText(),/T000002 Pending/)
   const search = page.getByRole('searchbox', {name:'Search mathematical modules'})
+  assert.match(await page.locator('#T000005').innerText(),/awaiting CI/)
+  assert.match(await page.locator('#T000006').innerText(),/Verifying/)
+  assert.equal(await page.getByText('GitHub Actions ↗').getAttribute('href'),'https://github.com/example/example/actions/runs/345')
   const command = 'goldbach-cli project claim sample T000004'
   await page.getByRole('button',{name:'Copy '+command}).click()
   assert.equal(await page.evaluate(()=>window.copied),command)

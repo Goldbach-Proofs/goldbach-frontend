@@ -113,8 +113,11 @@ export default function ProjectProgress({ data }) {
                 {task.module && <code className="project-module">{task.module}</code>}
                 <strong>
                   {task.kind === 'proposal' && tr('公告 · ', 'Proposal · ')}
-                  {labels[task.state]}
+                  {task.state === 'ci' && task.kind === 'implementation' && !task.ci_run
+                    ? tr('已批准 · 等待 CI 启动', 'Approved · awaiting CI')
+                    : labels[task.state]}
                 </strong>
+                {task.ci_run && <a href={repo + '/actions/runs/' + task.ci_run}>GitHub Actions ↗</a>}
                 {task.issue && <a href={repo + '/issues/' + task.issue}>Issue #{task.issue}</a>}
                 {task.pr && <a href={repo + '/pull/' + task.pr}>PR #{task.pr}</a>}
               </div>

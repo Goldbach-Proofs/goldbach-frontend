@@ -5805,7 +5805,7 @@ test('project board pages one lane at a time and loads full details only on dema
   const calls = []
   const rows = Array.from({length:13}, (_,i)=>({
     id:'T'+String(i+1).padStart(6,'0'), state:'ready', module:'Extension'+i,
-    goal:'Extension of scalars', waiting_count:0,blocking:2,
+    goal:'Extension of scalars', waiting_count:0,blocking:2,claim_count:11,claimable:true,
     reward:{pool:'development',seconds:3600,points:21,step:180},
   }))
   const {page} = await visit(t,'/problems/?project=sample&lang=en',390,async p=>{
@@ -5815,9 +5815,10 @@ test('project board pages one lane at a time and loads full details only on dema
       const view = params.get('view')
       calls.push(view)
       if(view==='task') return r.fulfill({json:{task:{...rows.find(x=>x.id===params.get('id')),
-        state:'review',claim_count:2,claim_limit:3,claimable:true,
-        developers:[{handle:'First',state:'review',pr:987},{handle:'Second',state:'ci',pr:988}],
+        state:'review',claim_count:11,claim_limit:null,claimable:true,developer_pages:2,
+        developers:Array.from({length:10},(_,i)=>({handle:'User'+i,state:'review',pr:987+i})),
         dependencies:[],waiting:[],acceptance:'Full text only in details',source:'https://jihaoliu.org/',location:'§2'}}})
+      if(view==='developers') return r.fulfill({json:{developers:[{handle:'Eleventh',state:'ci',pr:997}],page:2,pages:2,total:11}})
       const matches=params.get('q') ? rows.slice(-1) : rows
       const n=Number(params.get('page')||1)
       const size=view==='list'?10:4
@@ -5833,13 +5834,18 @@ test('project board pages one lane at a time and loads full details only on dema
   assert.deepEqual(calls,['board'])
   assert.match(await page.locator('.project-highlights').innerText(),/21 pts/)
   assert.match(await page.locator('.project-card').first().innerText(),/Blocks 2/)
+  assert.match(await page.locator('.project-card').first().innerText(),/11 developers/)
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await page.getByRole('button',{name:'Ready · Next page'}).click()
   await page.locator('.project-card[href="#T000005"]').click()
   await page.locator('dialog #T000005').waitFor()
   assert.match(await page.locator('.project-dialog').textContent(),/Full text only in details/)
-  assert.match(await page.locator('.project-developers').innerText(),/2\/3/)
-  assert.equal(await page.locator('.project-developers a').count(),2)
+  assert.match(await page.locator('.project-developers strong').innerText(),/Developers · 11$/)
+  assert.equal(await page.locator('.project-developers a').count(),10)
+  await page.getByRole('button',{name:'Developer list · Next page'}).click()
+  await page.locator('.project-developers').getByText('@Eleventh').waitFor()
+  await page.getByRole('button',{name:'Developer list · Previous page'}).click()
+  assert.equal(await page.locator('.project-developers a').count(),10)
   assert.match(await page.locator('.project-dialog').innerText(),/goldbach-cli project claim sample T000005/)
   assert.ok(await page.locator('.project-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth))
   await page.keyboard.press('Escape')
@@ -5851,7 +5857,7 @@ test('project board pages one lane at a time and loads full details only on dema
   await page.getByRole('searchbox',{name:'Search mathematical modules'}).fill('Extension12')
   await page.locator('.project-card[href="#T000011"]').waitFor({state:'detached'})
   await page.locator('.project-card[href="#T000013"]').waitFor()
-  assert.deepEqual(calls,['board','lane','task','list','list','list'])
+  assert.deepEqual(calls,['board','lane','task','developers','list','list','list'])
   const sorted=page.waitForRequest(r=>r.url().includes('sort=points'))
   await page.getByRole('combobox',{name:'Sort tasks'}).selectOption('points')
   assert.equal(new URL((await sorted).url()).searchParams.get('page'),'1')

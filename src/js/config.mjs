@@ -7,6 +7,8 @@ export const locale = docLang || (lang === 'zh' ? 'zh-CN' : 'en-US')
 
 export const tr = (zh, en) => (lang === 'zh' ? zh : en)
 export const topic = route.topic
+// A project URL carries its desk in the query, outside the desk's API directory.
+export const deskApiBase = route.page === 'project' ? deskPath(topic) : ''
 const deskSlug = topic || 'goldbach'
 export const problemFlag = topic ? ' --problem ' + topic : ''
 const local =

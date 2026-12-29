@@ -7,7 +7,11 @@ export function routeFor(path, search = '') {
     if (params?.get('view') === 'ratings') return { page: 'ratings' }
     return { page: 'desk' }
   }
-  if (path === '/problems/') return { page: 'directory' }
+  if (path === '/problems/') {
+    const project = params?.get('project')
+    if (project && /^[a-z0-9-]{1,100}$/.test(project)) return { page: 'project', topic: project }
+    return { page: 'directory' }
+  }
   if (path === '/ratings/') return { page: 'ratings' }
   if (path === '/community/') {
     if (params?.get('view') === 'counterexample') return { page: 'counterexample' }

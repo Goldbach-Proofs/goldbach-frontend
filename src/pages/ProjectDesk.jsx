@@ -13,22 +13,22 @@ const roles = [
   [
     tr('架构者', 'Architect'),
     tr(
-      '核对原文与公共定义，提交写明依赖和验收条件的任务公告。',
-      'Propose a specification with sources, shared definitions, prerequisites and acceptance criteria.',
+      '核对原文与公共定义，指定唯一的数学模块名，写明依赖和验收条件。',
+      'Propose a specification with a unique mathematical module name, sources, shared definitions, prerequisites and acceptance criteria.',
     ),
   ],
   [
     tr('开发者', 'Developer'),
     tr(
-      '认领已批准且依赖齐备的任务，在独立目录实现证明并提交 PR。',
-      'Claim an approved, ready issue and submit a proof in a new directory.',
+      '认领已批准且依赖齐备的任务，按模块名在研究台根目录提交单个 Lean 文件或一个目录。',
+      'Claim an approved, ready issue and submit one Lean file or folder named for the module at the desk root.',
     ),
   ],
   [
     tr('审查者', 'Reviewer'),
     tr(
-      '核对公告与原文，再对照已批准公告审查成果。每次修改后重新审查。',
-      'Check proposals against the paper and implementations against the approved specification. Review each revision.',
+      '核对公告与原文，检查模块名是否反映数学内容，再对照公告审查成果。每次修改后重新审查。',
+      'Check the paper and module names, then compare implementations against the approved specification. Review each revision.',
     ),
   ],
 ]
@@ -113,8 +113,8 @@ export default function ProjectDesk({ slug }) {
               <h2>{tr('两次独立审查', 'Two independent reviews')}</h2>
               <p>
                 {tr(
-                  '公告获批并合入后才能认领。开发成果须由另一位用户批准最新版本，再进入 Lean 核验。正式合入的文件只读，后续扩展另建目录。',
-                  'Claims open after proposal approval and merge. Another user must approve the latest implementation before Lean verification. Merged files remain read-only. Extensions use new directories.',
+                  '公告获批并合入后才能认领。开发成果须由另一位用户批准最新版本，再进入 Lean 核验。正式合入的文件只读，扩展须另取数学模块名，路径不含用户名和流水号。',
+                  'Claims open after proposal approval and merge. Another user must approve the latest implementation before Lean verification. Merged files remain read-only. Name extensions for their mathematics. Omit user names and serial numbers.',
                 )}
               </p>
               <p>

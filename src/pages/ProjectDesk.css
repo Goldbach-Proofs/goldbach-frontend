@@ -92,3 +92,38 @@
   color: var(--blue);
   font-weight: 650;
 }
+
+.project-search {
+  box-sizing: border-box;
+  width: min(100%, 35rem);
+  padding: 0.72rem 0.9rem;
+  margin-bottom: 1.15rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.project-module {
+  font-weight: 650;
+  color: var(--blue);
+}
+.project-import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  background: color-mix(in srgb, var(--blue) 6%, transparent);
+  border-radius: 0.5rem;
+}
+.project-import code {
+  min-width: 0;
+  user-select: all;
+}
+.project-import .button {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.85rem;
+}

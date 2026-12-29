@@ -114,25 +114,43 @@ const corrections = {
   ),
 }
 
-function Developers({ task, repo }) {
+function Developers({ task, repo, project }) {
+  const [page, setPage] = useState(1)
+  const request = usePage(project, { view: 'developers', id: task.id, page }, page > 1)
+  const result =
+    page === 1
+      ? { developers: task.developers, total: task.claim_count, page, pages: task.developer_pages || 1 }
+      : request.data
   if (!task.developers?.length) return null
   return (
     <section className="project-developers">
       <strong>
-        {tr('并行开发', 'Developers')} · {task.claim_count}/{task.claim_limit}
+        {tr('并行开发', 'Developers')} · {result?.total ?? task.claim_count}
       </strong>
-      {task.developers.map((dev) => (
-        <div key={dev.handle}>
-          <span>@{dev.handle}</span>
-          {dev.pr && <a href={repo + '/pull/' + dev.pr}>PR #{dev.pr}</a>}
-          <span>{statusOf(dev)}</span>
-          {dev.reward && <Reward clock={dev.reward} compact />}
-        </div>
-      ))}
+      {!result ? (
+        <RequestState request={request} />
+      ) : (
+        result.developers.map((dev) => (
+          <div key={dev.handle}>
+            <span>@{dev.handle}</span>
+            {dev.pr && <a href={repo + '/pull/' + dev.pr}>PR #{dev.pr}</a>}
+            <span>{statusOf(dev)}</span>
+            {dev.reward && <Reward clock={dev.reward} compact />}
+          </div>
+        ))
+      )}
+      {result && (
+        <Pager
+          label={tr('开发者列表', 'Developer list')}
+          current={result.page}
+          pages={result.pages}
+          onPage={setPage}
+        />
+      )}
       <small>
         {tr(
-          '各自独立提交。首份通过审查、自建 CI 并合入的成果获得开发分。',
-          'Submit independently. The first PR merged after review and self-hosted CI earns the development points.',
+          '并行开发人数不限，各自独立提交。首份通过审查、自建 CI 并合入的成果获得开发分。',
+          'Any number of developers may join. Submit independently. The first PR merged after review and self-hosted CI earns the development points.',
         )}
       </small>
     </section>
@@ -181,7 +199,7 @@ function TaskDetail({ task, data, setQuery }) {
           </span>
         )}
       </p>
-      <Developers task={task} repo={repo} />
+      <Developers task={task} repo={repo} project={data.project} />
       {task.ci_job && (
         <details>
           <summary>{tr('自建 CI 作业', 'Our Goldbach CI job')}</summary>
@@ -326,9 +344,10 @@ function RewardLine({ task }) {
   return (
     <span className="project-reward-line">
       {task.reward && <Reward clock={task.reward} />}
-      {task.claim_limit && task.state !== 'blocked' && (
-        <small className={task.claimable ? 'project-slots-open' : ''}>
-          {task.claimable ? tr('可加入', 'Open') : tr('已满', 'Full')} · {task.claim_count}/{task.claim_limit}
+      {task.claimable && (
+        <small className="project-slots-open">
+          {tr('可加入', 'Open')} · {task.claim_count}
+          {tr(' 人已认领', task.claim_count === 1 ? ' developer' : ' developers')}
         </small>
       )}
       {task.earned != null && (
@@ -419,7 +438,7 @@ function usePage(project, params, enabled) {
     staleTime: 30000,
     gcTime: 120000,
     retry: 1,
-    refetchInterval: params.view === 'task' ? false : 120000,
+    refetchInterval: ['task', 'developers'].includes(params.view) ? false : 120000,
   })
 }
 

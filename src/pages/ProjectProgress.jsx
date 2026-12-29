@@ -46,7 +46,7 @@ export default function ProjectProgress({ data }) {
   )
   const repo = 'https://github.com/' + data.repository
   return (
-    <section className="project-progress">
+    <section className="project-progress" id="project-progress">
       <h2>{tr('形式化进度', 'Formalization progress')}</h2>
       {!tasks.length ? (
         <>
@@ -69,13 +69,6 @@ export default function ProjectProgress({ data }) {
         </>
       ) : (
         <>
-          <p>
-            {['done', 'ready', 'blocked', 'review'].map((state) => (
-              <span key={state}>
-                {labels[state]} <strong>{tasks.filter((t) => t.state === state).length}</strong>　
-              </span>
-            ))}
-          </p>
           <input
             type="search"
             className="project-search"

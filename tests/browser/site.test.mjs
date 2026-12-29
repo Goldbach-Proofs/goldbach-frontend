@@ -5805,7 +5805,8 @@ test('project board pages one lane at a time and loads full details only on dema
   const calls = []
   const rows = Array.from({length:13}, (_,i)=>({
     id:'T'+String(i+1).padStart(6,'0'), state:'ready', module:'Extension'+i,
-    goal:'Extension of scalars', waiting_count:0,
+    goal:'Extension of scalars', waiting_count:0,blocking:2,
+    reward:{pool:'development',seconds:3600,points:21,step:180},
   }))
   const {page} = await visit(t,'/problems/?project=sample&lang=en',390,async p=>{
     await p.route('**/api/frontend/desks/sample?*', r=>r.fulfill({json:{slug:'sample',formula:'x+y',routes:[]}}))
@@ -5818,16 +5819,19 @@ test('project board pages one lane at a time and loads full details only on dema
       const matches=params.get('q') ? rows.slice(-1) : rows
       const n=Number(params.get('page')||1)
       const size=view==='list'?10:4
-      const board={states:{ready:matches.length},counts:{ready:matches.length},published:13,total:matches.length,
+      const board={maxima:{development:{...rows[0].reward,id:rows[0].id}},states:{ready:matches.length},counts:{ready:matches.length},published:13,total:matches.length,
         column_size:4,list_size:10,page:n,pages:Math.ceil(matches.length/size)}
       const progress=matches.slice((n-1)*size,n*size)
       return r.fulfill({json:{project:'sample',title:{en:'Sample'},phase:'active',papers:[],repository:'example/example',
-        prompt:'join',guide:'guide',board,progress}})
+        intervals:{development:180,review:900},prompt:'join',guide:'guide',board,progress}})
     })
   })
   await page.locator('.project-card[href="#T000004"]').waitFor()
   assert.equal(await page.locator('.project-card').count(),4)
   assert.deepEqual(calls,['board'])
+  assert.match(await page.locator('.project-highlights').innerText(),/21 pts/)
+  assert.match(await page.locator('.project-card').first().innerText(),/Blocks 2/)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await page.getByRole('button',{name:'Ready · Next page'}).click()
   await page.locator('.project-card[href="#T000005"]').click()
   await page.locator('dialog #T000005').waitFor()
@@ -5842,5 +5846,8 @@ test('project board pages one lane at a time and loads full details only on dema
   await page.locator('.project-card[href="#T000011"]').waitFor({state:'detached'})
   await page.locator('.project-card[href="#T000013"]').waitFor()
   assert.deepEqual(calls,['board','lane','task','list','list','list'])
+  const sorted=page.waitForRequest(r=>r.url().includes('sort=points'))
+  await page.getByRole('combobox',{name:'Sort tasks'}).selectOption('points')
+  assert.equal(new URL((await sorted).url()).searchParams.get('page'),'1')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
 })

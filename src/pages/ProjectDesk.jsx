@@ -68,12 +68,13 @@ export default function ProjectDesk() {
   return <ProjectBoard data={data} title={title} query={query} />
 }
 
-const scoring = tr(
-  '本台榜单计入已有证明和工程协作积分。每份公告或成果合入后，作者和首位有效批准者各得 1 分。同一 PR 不重复计分。',
-  'This desk counts proof and project contributions together. The author and first valid approver each earn one point per merged proposal or implementation.',
-)
-
 function ProjectBoard({ data, title, query }) {
+  const dev = (data.intervals?.development || 180) / 60
+  const reviewMinutes = (data.intervals?.review || 900) / 60
+  const scoring = tr(
+    `公告作者得 1 分。普通任务开发悬赏从 1 分起，可领取时每 ${dev} 分钟加 1 分。领取锁价，超时释放后续计。公告、拆单和成果审查从 1 分起，每 ${reviewMinutes} 分钟加 1 分。每版只奖励首份有效审查，有依据的驳回在修订并合入后结算。拆单按权重分配原悬赏，父单负责最终整合。`,
+    `Proposal authors earn 1 point. Development starts at 1 and gains 1 every ${dev} min while ready. Claims lock the amount until release. Reviews of proposals, splits and proofs start at 1 and gain 1 every ${reviewMinutes} min. Only the first qualifying review per revision earns points. Substantive objections settle after correction and merge. Splits divide the reward between children and final integration.`,
+  )
   const { site, profile } = useDesk()
   const overview = useOverview()
   const [feedback, setFeedback] = useState('')

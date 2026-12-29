@@ -303,6 +303,32 @@ class EntryTests(unittest.TestCase):
             for slug in ('new', 'twin-primes'):
                 read.assert_any_call(f'/problems/{slug}/?lang={lang}', 'text/html')
 
+    def test_catalogue_audit_retries_only_the_timed_out_entry(self):
+        self.activate(Mock())
+        calls = []
+
+        def flaky(path, mime):
+            calls.append(path)
+            if path == '/problems/twin-primes/?lang=en' and calls.count(path) == 1:
+                raise TimeoutError()
+            return self.public_read(path, mime)
+
+        with patch.object(entry, 'read', side_effect=flaky), patch.object(entry.time, 'sleep'):
+            entry.check_public_desks(self.data)
+        self.assertEqual(calls.count('/problems/twin-primes/?lang=en'), 2)
+        self.assertEqual(calls.count('/problems/twin-primes/?lang=zh'), 1)
+
+    def test_catalogue_audit_fails_closed_after_retries_or_wrong_content(self):
+        item = ('/problems/sample/?lang=zh', b'checked')
+        with patch.object(entry, 'read', side_effect=TimeoutError()) as read, patch.object(entry.time, 'sleep'):
+            with self.assertRaises(TimeoutError):
+                entry.check_public_entry(item)
+            self.assertEqual(read.call_count, 3)
+        with patch.object(entry, 'read', return_value=b'legacy') as read:
+            with self.assertRaisesRegex(ValueError, 'Wrong catalogue content'):
+                entry.check_public_entry(item)
+            self.assertEqual(read.call_count, 1)
+
     def test_live_ci_rejects_legacy_on_new_desk_even_with_same_revision(self):
         for lang in ('zh', 'en'):
             self.catalogues[lang]['items'].append(dict(slug='new', title='New ' + lang))

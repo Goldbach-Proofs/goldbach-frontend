@@ -502,3 +502,62 @@ body:has(.project-dialog[open]) {
     padding: 0;
   }
 }
+
+.project-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.7rem;
+  margin: 1rem 0;
+}
+.project-desk .project-highlights > * {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.85rem 1rem;
+  color: var(--body);
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  border-radius: 0.6rem;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.project-highlights > a:hover {
+  border-color: var(--green);
+}
+.project-highlights > * > span:last-child,
+.project-bounty,
+.project-reward-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.project-highlights > * > span:last-child {
+  justify-content: space-between;
+}
+.project-bounty b {
+  color: var(--gold-text);
+  background: color-mix(in srgb, var(--gold-text) 9%, var(--sheet));
+  padding: 0.1em 0.45em;
+  border-radius: 0.35em;
+  white-space: nowrap;
+}
+.project-highlights b {
+  font-size: 1.12rem;
+}
+.project-highlights code {
+  color: var(--green);
+}
+.project-card > span.project-reward-line:not(.project-goal) {
+  justify-content: flex-start;
+}
+@media (min-width: 800px) {
+  .project-rows a.project-card .project-reward-line {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .project-rows a.project-card .project-card-meta {
+    grid-column: 4;
+    grid-row: 1;
+  }
+}

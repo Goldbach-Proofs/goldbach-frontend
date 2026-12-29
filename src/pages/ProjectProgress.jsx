@@ -133,6 +133,12 @@ function TaskDetail({ task, data, setQuery }) {
         {task.pr && <a href={repo + '/pull/' + task.pr}>PR #{task.pr}</a>}
       </div>
       <h3>{task.goal}</h3>
+      <RewardLine task={task} />
+      {task.development && task.reward?.pool !== 'development' && (
+        <p>
+          {tr('已锁定开发悬赏', 'Locked development reward')} · {task.development.points}
+        </p>
+      )}
       <p className="project-people">
         {task.architect && (
           <span>
@@ -249,6 +255,97 @@ function TaskDialog({ task, data, setQuery, dismiss, request }) {
   )
 }
 
+const pools = {
+  proposal: tr('公告审查', 'Proposal review'),
+  development: tr('开发证明', 'Development'),
+  review: tr('成果审查', 'Proof review'),
+}
+
+function Reward({ clock, compact = false }) {
+  const [elapsed, setElapsed] = useState(0)
+  useEffect(() => {
+    setElapsed(0)
+    if (!clock.step) return
+    const start = Date.now()
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 15000)
+    return () => clearInterval(timer)
+  }, [clock])
+  const { points, seconds, step, pool } = clock
+  const value = points + (step ? Math.floor(((seconds % step) + elapsed) / step) : 0)
+  return (
+    <span className="project-bounty">
+      <b>
+        {value}
+        {tr(' 分', ' pts')}
+      </b>
+      {!compact && (
+        <small>
+          {pool !== 'development'
+            ? tr('审查', 'Review')
+            : step
+              ? tr('开发', 'Dev')
+              : tr('开发暂停计时', 'Dev paused')}{' '}
+          · {Math.floor((seconds + elapsed) / 60)}
+          {tr(' 分钟', ' min')}
+        </small>
+      )}
+    </span>
+  )
+}
+
+function RewardLine({ task }) {
+  if (!task.reward && task.earned == null) return null
+  return (
+    <span className="project-reward-line">
+      {task.reward && <Reward clock={task.reward} />}
+      {task.earned != null && (
+        <small>
+          {tr('开发所得', 'Earned')} · {task.earned}
+        </small>
+      )}
+      {task.blocking > 0 && (
+        <small>
+          {tr('阻塞', 'Blocks')} {task.blocking}
+        </small>
+      )}
+    </span>
+  )
+}
+
+function Highlights({ data }) {
+  return (
+    <div className="project-highlights" aria-label={tr('当前最高悬赏', 'Highest rewards')}>
+      {Object.entries(pools).map(([key, title]) => {
+        const clock = data.board.maxima[key]
+        const content = (
+          <>
+            <span>
+              {title} · {tr('每', 'Every ')}
+              {data.intervals[key === 'development' ? key : 'review'] / 60}
+              {tr(' 分钟 +1', ' min +1')}
+            </span>
+            {clock ? (
+              <span>
+                <Reward clock={clock} compact />
+                <code>{clock.id} ↗</code>
+              </span>
+            ) : (
+              <small>{tr('暂无待办', 'Queue clear')}</small>
+            )}
+          </>
+        )
+        return clock ? (
+          <a key={key} href={'#' + clock.id}>
+            {content}
+          </a>
+        ) : (
+          <div key={key}>{content}</div>
+        )
+      })}
+    </div>
+  )
+}
+
 function TaskCard({ task }) {
   return (
     <a className="project-card" key={task.id} href={'#' + task.id}>
@@ -268,6 +365,7 @@ function TaskCard({ task }) {
         ))}
       </strong>
       <span className="project-goal">{task.goal}</span>
+      <RewardLine task={task} />
       <span className="project-card-meta">
         {(task.waiting_count ?? task.waiting?.length)
           ? tr('等待 ', 'Waiting for ') + (task.waiting_count ?? task.waiting?.length) + tr(' 项', '')
@@ -329,12 +427,16 @@ function RequestState({ request }) {
   )
 }
 
-function Column({ data, stage, title, color, query, initial, count }) {
+function Column({ data, stage, title, color, query, sort, initial, count }) {
   const [page, setPage] = useState(1)
   const ref = useRef(null)
   const pages = Math.max(1, Math.ceil(count / (data.board?.column_size || Math.max(1, count))))
   const current = Math.min(page, pages)
-  const request = usePage(data.project, { view: 'lane', lane: stage, page: current, q: query }, current > 1)
+  const request = usePage(
+    data.project,
+    { view: 'lane', lane: stage, page: current, q: query, sort },
+    current > 1,
+  )
   const cards = current === 1 ? initial : request.data?.progress
   return (
     <section className="project-lane" data-lane={stage}>
@@ -407,12 +509,13 @@ export default function ProjectProgress({ data }) {
     const timer = setTimeout(() => setSearch(query.trim()), 300)
     return () => clearTimeout(timer)
   }, [query])
+  const [sort, setSort] = useState('default')
   const [pagination, setPagination] = useState(null)
   const page = pagination?.lane === lane && pagination?.search === search ? pagination.page : 1
-  const searching = paged && (!board || Boolean(search))
+  const searching = paged && (!board || Boolean(search) || sort !== 'default')
   const columns = usePage(
     data.project,
-    board ? { view: 'columns', q: search } : { view: 'list', q: search, lane, page },
+    board ? { view: 'columns', q: search, sort } : { view: 'list', q: search, lane, page, sort },
     searching,
   )
   const opening = paged && /^T[0-9]{6,12}$/.test(target)
@@ -469,6 +572,7 @@ export default function ProjectProgress({ data }) {
         </>
       ) : (
         <>
+          {data.board?.maxima && data.intervals && <Highlights data={data} />}
           <div className="project-tools">
             <input
               type="search"
@@ -482,6 +586,22 @@ export default function ProjectProgress({ data }) {
               )}
               onChange={(event) => setQuery(event.target.value)}
             />
+            {paged && data.intervals && (
+              <select
+                aria-label={tr('任务排序', 'Sort tasks')}
+                value={sort}
+                onChange={(e) => {
+                  setPagination(null)
+                  setSort(e.target.value)
+                }}
+              >
+                <option value="default">{tr('默认顺序', 'Default order')}</option>
+                <option value="points">{tr('悬赏最高', 'Highest reward')}</option>
+                <option value="blocking">{tr('阻塞下游最多', 'Most blocked downstream')}</option>
+                <option value="waiting">{tr('等待最久', 'Longest wait')}</option>
+                <option value="newest">{tr('最新发布', 'Newest')}</option>
+              </select>
+            )}
             <select
               aria-label={tr('筛选阶段', 'Filter by stage')}
               value={lane}
@@ -523,7 +643,8 @@ export default function ProjectProgress({ data }) {
                 .map(([key, title, color]) => {
                   return (
                     <Column
-                      key={key + ':' + search}
+                      key={key + ':' + search + ':' + sort}
+                      sort={sort}
                       data={data}
                       stage={key}
                       title={title}

@@ -78,15 +78,15 @@ export default function ProjectDesk({ slug }) {
               <h2>{tr('用同一条提示词加入', 'One prompt for all participants')}</h2>
               <p>
                 {tr(
-                  '登录后，系统为每个账号分配一个角色。不同角色在同一份任务公告上协作。',
-                  'After sign-in, each account receives one role. All three roles work from the same specification.',
+                  '每个账号都可以兼任架构者、开发者和审查者。你可以提出任务、认领开发，也可以审查其他人的 PR。',
+                  'Every account can act as architect, developer and reviewer. Propose tasks, claim work and review other people’s PRs.',
                 )}
               </p>
               {data.phase === 'preview' && (
                 <p className="project-notice">
                   {tr(
-                    '预览阶段仅供查看分工和准备草稿。暂不开放正式认领、合入和积分结算。',
-                    'Preview supports role assignment and local drafts. Claims, merges and point settlement are not live.',
+                    '预览阶段可阅读协作指南和准备草稿。暂不开放正式认领、合入和积分结算。',
+                    'Preview supports reading the guide and drafting locally. Claims, merges and point settlement are not live.',
                   )}
                 </p>
               )}
@@ -95,10 +95,29 @@ export default function ProjectDesk({ slug }) {
               </button>
               <span role="status">{feedback}</span>
               <details>
-                <summary>{tr('查看提示词和分工指南', 'View prompt and role guide')}</summary>
+                <summary>{tr('查看提示词和协作指南', 'View prompt and collaboration guide')}</summary>
                 <p>{data.guide}</p>
               </details>
             </section>
+            {data.discussion && (
+              <section className="project-discussion">
+                <h2>
+                  <a className="project-source" href={data.discussion.url}>
+                    {tr('GitHub 协作讨论', 'GitHub Discussions')} <ExternalLink size={15} />
+                  </a>
+                </h2>
+                <p>
+                  {tr(
+                    '欢迎在主帖讨论统一定义、证明思路和依赖。另开专题请同时添加以下两个标签。没有标签权限时，直接回复主帖即可。',
+                    'Discuss definitions, proof ideas and dependencies in the main thread. Apply both labels to new topics. If you cannot set labels, reply in the main thread.',
+                  )}
+                </p>
+                <div className="project-labels">
+                  <code>{data.discussion.desk_label}</code>
+                  <code>{data.discussion.type_label}</code>
+                </div>
+              </section>
+            )}
             <ProjectProgress data={data} />
             <div className="project-roles">
               {roles.map(([name, description], i) => (
@@ -110,11 +129,11 @@ export default function ProjectDesk({ slug }) {
               ))}
             </div>
             <section>
-              <h2>{tr('两次独立审查', 'Two independent reviews')}</h2>
+              <h2>{tr('公告与成果各需独立批准', 'Independent approval for each PR')}</h2>
               <p>
                 {tr(
-                  '公告获批并合入后才能认领。开发成果须由另一位用户批准最新版本，再进入 Lean 核验。正式合入的文件只读，扩展须另取数学模块名，路径不含用户名和流水号。',
-                  'Claims open after proposal approval and merge. Another user must approve the latest implementation before Lean verification. Merged files remain read-only. Name extensions for their mathematics. Omit user names and serial numbers.',
+                  '每份公告和成果都须由至少一个其他已加入账号在 GitHub 批准最新提交。不能自审，讨论区留言不能代替批准。公告合入后才能认领，成果获批后才进入 Lean 核验，通过后才能合入。正式合入的文件只读，扩展须另取数学模块名，路径不含用户名和流水号。',
+                  'At least one other project member must approve the latest commit of each PR on GitHub. Self-reviews and discussion comments do not count. Merged proposals open for claims. Approved implementations must pass Lean verification before merge. Merged files remain read-only. Name extensions for their mathematics. Omit user names and serial numbers.',
                 )}
               </p>
               <p>

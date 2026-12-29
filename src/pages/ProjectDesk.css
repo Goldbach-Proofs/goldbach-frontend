@@ -175,6 +175,26 @@
   border: 1px solid var(--line);
   border-radius: 0.5rem;
 }
+.project-progress details {
+  margin-top: 0.65rem;
+}
+.project-progress summary {
+  cursor: pointer;
+}
+.project-progress pre,
+.project-plan p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.project-progress pre {
+  padding: 0.8rem;
+  background: color-mix(in srgb, var(--blue) 6%, transparent);
+  border-radius: 0.5rem;
+}
+.project-plan > p {
+  font-size: 0.92rem;
+  margin-block: 0.6rem;
+}
 .project-module {
   font-weight: 650;
   color: var(--blue);

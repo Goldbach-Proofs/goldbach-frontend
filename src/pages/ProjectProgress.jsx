@@ -114,6 +114,31 @@ const corrections = {
   ),
 }
 
+function Developers({ task, repo }) {
+  if (!task.developers?.length) return null
+  return (
+    <section className="project-developers">
+      <strong>
+        {tr('并行开发', 'Developers')} · {task.claim_count}/{task.claim_limit}
+      </strong>
+      {task.developers.map((dev) => (
+        <div key={dev.handle}>
+          <span>@{dev.handle}</span>
+          {dev.pr && <a href={repo + '/pull/' + dev.pr}>PR #{dev.pr}</a>}
+          <span>{statusOf(dev)}</span>
+          {dev.reward && <Reward clock={dev.reward} compact />}
+        </div>
+      ))}
+      <small>
+        {tr(
+          '各自独立提交。首份通过审查、自建 CI 并合入的成果获得开发分。',
+          'Submit independently. The first PR merged after review and self-hosted CI earns the development points.',
+        )}
+      </small>
+    </section>
+  )
+}
+
 function TaskDetail({ task, data, setQuery }) {
   const repo = 'https://github.com/' + data.repository
   return (
@@ -145,7 +170,7 @@ function TaskDetail({ task, data, setQuery }) {
             {tr('架构', 'Architect')} · {task.architect}
           </span>
         )}
-        {task.claimant && (
+        {task.claimant && !task.developers?.length && (
           <span>
             {tr('开发', 'Developer')} · {task.claimant}
           </span>
@@ -156,6 +181,7 @@ function TaskDetail({ task, data, setQuery }) {
           </span>
         )}
       </p>
+      <Developers task={task} repo={repo} />
       {task.ci_job && (
         <details>
           <summary>{tr('自建 CI 作业', 'Our Goldbach CI job')}</summary>
@@ -193,12 +219,14 @@ function TaskDetail({ task, data, setQuery }) {
           ))}
         </p>
       )}
-      {task.state === 'ready' && data.phase === 'active' && (
+      {(task.claimable ?? task.state === 'ready') && data.phase === 'active' && (
         <CopyLine line={'goldbach-cli project claim ' + data.project + ' ' + task.id} />
       )}
       {task.report && (
         <details className="project-report">
-          <summary>{tr('开发者完成报告', 'Developer completion report')}</summary>
+          <summary>
+            {tr('开发者完成报告', 'Developer completion report')} {task.pr && '#' + task.pr}
+          </summary>
           <pre>{task.report}</pre>
         </details>
       )}
@@ -298,6 +326,11 @@ function RewardLine({ task }) {
   return (
     <span className="project-reward-line">
       {task.reward && <Reward clock={task.reward} />}
+      {task.claim_limit && task.state !== 'blocked' && (
+        <small className={task.claimable ? 'project-slots-open' : ''}>
+          {task.claimable ? tr('可加入', 'Open') : tr('已满', 'Full')} · {task.claim_count}/{task.claim_limit}
+        </small>
+      )}
       {task.earned != null && (
         <small>
           {tr('开发所得', 'Earned')} · {task.earned}

@@ -561,3 +561,33 @@ body:has(.project-dialog[open]) {
     grid-row: 1;
   }
 }
+
+.project-card small.project-slots-open,
+.project-reward-line .project-slots-open {
+  color: var(--green);
+  font-weight: 600;
+}
+.project-developers {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 1rem;
+  padding: 0.9rem;
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--green) 5%, var(--sheet));
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.project-developers > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.project-developers > div > span:first-child {
+  margin-right: auto;
+}
+.project-developers small {
+  color: var(--muted);
+}

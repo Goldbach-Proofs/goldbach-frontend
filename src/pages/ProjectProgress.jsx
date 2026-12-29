@@ -15,7 +15,7 @@ const labels = {
   done: tr('已合入', 'Merged'),
 }
 
-function ImportLine({ line }) {
+function CopyLine({ line }) {
   const [feedback, setFeedback] = useState('')
   async function copy() {
     try {
@@ -35,12 +35,35 @@ function ImportLine({ line }) {
   )
 }
 
+function TaskPlan({ plan }) {
+  return (
+    <div className="project-plan">
+      <p>
+        {tr('本次预估', 'Estimate')} · {plan.lean_lines} {tr('行 Lean', 'Lean lines')} · {plan.files}{' '}
+        {tr('个文件', 'files')} · {plan.modules} {tr('个模块（含依赖）', 'modules incl. dependencies')} ·{' '}
+        {tr('编译', 'Compile')} {plan.compile_minutes} {tr('分钟', 'min')} · {tr('可信回放', 'Replay')}{' '}
+        {plan.replay_minutes} {tr('分钟', 'min')}
+      </p>
+      <details>
+        <summary>
+          {tr('目标签名、论文分析与全篇估算', 'Signatures, paper analysis and overall estimate')}
+        </summary>
+        <pre>{plan.statement}</pre>
+        <strong>{tr('论文分析', 'Paper analysis')}</strong>
+        <p>{plan.paper_analysis}</p>
+        <strong>{tr('全篇估算', 'Overall estimate')}</strong>
+        <p>{plan.paper_estimate}</p>
+      </details>
+    </div>
+  )
+}
+
 export default function ProjectProgress({ data }) {
   const tasks = data.progress || []
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
   const visible = tasks.filter((task) =>
-    [task.id, task.module, task.goal, ...(task.imports || [])].some((field) =>
+    [task.id, task.module, task.goal, task.plan?.statement, ...(task.imports || [])].some((field) =>
       field?.toLowerCase().includes(needle),
     ),
   )
@@ -75,8 +98,8 @@ export default function ProjectProgress({ data }) {
             value={query}
             aria-label={tr('检索数学模块', 'Search mathematical modules')}
             placeholder={tr(
-              '搜索模块名、任务编号、目标或 import 路径',
-              'Search modules, tasks, goals or imports',
+              '搜索模块名、任务编号、签名、目标或 import 路径',
+              'Search modules, tasks, signatures, goals or imports',
             )}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -90,13 +113,17 @@ export default function ProjectProgress({ data }) {
                 {task.module && <code className="project-module">{task.module}</code>}
                 <strong>
                   {task.kind === 'proposal' && tr('公告 · ', 'Proposal · ')}
-                  {labels[task.state]}
+                  {task.state === 'ci' && task.kind === 'implementation' && !task.ci_run
+                    ? tr('已批准 · 等待 CI 启动', 'Approved · awaiting CI')
+                    : labels[task.state]}
                 </strong>
+                {task.ci_run && <a href={repo + '/actions/runs/' + task.ci_run}>GitHub Actions ↗</a>}
                 {task.issue && <a href={repo + '/issues/' + task.issue}>Issue #{task.issue}</a>}
                 {task.pr && <a href={repo + '/pull/' + task.pr}>PR #{task.pr}</a>}
               </div>
               <h3>{task.goal}</h3>
               <a href={task.source}>{task.location}</a>
+              {task.plan && <TaskPlan plan={task.plan} />}
               {task.dependencies.length > 0 && (
                 <p>
                   {tr('依赖', 'Requires')}{' '}
@@ -116,7 +143,16 @@ export default function ProjectProgress({ data }) {
                   ))}
                 </p>
               )}
-              {task.state === 'done' && task.imports?.map((line) => <ImportLine line={line} key={line} />)}
+              {task.state === 'ready' && data.phase === 'active' && (
+                <CopyLine line={'goldbach-cli project claim ' + data.project + ' ' + task.id} />
+              )}
+              {task.report && (
+                <details className="project-report">
+                  <summary>{tr('开发者完成报告', 'Developer completion report')}</summary>
+                  <pre>{task.report}</pre>
+                </details>
+              )}
+              {task.state === 'done' && task.imports?.map((line) => <CopyLine line={line} key={line} />)}
               <details>
                 <summary>{tr('验收条件与成果', 'Acceptance criteria and files')}</summary>
                 <p>{task.acceptance}</p>

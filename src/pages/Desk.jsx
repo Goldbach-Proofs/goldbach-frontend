@@ -33,8 +33,8 @@ function Board({ site, profile, query, desk }) {
       </ModuleBoundary>
       <main id="main" className="shell">
         {profile.project && (
-          <a className="button button-primary" href={'/problems/?project=' + profile.slug + '&lang=' + lang}>
-            {tr('进入工程制研究台', 'Open project desk')}
+          <a className="text-link" href={'/problems/?project=' + profile.slug + '&lang=' + lang}>
+            {tr('← 返回工程制研究台', '← Back to project desk')}
           </a>
         )}
         {desk.data && desk.isError && (

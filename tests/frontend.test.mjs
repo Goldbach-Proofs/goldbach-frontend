@@ -27,6 +27,8 @@ test('desk links preserve the requested lemma, language and graph state', () => 
   assert.deepEqual(routeFor('/problems/legendre/'), { page: 'desk', topic: 'legendre' })
   assert.equal(routeFor('/problems/legendre/api/task').page, 'missing')
   assert.equal(routeFor('/problems/').page, 'directory')
+  assert.deepEqual(routeFor('/problems/', '?project=liuxiv&lang=zh'), {page:'project', topic:'liuxiv'})
+  assert.equal(routeFor('/problems/', '?project=../bad').page, 'directory')
   assert.equal(routeFor('/ratings/').page, 'ratings')
   assert.equal(routeFor('/', '?view=ratings&lang=zh').page, 'ratings')
   assert.deepEqual(routeFor('/', '?view=my-proofs&lang=zh'), { page: 'my-proofs' })

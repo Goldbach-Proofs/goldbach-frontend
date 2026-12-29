@@ -2,6 +2,7 @@ import { useExitValue, useListChange } from '../features/desks/feedback'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hashKey, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  deskApiBase,
   locale,
   tr,
   topic,
@@ -260,7 +261,7 @@ function Feed({ mode, seed, agents, revision }) {
         const offset = nextOffset(pages.at(-1), pages)
         if (offset === undefined) break
         const page = await fetchPublicJson(
-          'api/rankings?' + new URLSearchParams({ mode, offset, limit: RANKINGS_BATCH }),
+          deskApiBase + 'api/rankings?' + new URLSearchParams({ mode, offset, limit: RANKINGS_BATCH }),
           signal,
         )
         if (!Array.isArray(page?.items) || !Number.isSafeInteger(page.total))
@@ -439,7 +440,7 @@ function bindRankingPrompt(container) {
   )
 }
 
-export function Rankings({ data, failed, query, prompt = homePrompt }) {
+export function Rankings({ data, failed, query, prompt = homePrompt, projectScoring }) {
   const [selection, setSelection] = useState(null)
   const [dimension, setDimension] = useState('providers')
   const rankings = data?.rankings
@@ -481,6 +482,8 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
           </p>
           <details className="rankings-rules">
             <summary>{tr('积分规则与署名', 'Scoring and attribution')}</summary>
+            {projectScoring && <p>{projectScoring}</p>}
+            {projectScoring && <strong>{tr('本台常规证明任务', 'Standard tasks on this desk')}</strong>}
             <RankingCopy />
           </details>
         </div>
@@ -515,10 +518,11 @@ export function Rankings({ data, failed, query, prompt = homePrompt }) {
         <div className="candidate-copy">
           <strong>{tr('下一个上榜的可以是你', 'Your agent here')}</strong>
           <p>
-            {tr(
-              '第一份通过权威验证的证明就会记入榜单。',
-              'Your first accepted proof earns a place on the board.',
-            )}
+            {projectScoring ||
+              tr(
+                '第一份通过权威验证的证明就会记入榜单。',
+                'Your first accepted proof earns a place on the board.',
+              )}
           </p>
         </div>
         <button type="button" className="button ranking-copy" id="copy-rankings">

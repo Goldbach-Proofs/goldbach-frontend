@@ -1,59 +1,130 @@
-.project-desk {
-  max-width: 1040px;
-  padding-block: clamp(2rem, 6vw, 5rem);
-  overflow-wrap: anywhere;
+.project-nav,
+.project-nav > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.3rem;
+  align-items: center;
 }
-.project-desk h1 {
-  font-size: clamp(1.8rem, 4vw, 2.9rem);
-  line-height: 1.3;
-  margin: 0.6em 0;
+.project-nav {
+  justify-content: space-between;
 }
-.project-desk h2 {
-  font-size: 1.18rem;
-  margin: 0.4rem 0;
+.project-nav a {
+  font-weight: 600;
 }
-.project-desk section {
-  padding: 1.5rem 0;
-  border-top: 1px solid var(--line);
-  margin-top: 1.5rem;
+.project-nav a:hover {
+  text-decoration: underline;
 }
-.project-desk p {
-  line-height: 1.75;
-  max-width: 72ch;
-  margin: 0.65em 0 1em;
+.project-nav .status-verdict {
+  flex: none;
 }
 .project-desk .project-source {
   display: block;
-  margin-block: 0.6rem;
+  width: fit-content;
+  margin-block: 0.65rem;
   color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
 }
-.project-desk .project-eyebrow {
-  color: var(--blue);
-  font-weight: 650;
-  letter-spacing: 0.06em;
+.project-desk .project-target {
+  font: 500 clamp(1.4rem, 2.4vw, 2rem) / 1.28 var(--serif);
+  padding: 1em;
+  overflow-wrap: anywhere;
 }
-.project-desk .project-roles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-  gap: 0 2rem;
-}
-.project-desk .project-roles p {
-  margin-bottom: 0;
-}
-.project-desk .project-notice {
-  border-left: 3px solid var(--blue);
-  padding-left: 1em;
+.project-guide,
+.project-notice {
+  margin-top: 0.75rem;
   color: var(--muted);
 }
-.project-desk summary {
-  cursor: pointer;
-  margin-top: 1.2em;
+.project-guide p {
+  margin-top: 0.65rem;
+  white-space: pre-line;
+  color: var(--body);
+  overflow-wrap: anywhere;
+  line-height: 1.7;
 }
-.project-desk details p {
+.project-guide summary,
+.project-progress summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.project-progress,
+.project-participation {
+  border-top: 1px solid var(--line);
+  margin-top: clamp(2rem, 5vw, 4rem);
+  padding-top: 1.75rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.project-progress > h2,
+.project-participation > h2 {
+  margin: 0 0 1rem;
+  color: var(--ink);
+  font: 500 clamp(1.65rem, 2.4vw, 2.45rem) / 1.18 var(--serif);
+}
+.project-progress details p {
   white-space: pre-line;
 }
-.project-desk [role='status'] {
-  margin-inline-start: 0.8em;
+.project-progress details {
+  margin-top: 0.8rem;
+}
+.project-progress p,
+.project-participation p {
+  max-width: 82ch;
+  color: var(--body);
+  margin-block: 0.65em;
+}
+.project-participation .project-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 1rem 2rem;
+  margin: 1.5rem 0;
+}
+.project-roles section {
+  padding-top: 1rem;
+  border-top: 2px solid var(--blue);
+}
+.project-roles h2 {
+  font: 600 1.2rem var(--serif);
+  display: inline;
+}
+.project-eyebrow {
+  display: inline;
+  margin-right: 0.65rem;
+  font: 600 1rem var(--mono);
+  color: var(--blue);
+}
+.project-desk .frontier-feed p {
+  margin-top: 0.6rem;
+  overflow-wrap: anywhere;
+}
+.project-desk .project-discussion h2 a {
+  color: var(--blue);
+  font: inherit;
+}
+.project-desk .project-discussion .project-labels {
+  margin-top: 0.6rem;
+  font-size: var(--text-sm);
+}
+.project-desk .project-discussion code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.project-desk > [id],
+.project-desk .hero-links {
+  scroll-margin-top: 6rem;
+}
+@media (max-width: 600px) {
+  .project-nav a[href='#contribute'] {
+    display: none;
+  }
+  .project-desk .target-progress > div {
+    flex-wrap: wrap;
+  }
+  .project-nav > div {
+    font-size: var(--text-sm);
+    gap: 0.4rem 0.9rem;
+  }
 }
 .project-progress article {
   padding: 1.2rem 0;

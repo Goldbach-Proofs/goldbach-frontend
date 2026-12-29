@@ -5659,7 +5659,8 @@ test('effects: atlas retains its selection, zoom and pause while the rendering b
 })
 test('project preview copies one prompt for all roles and links to the labeled discussion', async (t) => {
   const prompt = 'goldbach-cli project join sample'
-  const {page} = await visit(t, '/problems/?project=sample&lang=zh', 375, async p => {
+  const {page,requests} = await visit(t, '/problems/?project=sample&lang=zh', 375, async p => {
+    await p.route('**/api/frontend/desks/sample?*', r => r.fulfill({json:{slug:'sample',formula:'x+y',routes:[]}}))
     await p.route('**/api/v1/projects/sample?*', route => route.fulfill({json:{
       project:'sample', title:{zh:'工程预览',en:'Preview'}, phase:'preview', papers:[],
       repository:'example/example', root:'lean/Conjectures/Sample', prompt, guide:prompt,
@@ -5669,14 +5670,23 @@ test('project preview copies one prompt for all roles and links to the labeled d
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: value => {window.copied = value} } })
     })
   })
-  await page.locator('.project-desk button').click()
+  await page.locator('#join button').click()
   assert.equal(await page.evaluate(()=>window.copied),prompt)
   assert.equal(await page.locator('.project-roles section').count(),3)
   assert.match(await page.locator('.project-desk').innerText(), /每个账号都可以兼任/)
   assert.match(await page.locator('.project-desk').innerText(), /至少一个其他已加入账号/)
   assert.equal(await page.locator('.project-discussion a').getAttribute('href'),'https://github.com/example/example/discussions/123')
   assert.deepEqual(await page.locator('.project-labels code').allTextContents(),['样例研究台','工程制研究台'])
-  assert.equal(await page.locator('.project-desk select').count(),0)
+  await page.locator('#rankings-list .ranking-row').first().waitFor()
+  await page.locator('#site-rankings-list .ranking-row').first().waitFor()
+  await page.locator('#donations [data-donations-tab=all][aria-pressed=true]').waitFor()
+  assert.deepEqual(await page.locator('#rankings-title,#site-rankings-title,#donations-title').allInnerTexts(),['本台贡献榜','全站贡献榜','爱发电捐赠榜'])
+  assert.ok(requests.some(r => r.pathname === '/problems/sample/api/overview'))
+  assert.ok(!requests.some(r => r.pathname === '/problems/api/overview' || r.pathname === '/api/overview'))
+  assert.ok(requests.some(r => r.pathname === '/api/rankings' && r.searchParams.get('scope') === 'site'))
+  await page.locator('#copy-rankings').click()
+  assert.equal(await page.evaluate(()=>window.copied), prompt)
+  assert.equal(await page.locator('.project-roles select').count(),0)
   assert.equal(await page.locator('.project-steps li').count(),4)
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
 })
@@ -5687,6 +5697,7 @@ test('project tasks link to their prerequisites and merged files', async t => {
     await p.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: value => {window.copied = value} } })
     })
+    await p.route('**/api/frontend/desks/sample?*', r => r.fulfill({json:{slug:'sample',formula:'x+y',routes:[]}}))
     await p.route('**/api/v1/projects/sample?*',route=>route.fulfill({json:{
       project:'sample', title:{en:'Sample'}, phase:'active', papers:[], repository:'example/example',root:'lean/Conjectures/Sample',
       progress:[{...task,id:'T000001',module:'GlobalFunctionField',state:'done',pr:5,imports:[entry],files:['lean/Conjectures/Sample/GlobalFunctionField/Places/Finite.lean']},
@@ -5709,4 +5720,28 @@ test('project tasks link to their prerequisites and merged files', async t => {
   await page.locator('#T000001 summary').click()
   assert.equal(await page.locator('#T000001 .project-source').getAttribute('href'),'https://github.com/example/example/blob/main/lean/Conjectures/Sample/GlobalFunctionField/Places/Finite.lean')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
+})
+
+test('project rankings keep later pages and model scores on the selected desk', async t => {
+  const offsets = []
+  const {page} = await visit(t, '/problems/?project=legendre&lang=en', 1300, async p => {
+    await p.route('**/api/v1/projects/legendre?*', r => r.fulfill({json:{
+      project:'legendre', title:{en:'Legendre'}, phase:'active', papers:[], repository:'example/example', root:'lean/Conjectures/Legendre',
+      prompt:'project join legendre', guide:'Project guide',
+    }}))
+    const desk = {...overview.desk,rankings:{...overview.desk.rankings,contributors:2}}
+    await p.route('**/problems/legendre/api/overview?*',r=>r.fulfill({json:{...overview,desk}}))
+    await p.route('**/problems/legendre/api/rankings?*',r=>{
+      const params = new URL(r.request().url()).searchParams
+      offsets.push([params.get('mode'),params.get('offset')])
+      return r.fulfill({json:{items:[{handle:'next-project-contributor',points:1,accepted:1}],total:2,has_more:false}})
+    })
+  })
+  await page.locator('.project-nav a[href="#rankings"]').click()
+  await page.locator('#rankings-list').getByText('@next-project-contributor').waitFor()
+  assert.deepEqual(offsets,[['all_time','1']])
+  await page.locator('#rankings').getByText('Model contributions',{exact:true}).click()
+  await page.locator('#rankings .agent-ranking-row').getByText('Example AI').waitFor()
+  assert.equal(await page.locator('#rankings-prompt').textContent(),'project join legendre')
+  assert.equal(await page.locator('#proof-progress-caption').innerText(),'Awaiting first published task')
 })

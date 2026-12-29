@@ -12,6 +12,7 @@ import './css/site.css'
 
 const pages = {
   desk: lazy(() => (route.topic ? import('./pages/Desk') : import('./pages/Workspace'))),
+  project: lazy(() => import('./pages/ProjectDesk')),
   directory: lazy(() => import('./pages/Directory')),
   ratings: lazy(() => import('./pages/Ratings')),
   papers: lazy(() => import('./pages/Papers')),

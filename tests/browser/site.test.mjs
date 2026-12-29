@@ -5725,6 +5725,7 @@ test('project tasks link to their prerequisites and merged files', async t => {
                 {...task,id:'T000004',state:'ready',issue:9},
                 {...task,id:'T000005',state:'ci',kind:'implementation',pr:11},
                 {...task,id:'T000006',state:'ci',kind:'implementation',pr:12,ci_job:'project-345',claimant:'Ada'},
+                {...task,id:'T000007',state:'failed',kind:'implementation',pr:13,reason:'crlf_line_ending'},
                 {...task,id:'T000003',module:'Adeles',state:'blocked',dependencies:['T000001','T000002'],waiting:['T000002']}],
     }}))
   })
@@ -5745,6 +5746,7 @@ test('project tasks link to their prerequisites and merged files', async t => {
   assert.match(await page.locator('#T000006').innerText(),/Verifying/)
   assert.equal(await page.locator('.project-progress a[href*="/actions/"]').count(),0)
   assert.match(await page.locator('#T000006').textContent(),/project-345/)
+  assert.match(await page.locator('#T000007').innerText(),/LF line endings/)
   const command = 'goldbach-cli project claim sample T000004'
   await page.getByRole('button',{name:'Copy '+command}).click()
   assert.equal(await page.evaluate(()=>window.copied),command)

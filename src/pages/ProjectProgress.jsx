@@ -92,6 +92,26 @@ function statusOf(task) {
   return labels[task.state]
 }
 
+const corrections = {
+  forbidden_token: tr(
+    '核对受限关键字，包括 attribute、unsafe 和 axiom。',
+    'Check for restricted keywords including attribute, unsafe and axiom.',
+  ),
+  disallowed_attribute: tr(
+    '只允许 @[simp] 和 @[local simp]。',
+    'Only @[simp] and @[local simp] are allowed.',
+  ),
+  body_import: tr(
+    '请将 import 集中在文件头部，放在块注释和正文之前。',
+    'Place imports together at the top, before block comments and declarations.',
+  ),
+  crlf_line_ending: tr('请将所有 Lean 文件保存为 LF 换行。', 'Save all Lean files with LF line endings.'),
+  unknown_external_import: tr(
+    '检查依赖模块名，确认前置成果已经合入。',
+    'Check the import path and confirm the dependency has merged.',
+  ),
+}
+
 function TaskDetail({ task, data, setQuery }) {
   const repo = 'https://github.com/' + data.repository
   return (
@@ -136,7 +156,13 @@ function TaskDetail({ task, data, setQuery }) {
       )}
       {task.reason && (
         <p>
-          {tr('原因', 'Reason')} · {task.reason}
+          {tr('原因', 'Reason')} · <code>{task.reason}</code>{' '}
+          {Object.hasOwn(corrections, task.reason) && corrections[task.reason]}
+          {task.state === 'failed' &&
+            tr(
+              ' 修正后请推送新提交，重新登记并接受独立审查。',
+              ' Push a corrected commit, register the PR again and request a new independent review.',
+            )}
         </p>
       )}
       <a href={task.source}>{task.location}</a>
@@ -339,7 +365,14 @@ export default function ProjectProgress({ data }) {
                               <code>{task.id}</code>
                               {task.pr && <small>#{task.pr}</small>}
                             </span>
-                            <strong>{task.module || task.id}</strong>
+                            <strong>
+                              {(task.module || task.id).split(/(?<=[a-z])(?=[A-Z])/).map((word, i) => (
+                                <span key={i}>
+                                  {i > 0 && <wbr />}
+                                  {word}
+                                </span>
+                              ))}
+                            </strong>
                             <span className="project-goal">{task.goal}</span>
                             <span className="project-card-meta">
                               {task.waiting.length

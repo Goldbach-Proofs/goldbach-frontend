@@ -5657,6 +5657,25 @@ test('effects: atlas retains its selection, zoom and pause while the rendering b
   assert.equal(await page.locator('.atlas-scale').innerText(), zoom)
   assert.equal(await page.locator('.atlas-detail code').innerText(), node.id)
 })
+test('project directory cards open the project directly and preserve ordinary desks', async t => {
+  const items = [
+    {slug:'legendre',title:'Legendre',question:'Question',formula:'x',project:true},
+    {slug:'bsd',title:'BSD',question:'Other question',formula:'y'},
+  ]
+  const {page} = await visit(t, '/problems/?lang=zh', 390, async p => {
+    await p.route('**/api/frontend/problems?*', r => r.fulfill({json:{items}}))
+    await p.route('**/api/v1/projects/legendre?*', r => r.fulfill({json:{
+      project:'legendre', title:{zh:'Legendre'}, phase:'active', papers:[],
+      repository:'example/example',root:'lean/Conjectures/Legendre',prompt:'join',guide:'guide',
+    }}))
+  })
+  assert.equal(await page.locator('.problem-card').filter({hasText:'BSD'}).getAttribute('href'),'/problems/bsd/?lang=zh')
+  await page.locator('.problem-card').filter({hasText:'Legendre'}).click()
+  await page.locator('.project-desk').waitFor()
+  assert.match(page.url(), /\/problems\/\?project=legendre&lang=zh$/)
+  assert.match(await page.locator('#contribute').innerText(), /1,024/)
+})
+
 test('project preview copies one prompt for all roles and links to the labeled discussion', async (t) => {
   const prompt = 'goldbach-cli project join sample'
   const {page,requests} = await visit(t, '/problems/?project=sample&lang=zh', 375, async p => {
@@ -5701,7 +5720,11 @@ test('project tasks link to their prerequisites and merged files', async t => {
     await p.route('**/api/v1/projects/sample?*',route=>route.fulfill({json:{
       project:'sample', title:{en:'Sample'}, phase:'active', papers:[], repository:'example/example',root:'lean/Conjectures/Sample',
       progress:[{...task,id:'T000001',module:'GlobalFunctionField',state:'done',pr:5,imports:[entry],files:['lean/Conjectures/Sample/GlobalFunctionField/Places/Finite.lean']},
-                {...task,id:'T000002',state:'claimed',issue:8},
+                {...task,id:'T000002',state:'review',issue:8,pr:10,report:'## Declarations\nfoo\n## Alignment\nexact\n## Checks\ncompiled',
+                 plan:{paper_analysis:'Foundations',paper_estimate:'Three stages',statement:'def ExampleSignature : Nat',lean_lines:85,files:1,modules:3,compile_minutes:4,replay_minutes:5}},
+                {...task,id:'T000004',state:'ready',issue:9},
+                {...task,id:'T000005',state:'ci',kind:'implementation',pr:11},
+                {...task,id:'T000006',state:'ci',kind:'implementation',pr:12,ci_run:345},
                 {...task,id:'T000003',module:'Adeles',state:'blocked',dependencies:['T000001','T000002'],waiting:['T000002']}],
     }}))
   })
@@ -5710,6 +5733,20 @@ test('project tasks link to their prerequisites and merged files', async t => {
   assert.match(await page.locator('.project-desk').innerText(),/Every account can act as architect, developer and reviewer/)
   assert.match(await page.locator('#T000003').innerText(),/T000002 Pending/)
   const search = page.getByRole('searchbox', {name:'Search mathematical modules'})
+  assert.match(await page.locator('#T000005').innerText(),/awaiting CI/)
+  assert.match(await page.locator('#T000006').innerText(),/Verifying/)
+  assert.equal(await page.getByText('GitHub Actions ↗').getAttribute('href'),'https://github.com/example/example/actions/runs/345')
+  const command = 'goldbach-cli project claim sample T000004'
+  await page.getByRole('button',{name:'Copy '+command}).click()
+  assert.equal(await page.evaluate(()=>window.copied),command)
+  assert.equal(await page.locator('#T000003 .project-import').count(),0)
+  await search.fill('examplesignature')
+  assert.equal(await page.locator('.project-progress article').count(),1)
+  await page.locator('.project-plan summary').click()
+  await page.locator('.project-report summary').click()
+  const content = await page.locator('#T000002').innerText()
+  for (const part of ['Needs review','85 Lean lines','Three stages','def ExampleSignature','## Alignment','compiled']) assert.ok(content.includes(part))
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
   await search.fill('places.finite')
   assert.equal(await page.locator('.project-progress article').count(),1)
   await page.getByRole('button',{name:'Copy '+entry}).click()

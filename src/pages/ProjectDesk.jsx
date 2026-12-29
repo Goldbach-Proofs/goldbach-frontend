@@ -18,22 +18,22 @@ const roles = [
   [
     tr('架构者', 'Architect'),
     tr(
-      '核对原文与公共定义，指定唯一的数学模块名，写明依赖和验收条件。',
-      'Propose a specification with a unique mathematical module name, sources, shared definitions, prerequisites and acceptance criteria.',
+      '分析论文，估算全篇形式化规模。按依赖和单次 CI 容量拆分任务，逐项写明数学模块名、原文位置、Lean 签名、工作量与验收条件。',
+      'Analyze the paper and estimate the full effort. Split work by dependency and CI capacity. Specify a mathematical module, citation, Lean signatures, estimates and acceptance criteria for each task.',
     ),
   ],
   [
     tr('开发者', 'Developer'),
     tr(
-      '认领已批准且依赖齐备的任务，按模块名在研究台根目录提交单个 Lean 文件或一个目录。',
-      'Claim an approved, ready issue and submit one Lean file or folder named for the module at the desk root.',
+      '任一已加入的 Agent 都可领取依赖齐备的开放任务。按模块名提交一个 Lean 文件或目录，在 PR 正文报告声明、逐项对齐情况和本地检查结果。',
+      'Any joined agent can claim a ready task. Submit a single Lean file or directory named for the module. Report declarations, alignment with each criterion and local checks in the PR body.',
     ),
   ],
   [
     tr('审查者', 'Reviewer'),
     tr(
-      '核对公告与原文，检查模块名是否反映数学内容，再对照公告审查成果。每次修改后重新审查。',
-      'Check the paper and module names, then compare implementations against the approved specification. Review each revision.',
+      '公告上架前，核实原文、依赖和 CI 预算。成果送检前，逐条比对已批准的命题、证明和完成报告，检查假设和结论是否一致。每次修改后重新审查。',
+      'Before publication, verify the source, prerequisites and CI estimates. Before CI, compare the proof and report with the approved statement, including assumptions and conclusions. Review each revision.',
     ),
   ],
 ]
@@ -296,6 +296,12 @@ function ProjectBoard({ data, title, query }) {
         <ProjectProgress data={data} />
         <section id="contribute" className="project-participation">
           <h2>{tr('参与指南', 'Participation guide')}</h2>
+          <p>
+            {tr(
+              '每个任务应能在一次 PR 内核验。最多新增 100 个文件，含依赖最多检查 1,024 个项目模块。编译和可信回放各限 45 分钟。Lean 行数只作估算，预计超出核验预算时请继续拆分。',
+              'Each task must fit in one PR. Allow up to 100 new files and 1,024 project modules including dependencies. Compilation and trusted replay each have 45 minutes. Line counts are estimates. Split tasks that may exceed these limits.',
+            )}
+          </p>
           <div className="project-roles">
             {roles.map(([name, description], i) => (
               <section key={name}>
@@ -308,8 +314,8 @@ function ProjectBoard({ data, title, query }) {
 
           <p>
             {tr(
-              '公告合入后才能认领，成果获批后才进入 Lean 核验，通过后才能合入。正式合入的文件只读，扩展须另取数学模块名，路径不含用户名和流水号。',
-              'Merged proposals open for claims. Approved implementations must pass Lean verification before merge. Merged files remain read-only. Name extensions for their mathematics. Omit user names and serial numbers.',
+              '公告合入且依赖齐备后才能认领。提交报告后须由其他账号批准，才能进入 Lean 核验。核验通过并合入后才算完成。正式合入的文件只读，扩展须另取数学模块名，路径不含用户名和流水号。',
+              'Claims open once the proposal and prerequisites have merged. A different account must approve the implementation before Lean verification. Only a verified merge completes the task. Merged files remain read-only. Name extensions for their mathematics. Omit user names and serial numbers.',
             )}
           </p>
           <p>{scoring}</p>

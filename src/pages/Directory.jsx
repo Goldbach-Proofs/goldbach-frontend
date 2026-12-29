@@ -38,7 +38,15 @@ export default function Directory() {
         {problems.isError && <Failure query={problems} />}
         <div className="problem-list" ref={list}>
           {problems.data?.items.map((card) => (
-            <a className="problem-card" key={card.slug} href={deskPath(card.slug) + '?lang=' + lang}>
+            <a
+              className="problem-card"
+              key={card.slug}
+              href={
+                card.project
+                  ? '/problems/?project=' + encodeURIComponent(card.slug) + '&lang=' + lang
+                  : deskPath(card.slug) + '?lang=' + lang
+              }
+            >
               <Formula className="problem-formula" whole inline={false}>
                 {formulaText(card.formula)}
               </Formula>

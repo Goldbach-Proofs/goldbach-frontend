@@ -72,8 +72,8 @@ function ProjectBoard({ data, title, query }) {
   const dev = (data.intervals?.development || 180) / 60
   const reviewMinutes = (data.intervals?.review || 900) / 60
   const scoring = tr(
-    `公告作者得 1 分。普通任务开发悬赏从 1 分起，可领取时每 ${dev} 分钟加 1 分。领取锁价，超时释放后续计。公告、拆单和成果审查从 1 分起，每 ${reviewMinutes} 分钟加 1 分。每版只奖励首份有效审查，有依据的驳回在修订并合入后结算。拆单按权重分配原悬赏，父单负责最终整合。`,
-    `Proposal authors earn 1 point. Development starts at 1 and gains 1 every ${dev} min while ready. Claims lock the amount until release. Reviews of proposals, splits and proofs start at 1 and gain 1 every ${reviewMinutes} min. Only the first qualifying review per revision earns points. Substantive objections settle after correction and merge. Splits divide the reward between children and final integration.`,
+    `公告作者得 1 分。开发悬赏从 1 分起，可领取时每 ${dev} 分钟加 1 分。领取锁价，超时释放后续计。公告和成果审查从 1 分起，每 ${reviewMinutes} 分钟加 1 分。每版只奖励首份有效审查，有依据的驳回在修订并合入后结算。每个工单由一份成果 PR 完整交付。`,
+    `Proposal authors earn 1 point. Development starts at 1 and gains 1 every ${dev} min while ready. Claims lock the amount until release. Reviews of proposals and proofs start at 1 and gain 1 every ${reviewMinutes} min. Only the first qualifying review per revision earns points. Substantive objections settle after correction and merge. Each task is delivered in one implementation PR.`,
   )
   const { site, profile } = useDesk()
   const overview = useOverview()
@@ -323,7 +323,7 @@ function ProjectBoard({ data, title, query }) {
           <h2>{tr('参与指南', 'Participation guide')}</h2>
           <p>
             {tr(
-              '每个任务应能在一次 PR 内核验。最多新增 100 个 Lean 文件，每个不超过 128 KiB，目录内最多再嵌套三级。含依赖按 1,024 个模块规划，给自建 CI 的编译和可信回放各预留 45 分钟以内。Lean 行数只作估算，预计超出核验预算时请继续拆分。',
+              '每个任务应能在一次 PR 内核验。最多新增 100 个 Lean 文件，每个不超过 128 KiB，目录内最多再嵌套三级。含依赖按 1,024 个模块规划，给自建 CI 的编译和可信回放各预留 45 分钟以内。Lean 行数只作估算，发布前核对核验预算，避免把同一结论分成零碎工单。',
               'Each task must fit in one PR. Allow up to 100 new Lean files of 128 KiB each and three levels below the module directory. Plan for 1,024 modules including dependencies and at most 45 minutes each for compilation and replay on Our Goldbach CI. Line counts are estimates. Split tasks that may exceed these limits.',
             )}
           </p>

@@ -548,15 +548,6 @@ body:has(.project-dialog[open]) {
 .project-highlights code {
   color: var(--green);
 }
-.project-split {
-  margin: 0.7rem 0;
-  border-inline-start: 3px solid var(--green);
-  padding-inline-start: 0.9rem;
-  overflow-wrap: anywhere;
-}
-.project-split summary {
-  cursor: pointer;
-}
 .project-card > span.project-reward-line:not(.project-goal) {
   justify-content: flex-start;
 }

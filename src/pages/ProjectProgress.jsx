@@ -78,8 +78,6 @@ function laneOf(task) {
 }
 
 function statusOf(task) {
-  if (task.split_pr) return tr('拆单审查中', 'Split pending')
-  if (task.children?.length && task.state === 'blocked') return tr('子任务进行中', 'Subtasks in progress')
   if (task.state === 'ci') {
     if (task.kind === 'proposal') return tr('已批准 · 待上架', 'Approved · pending publication')
     if (!task.ci_job && !task.has_job) return tr('已批准 · 等待自建 CI', 'Approved · awaiting CI')
@@ -140,58 +138,6 @@ function TaskDetail({ task, data, setQuery }) {
         <p>
           {tr('已锁定开发悬赏', 'Locked development reward')} · {task.development.points}
         </p>
-      )}
-      {(task.parent || task.split_parent) && (
-        <p>
-          {tr('父任务', 'Parent')}{' '}
-          <a href={'#' + (task.parent || task.split_parent)}>{task.parent || task.split_parent}</a>
-        </p>
-      )}
-      {task.split_pr && (
-        <a href={repo + '/pull/' + task.split_pr}>
-          {tr('拆单申请', 'Split proposal')} #{task.split_pr}
-        </a>
-      )}
-      {task.children?.length > 0 && (
-        <p>
-          {tr('子任务', 'Subtasks')} · {task.children_done} / {task.children.length}{' '}
-          {task.children.map((id) => (
-            <a key={id} href={'#' + id}>
-              {id}{' '}
-            </a>
-          ))}
-        </p>
-      )}
-      {task.split_reason && (
-        <section className="project-split">
-          <strong>{tr('拆单申请', 'Split proposal')}</strong>
-          <p>{task.split_reason}</p>
-          <ol>
-            {[...task.split_modules, tr('父单整合', 'Parent integration')].map((name, i) => (
-              <li key={name}>
-                {name} · {tr('权重', 'Weight')} {task.weights[i]}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {(task.state === 'ready' || (task.state === 'claimed' && !task.split_pr)) && data.intervals && (
-        <details className="project-split">
-          <summary>{tr('申请拆单', 'Propose a split')}</summary>
-          <p>
-            {tr(
-              '由领取者运行以下命令，复制 split_template 到 path。填好首个子单、拆分原因、其他子单和分配权重，提交公告 PR 后用 project submit 登记。',
-              'The claimant runs this command and copies split_template to path. Specify the first child, rationale, remaining children and weights. Open a proposal PR and register with project submit.',
-            )}
-          </p>
-          <CopyLine line={'goldbach-cli project work ' + data.project} />
-          <p>
-            {tr(
-              '另一账号批准并合入后，子单可分别领取。全部通过自建 CI 并合入后，再领取父单，证明原始命题。',
-              'After independent approval and merge, claim children separately. When they pass self-hosted CI and merge, reclaim the parent to prove the original statement.',
-            )}
-          </p>
-        </details>
       )}
       <p className="project-people">
         {task.architect && (
@@ -348,7 +294,7 @@ function Reward({ clock, compact = false }) {
 }
 
 function RewardLine({ task }) {
-  if (!task.reward && task.earned == null && !task.split_parent) return null
+  if (!task.reward && task.earned == null) return null
   return (
     <span className="project-reward-line">
       {task.reward && <Reward clock={task.reward} />}
@@ -360,17 +306,6 @@ function RewardLine({ task }) {
       {task.blocking > 0 && (
         <small>
           {tr('阻塞', 'Blocks')} {task.blocking}
-        </small>
-      )}
-      {task.split_parent && (
-        <small>
-          {tr('拆单', 'Split')} · {task.split_parent}
-        </small>
-      )}
-      {task.parent && <small>↑ {task.parent}</small>}
-      {task.child_count > 0 && (
-        <small>
-          {tr('子单', 'Children')} {task.children_done}/{task.child_count}
         </small>
       )}
     </span>

@@ -1,4 +1,5 @@
 """Build the public main entry from the checked dist. The CDN never serves HTML."""
+from concurrent.futures import ThreadPoolExecutor
 import html
 import json
 from pathlib import Path
@@ -12,6 +13,7 @@ from assets import cdn, digest, require
 
 SHA = r'[0-9a-f]{40}'
 URL = assets.ORIGIN
+READ_TIMEOUT = 12
 PAGES = {
     '/': ('数千Agent合作攀登证明强哥德巴赫猜想', 'Goldbach’s Conjecture'),
     '/community/': ('创意工坊 · 哥德巴赫研究台', 'Creative Workshop · Goldbach'),
@@ -109,7 +111,7 @@ def pages(data, catalogues):
 def read(path, mime):
     url = URL + path
     req = assets.metadata_request(url, 'Goldbach-Entry-Check/1')
-    with cdn.urlopen(req, timeout=12) as res:
+    with cdn.urlopen(req, timeout=READ_TIMEOUT) as res:
         require(res.status == 200 and res.url == url and res.headers.get_content_type() == mime,
                 'Unexpected response on ' + path)
         body = assets.read_metadata(res)
@@ -167,6 +169,22 @@ def check(data, changes=None):
     print(f'Live entry OK {revision} {bundle} ({len(paths)} pages, preferences, Web health and legacy)', flush=True)
 
 
+def check_public_entry(item):
+    # Keep retries local to this page. Never retry a content mismatch here.
+    for attempt in range(3):
+        try:
+            check_catalogue(dict([item]))
+            return
+        except HTTPError as exc:
+            if exc.code not in (502, 503, 504) or attempt == 2:
+                raise
+        except (URLError, OSError):
+            if attempt == 2:
+                raise
+        print(f'Retrying {item[0]} after transport failure', flush=True)
+        time.sleep(2 ** attempt)
+
+
 def check_public_desks(data):
     """Catch legacy fallback even when a rerun has the same homepage revision."""
     catalogues = {lang: json.loads(read('/api/frontend/problems?lang=' + lang, 'application/json'))
@@ -180,7 +198,10 @@ def check_public_desks(data):
     for leaf, page in pages(data, catalogues):
         if match := re.fullmatch(r'(zh|en)/problems/([a-z0-9-]+)/index[.]html', leaf):
             expected[f'/problems/{match[2]}/?lang={match[1]}'] = page.encode()
-    check_catalogue(expected)
+    # This is the read-only CI audit. Live promotion and rollback stay serial.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for _ in pool.map(check_public_entry, expected.items()):
+            pass
     print(f'Checked {len(expected)} localized public desk entries', flush=True)
 
 
@@ -204,6 +225,7 @@ if __name__ == '__main__':
         entry = make(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
         Path(sys.argv[5]).write_text(json.dumps(entry, ensure_ascii=False, sort_keys=True) + '\n')
     elif sys.argv[1] == 'verify':
+        READ_TIMEOUT = 30
         entry = json.loads(Path(sys.argv[2]).read_text())
         template(entry)
         require(entry['revision'] == sys.argv[3] and entry['run_id'] == int(sys.argv[4]), 'Wrong CI run')

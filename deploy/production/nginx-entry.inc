@@ -48,6 +48,7 @@ location = /_gb_frontend_document {
     proxy_set_header Accept-Encoding "";
     proxy_set_header Host $host;
     proxy_set_header X-Goldbach-Client-IP $remote_addr;
+    proxy_set_header X-Goldbach-Frontend-Gate 1;
     proxy_http_version 1.1;
     proxy_pass http://goldbach_prod_compose$request_uri;
 }
@@ -57,6 +58,7 @@ location @gb_frontend_old {
     proxy_set_header Connection "";
     proxy_set_header Host $host;
     proxy_set_header X-Goldbach-Client-IP $remote_addr;
+    proxy_set_header X-Goldbach-Frontend-Gate "";
     proxy_pass http://goldbach_prod_compose;
 }
 
@@ -78,5 +80,6 @@ location ~ ^/research/entry-(zh|en)$ {
     proxy_set_header Accept-Encoding "";
     proxy_set_header Host $host;
     proxy_set_header X-Goldbach-Client-IP $remote_addr;
+    proxy_set_header X-Goldbach-Frontend-Gate "";
     proxy_pass http://goldbach_prod_compose;
 }

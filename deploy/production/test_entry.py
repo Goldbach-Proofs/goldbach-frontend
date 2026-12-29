@@ -354,3 +354,34 @@ class EntryTests(unittest.TestCase):
                         entry.check_catalogue({path: None})
                 else:
                     entry.check_catalogue({path: None})
+
+    def test_nginx_entry_enables_frontend_gate_and_strips_fallback_proxies(self):
+        conf = (Path(__file__).resolve().parent / 'nginx-entry.inc').read_text(encoding='utf-8')
+        blocks = {}
+        header = None
+        depth = 0
+        lines = []
+        for raw_line in conf.splitlines():
+            stripped = raw_line.strip()
+            if header is None:
+                if stripped.startswith('location ') and stripped.endswith('{'):
+                    header = stripped[:-1].strip()
+                    depth = raw_line.count('{') - raw_line.count('}')
+                    lines = []
+            else:
+                depth += raw_line.count('{') - raw_line.count('}')
+                if depth <= 0:
+                    blocks[header] = '\n'.join(lines)
+                    header = None
+                else:
+                    lines.append(stripped)
+        self.assertIsNone(header)
+        gate_block = blocks['location = /_gb_frontend_document']
+        self.assertIn('proxy_set_header X-Goldbach-Frontend-Gate 1;', gate_block)
+        for fallback in ('location @gb_frontend_old', 'location ~ ^/research/entry-(zh|en)$'):
+            body = blocks[fallback]
+            self.assertIn('proxy_set_header X-Goldbach-Frontend-Gate "";', body)
+            self.assertNotIn('proxy_set_header X-Goldbach-Frontend-Gate 1;', body)
+        for name, body in blocks.items():
+            if 'proxy_pass ' in body:
+                self.assertIn('proxy_set_header X-Goldbach-Frontend-Gate ', body, msg=name)

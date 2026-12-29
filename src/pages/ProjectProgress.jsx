@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Columns3, Copy, List, X } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { fetchPublicJson } from '../api/http.mjs'
 import { tr } from '../js/config.mjs'
 
 const labels = {
@@ -78,7 +80,7 @@ function laneOf(task) {
 function statusOf(task) {
   if (task.state === 'ci') {
     if (task.kind === 'proposal') return tr('已批准 · 待上架', 'Approved · pending publication')
-    if (!task.ci_job) return tr('已批准 · 等待自建 CI', 'Approved · awaiting CI')
+    if (!task.ci_job && !task.has_job) return tr('已批准 · 等待自建 CI', 'Approved · awaiting CI')
     return (
       {
         queued: tr('自建 CI 排队中', 'Queued'),
@@ -207,7 +209,7 @@ function TaskDetail({ task, data, setQuery }) {
   )
 }
 
-function TaskDialog({ task, data, setQuery, dismiss }) {
+function TaskDialog({ task, data, setQuery, dismiss, request }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
@@ -236,9 +238,149 @@ function TaskDialog({ task, data, setQuery, dismiss }) {
         >
           <X size={18} />
         </button>
-        <TaskDetail key={task.id} task={task} data={data} setQuery={setQuery} />
+        {request ? (
+          <RequestState request={request} />
+        ) : (
+          <TaskDetail key={task.id} task={task} data={data} setQuery={setQuery} />
+        )}
       </div>
     </dialog>
+  )
+}
+
+function TaskCard({ task }) {
+  return (
+    <a className="project-card" key={task.id} href={'#' + task.id}>
+      <span>
+        <code>{task.id}</code>
+        {task.pr && <small>#{task.pr}</small>}
+      </span>
+      <strong>
+        {(task.module || task.id).split(/(?<=[a-z])(?=[A-Z])/).map((word, i) => (
+          <span key={i}>
+            {i > 0 && <wbr />}
+            {word}
+          </span>
+        ))}
+      </strong>
+      <span className="project-goal">{task.goal}</span>
+      <span className="project-card-meta">
+        {(task.waiting_count ?? task.waiting?.length)
+          ? tr('等待 ', 'Waiting for ') + (task.waiting_count ?? task.waiting?.length) + tr(' 项', '')
+          : statusOf(task)}
+        {(task.claimant || task.architect) && <small>{task.claimant || task.architect}</small>}
+      </span>
+    </a>
+  )
+}
+
+function usePage(project, params, enabled) {
+  const query = new URLSearchParams(params).toString()
+  return useQuery({
+    queryKey: ['project-page', project, query],
+    queryFn: ({ signal }) =>
+      fetchPublicJson('/api/v1/projects/' + encodeURIComponent(project) + '?' + query, signal),
+    enabled,
+    staleTime: 30000,
+    gcTime: 120000,
+    retry: 1,
+    refetchInterval: params.view === 'task' ? false : 120000,
+  })
+}
+
+function Pager({ current, pages, onPage, label }) {
+  if (pages < 2) return null
+  return (
+    <nav className="project-pager" aria-label={label}>
+      <button
+        type="button"
+        aria-label={label + ' · ' + tr('上一页', 'Previous page')}
+        disabled={current <= 1}
+        onClick={() => onPage(current - 1)}
+      >
+        ←
+      </button>
+      <span aria-live="polite">
+        {current} / {pages}
+      </span>
+      <button
+        type="button"
+        aria-label={label + ' · ' + tr('下一页', 'Next page')}
+        disabled={current >= pages}
+        onClick={() => onPage(current + 1)}
+      >
+        →
+      </button>
+    </nav>
+  )
+}
+
+function RequestState({ request }) {
+  return request.isError ? (
+    <button className="button" type="button" onClick={() => request.refetch()}>
+      {tr('加载失败，重试', 'Failed to load. Retry')}
+    </button>
+  ) : (
+    <p role="status">{tr('正在加载…', 'Loading…')}</p>
+  )
+}
+
+function Column({ data, stage, title, color, query, initial, count }) {
+  const [page, setPage] = useState(1)
+  const ref = useRef(null)
+  const pages = Math.max(1, Math.ceil(count / (data.board?.column_size || Math.max(1, count))))
+  const current = Math.min(page, pages)
+  const request = usePage(data.project, { view: 'lane', lane: stage, page: current, q: query }, current > 1)
+  const cards = current === 1 ? initial : request.data?.progress
+  return (
+    <section className="project-lane" data-lane={stage}>
+      <h3>
+        <i style={{ background: color }} />
+        {title}
+        <span>{count}</span>
+      </h3>
+      <div ref={ref} className="project-cards">
+        {!cards ? (
+          <RequestState request={request} />
+        ) : !cards.length ? (
+          <span className="project-empty">{tr('暂无任务', 'No tasks')}</span>
+        ) : (
+          cards.map((task) => <TaskCard key={task.id} task={task} />)
+        )}
+      </div>
+      <Pager
+        label={title}
+        pages={current === 1 ? pages : (request.data?.board.pages ?? pages)}
+        current={current === 1 ? current : (request.data?.board.page ?? current)}
+        onPage={(next) => {
+          setPage(next)
+          ref.current.scrollTop = 0
+        }}
+      />
+    </section>
+  )
+}
+
+function TaskList({ request, setPage }) {
+  if (!request.data) return <RequestState request={request} />
+  const { progress, board } = request.data
+  return (
+    <>
+      <div className="project-rows">
+        {progress.map((task) => (
+          <TaskCard key={task.id} task={task} />
+        ))}
+      </div>
+      <Pager
+        current={board.page}
+        pages={board.pages}
+        label={tr('任务列表', 'Task list')}
+        onPage={(next) => {
+          setPage(next)
+          document.querySelector('.project-tools')?.scrollIntoView({ block: 'center' })
+        }}
+      />
+    </>
   )
 }
 
@@ -255,26 +397,48 @@ export default function ProjectProgress({ data }) {
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
-  const selected = tasks.find((task) => task.id === target)
+  const paged = Boolean(data.board)
+  const [search, setSearch] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(query.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [query])
+  const [pagination, setPagination] = useState(null)
+  const page = pagination?.lane === lane && pagination?.search === search ? pagination.page : 1
+  const searching = paged && (!board || Boolean(search))
+  const columns = usePage(
+    data.project,
+    board ? { view: 'columns', q: search } : { view: 'list', q: search, lane, page },
+    searching,
+  )
+  const opening = paged && /^T[0-9]{6,12}$/.test(target)
+  const detail = usePage(data.project, { view: 'task', id: target }, opening)
+  const selected = paged ? detail.data?.task : tasks.find((task) => task.id === target)
+  const info = searching ? columns.data?.board : data.board
   function dismiss() {
     setTarget('')
     history.replaceState(history.state, '', location.pathname + location.search + '#project-progress')
   }
   const needle = query.trim().toLowerCase()
-  const visible = tasks.filter((task) =>
-    [
-      task.id,
-      task.module,
-      task.goal,
-      task.architect,
-      task.claimant,
-      task.location,
-      task.pr?.toString(),
-      ...(task.reviewers || []),
-      task.plan?.statement,
-      ...(task.imports || []),
-    ].some((field) => field?.toLowerCase().includes(needle)),
-  )
+  const visible = paged
+    ? searching
+      ? columns.data?.progress || []
+      : tasks
+    : tasks.filter((task) =>
+        [
+          task.id,
+          task.module,
+          task.goal,
+          task.architect,
+          task.claimant,
+          task.location,
+          task.pr?.toString(),
+          ...(task.reviewers || []),
+          task.plan?.statement,
+          ...(task.imports || []),
+        ].some((field) => field?.toLowerCase().includes(needle)),
+      )
+  const countOf = (key) => info?.counts[key] ?? visible.filter((t) => laneOf(t) === key).length
   const filtered = lane ? visible.filter((t) => laneOf(t) === lane) : visible
   return (
     <section className="project-progress" id="project-progress">
@@ -304,6 +468,7 @@ export default function ProjectProgress({ data }) {
             <input
               type="search"
               className="project-search"
+              maxLength={160}
               value={query}
               aria-label={tr('检索数学模块', 'Search mathematical modules')}
               placeholder={tr(
@@ -318,11 +483,11 @@ export default function ProjectProgress({ data }) {
               onChange={(e) => setLane(e.target.value)}
             >
               <option value="">
-                {tr('全部阶段', 'All stages')} · {visible.length}
+                {tr('全部阶段', 'All stages')} · {info?.total ?? visible.length}
               </option>
               {lanes.map(([key, title]) => (
                 <option value={key} key={key}>
-                  {title} · {visible.filter((t) => laneOf(t) === key).length}
+                  {title} · {countOf(key)}
                 </option>
               ))}
             </select>
@@ -337,7 +502,9 @@ export default function ProjectProgress({ data }) {
               </button>
             </div>
           </div>
-          {!filtered.length ? (
+          {searching && !columns.data ? (
+            <RequestState request={columns} />
+          ) : !filtered.length ? (
             <p role="status">{tr('当前筛选条件下没有任务。', 'No tasks match these filters.')}</p>
           ) : board ? (
             <div
@@ -349,46 +516,22 @@ export default function ProjectProgress({ data }) {
               {lanes
                 .filter(([k]) => !lane || k === lane)
                 .map(([key, title, color]) => {
-                  const cards = filtered.filter((t) => laneOf(t) === key)
                   return (
-                    <section key={key} className="project-lane" data-lane={key}>
-                      <h3>
-                        <i style={{ background: color }} />
-                        {title}
-                        <span>{cards.length}</span>
-                      </h3>
-                      <div className="project-cards">
-                        {!cards.length && <span className="project-empty">{tr('暂无任务', 'No tasks')}</span>}
-                        {cards.map((task) => (
-                          <a className="project-card" key={task.id} href={'#' + task.id}>
-                            <span>
-                              <code>{task.id}</code>
-                              {task.pr && <small>#{task.pr}</small>}
-                            </span>
-                            <strong>
-                              {(task.module || task.id).split(/(?<=[a-z])(?=[A-Z])/).map((word, i) => (
-                                <span key={i}>
-                                  {i > 0 && <wbr />}
-                                  {word}
-                                </span>
-                              ))}
-                            </strong>
-                            <span className="project-goal">{task.goal}</span>
-                            <span className="project-card-meta">
-                              {task.waiting.length
-                                ? tr('等待 ', 'Waiting for ') + task.waiting.length + tr(' 项', '')
-                                : statusOf(task)}
-                              {(task.claimant || task.architect) && (
-                                <small>{task.claimant || task.architect}</small>
-                              )}
-                            </span>
-                          </a>
-                        ))}
-                      </div>
-                    </section>
+                    <Column
+                      key={key + ':' + search}
+                      data={data}
+                      stage={key}
+                      title={title}
+                      color={color}
+                      query={search}
+                      initial={filtered.filter((t) => laneOf(t) === key)}
+                      count={countOf(key)}
+                    />
                   )
                 })}
             </div>
+          ) : paged ? (
+            <TaskList request={columns} setPage={(next) => setPagination({ lane, search, page: next })} />
           ) : (
             filtered.map((task) => (
               <TaskDetail
@@ -402,7 +545,10 @@ export default function ProjectProgress({ data }) {
               />
             ))
           )}
-          {board && selected && (
+          {opening && !selected && (
+            <TaskDialog task={{ id: target }} data={data} dismiss={dismiss} request={detail} />
+          )}
+          {(paged || board) && selected && (
             <TaskDialog task={selected} data={data} setQuery={() => {}} dismiss={dismiss} />
           )}
         </>

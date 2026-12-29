@@ -41,9 +41,13 @@ const roles = [
 export default function ProjectDesk() {
   const query = useQuery({
     queryKey: ['project-desk', slug, lang],
-    refetchInterval: 60000,
+    refetchInterval: 120000,
+    staleTime: 60000,
     queryFn: ({ signal }) =>
-      fetchPublicJson('/api/v1/projects/' + encodeURIComponent(slug) + '?lang=' + lang, signal),
+      fetchPublicJson(
+        '/api/v1/projects/' + encodeURIComponent(slug) + '?lang=' + lang + '&view=board',
+        signal,
+      ),
   })
   const data = query.data
   const title = data?.title?.[lang] || tr('工程制研究台', 'Project desk')
@@ -74,10 +78,10 @@ function ProjectBoard({ data, title, query }) {
   const overview = useOverview()
   const [feedback, setFeedback] = useState('')
   const tasks = data.progress || []
-  const count = (state) => tasks.filter((t) => t.state === state).length
+  const count = (state) => data.board?.states?.[state] ?? tasks.filter((t) => t.state === state).length
   const merged = count('done')
-  const published = tasks.filter((t) => t.kind !== 'proposal').length
-  const review = tasks.find((t) => t.state === 'review')
+  const published = data.board?.published ?? tasks.filter((t) => t.kind !== 'proposal').length
+  const review = data.board?.review ?? tasks.find((t) => t.state === 'review')
   const discussion = data.discussion
   useInitialAnchor(!site.isPending && !overview.isPending)
   useEffect(() => {

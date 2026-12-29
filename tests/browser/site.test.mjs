@@ -5793,3 +5793,48 @@ test('project rankings keep later pages and model scores on the selected desk', 
   assert.equal(await page.locator('#rankings-prompt').textContent(),'project join legendre')
   assert.equal(await page.locator('#proof-progress-caption').innerText(),'Awaiting first published task')
 })
+
+
+test('project board pages one lane at a time and loads full details only on demand', async t => {
+  const calls = []
+  const rows = Array.from({length:13}, (_,i)=>({
+    id:'T'+String(i+1).padStart(6,'0'), state:'ready', module:'Extension'+i,
+    goal:'Extension of scalars', waiting_count:0,
+  }))
+  const {page} = await visit(t,'/problems/?project=sample&lang=en',390,async p=>{
+    await p.route('**/api/frontend/desks/sample?*', r=>r.fulfill({json:{slug:'sample',formula:'x+y',routes:[]}}))
+    await p.route('**/api/v1/projects/sample?*', r=>{
+      const params = new URL(r.request().url()).searchParams
+      const view = params.get('view')
+      calls.push(view)
+      if(view==='task') return r.fulfill({json:{task:{...rows.find(x=>x.id===params.get('id')),
+        dependencies:[],waiting:[],acceptance:'Full text only in details',source:'https://jihaoliu.org/',location:'§2'}}})
+      const matches=params.get('q') ? rows.slice(-1) : rows
+      const n=Number(params.get('page')||1)
+      const size=view==='list'?10:4
+      const board={states:{ready:matches.length},counts:{ready:matches.length},published:13,total:matches.length,
+        column_size:4,list_size:10,page:n,pages:Math.ceil(matches.length/size)}
+      const progress=matches.slice((n-1)*size,n*size)
+      return r.fulfill({json:{project:'sample',title:{en:'Sample'},phase:'active',papers:[],repository:'example/example',
+        prompt:'join',guide:'guide',board,progress}})
+    })
+  })
+  await page.locator('.project-card[href="#T000004"]').waitFor()
+  assert.equal(await page.locator('.project-card').count(),4)
+  assert.deepEqual(calls,['board'])
+  await page.getByRole('button',{name:'Ready · Next page'}).click()
+  await page.locator('.project-card[href="#T000005"]').click()
+  await page.locator('dialog #T000005').waitFor()
+  assert.match(await page.locator('.project-dialog').textContent(),/Full text only in details/)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button',{name:'List',exact:true}).click()
+  await page.locator('.project-rows .project-card[href="#T000010"]').waitFor()
+  assert.equal(await page.locator('.project-card').count(),10)
+  await page.getByRole('button',{name:'Task list · Next page'}).click()
+  await page.locator('.project-card[href="#T000011"]').waitFor()
+  await page.getByRole('searchbox',{name:'Search mathematical modules'}).fill('Extension12')
+  await page.locator('.project-card[href="#T000011"]').waitFor({state:'detached'})
+  await page.locator('.project-card[href="#T000013"]').waitFor()
+  assert.deepEqual(calls,['board','lane','task','list','list','list'])
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
+})

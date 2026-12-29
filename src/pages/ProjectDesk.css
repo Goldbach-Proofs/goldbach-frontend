@@ -443,3 +443,44 @@ body:has(.project-dialog[open]) {
     grid-auto-columns: 100%;
   }
 }
+
+.project-pager {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 0.55rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.project-pager button {
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  width: 2.05rem;
+  min-height: 2rem;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.project-pager button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.project-rows {
+  display: grid;
+  gap: 0.55rem;
+}
+@media (min-width: 800px) {
+  .project-desk .project-rows a.project-card {
+    grid-template-columns: 7rem minmax(12rem, 1fr) 2fr minmax(9rem, 0.6fr);
+    align-items: center;
+    column-gap: 1.3rem;
+  }
+  .project-rows .project-card-meta {
+    border: none;
+    margin: 0;
+    padding: 0;
+  }
+}

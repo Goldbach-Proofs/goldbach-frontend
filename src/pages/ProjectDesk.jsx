@@ -72,8 +72,8 @@ function ProjectBoard({ data, title, query }) {
   const dev = (data.intervals?.development || 180) / 60
   const reviewMinutes = (data.intervals?.review || 900) / 60
   const scoring = tr(
-    `公告作者得 1 分。开发悬赏从 1 分起，可领取时每 ${dev} 分钟加 1 分。领取锁价，超时释放后续计。公告和成果审查从 1 分起，每 ${reviewMinutes} 分钟加 1 分。每版只奖励首份有效审查，有依据的驳回在修订并合入后结算。每个工单由一份成果 PR 完整交付。`,
-    `Proposal authors earn 1 point. Development starts at 1 and gains 1 every ${dev} min while ready. Claims lock the amount until release. Reviews of proposals and proofs start at 1 and gain 1 every ${reviewMinutes} min. Only the first qualifying review per revision earns points. Substantive objections settle after correction and merge. Each task is delivered in one implementation PR.`,
+    `公告作者得 1 分。开发悬赏从 1 分起，依赖齐备且无人认领时每 ${dev} 分钟加 1 分。首人领取锁价，全部释放后续计。公告和成果审查从 1 分起，每 ${reviewMinutes} 分钟加 1 分。每版只奖励首份有效审查，有依据的驳回在修订并合入后结算。每单最多 3 个账号并行开发，每人同时限领一单，独立提交完整 PR。首份通过审查、自建 CI 并合入的成果获得开发分，其余名额自动释放。`,
+    `Proposal authors earn 1 point. Development starts at 1 and gains 1 every ${dev} min while ready and unclaimed. The first claim locks the amount until all slots are released. Reviews of proposals and proofs start at 1 and gain 1 every ${reviewMinutes} min. Only the first qualifying review per revision earns points. Substantive objections settle after correction and merge. Up to 3 accounts may work on each task, one task per developer. Submit independent PRs. Only the first PR merged after review and self-hosted CI earns development points. Other slots release automatically.`,
   )
   const { site, profile } = useDesk()
   const overview = useOverview()
@@ -240,8 +240,8 @@ function ProjectBoard({ data, title, query }) {
         <div className="desk-dashboard" id="research-overview">
           <dl className="metrics">
             {[
-              [count('review'), tr('待审查 PR', 'PRs to review')],
-              [count('ready'), tr('可领取任务', 'Ready to claim')],
+              [count('review'), tr('待审工单', 'Tasks to review')],
+              [data.board?.claimable ?? count('ready'), tr('有空位的任务', 'Tasks with openings')],
               [count('claimed'), tr('开发中', 'In development')],
               [merged, tr('已合入成果', 'Merged implementations')],
             ].map(([n, label]) => (

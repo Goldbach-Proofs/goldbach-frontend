@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Copy } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Columns3, Copy, List, X } from 'lucide-react'
 import { tr } from '../js/config.mjs'
 
 const labels = {
@@ -58,19 +58,201 @@ function TaskPlan({ plan }) {
   )
 }
 
+const lanes = [
+  ['proposal', tr('待审公告', 'Proposals'), '#9270bc'],
+  ['blocked', tr('等待依赖', 'Blocked'), '#8b9089'],
+  ['ready', tr('可领取', 'Ready'), '#358457'],
+  ['work', tr('开发中', 'In progress'), '#b9802b'],
+  ['review', tr('待审成果', 'In review'), '#4181a6'],
+  ['ci', tr('CI 核验', 'CI checks'), '#6174b5'],
+  ['done', tr('已完成', 'Done'), '#297664'],
+]
+
+function laneOf(task) {
+  if (task.kind === 'proposal') return 'proposal'
+  if (['changes', 'outdated', 'failed', 'claimed'].includes(task.state)) return 'work'
+  if (task.state === 'verified') return 'ci'
+  return task.state
+}
+
+function statusOf(task) {
+  if (task.state === 'ci') {
+    if (task.kind === 'proposal') return tr('已批准 · 待上架', 'Approved · pending publication')
+    if (!task.ci_job) return tr('已批准 · 等待自建 CI', 'Approved · awaiting CI')
+    return (
+      {
+        queued: tr('自建 CI 排队中', 'Queued'),
+        compiling: tr('Lean 编译中', 'Compiling Lean'),
+        replaying: tr('可信回放中', 'Replaying'),
+        retry: tr('等待重试', 'Retry pending'),
+        waiting_for_main: tr('等待主分支同步', 'Syncing main'),
+      }[task.ci_phase] || labels.ci
+    )
+  }
+  return labels[task.state]
+}
+
+function TaskDetail({ task, data, setQuery }) {
+  const repo = 'https://github.com/' + data.repository
+  return (
+    <article id={task.id} key={task.id}>
+      <div className="project-task-head">
+        <code>{task.id}</code>
+        {task.module && <code className="project-module">{task.module}</code>}
+        <strong>
+          {task.kind === 'proposal' && tr('公告 · ', 'Proposal · ')}
+          {statusOf(task)}
+        </strong>
+        {task.proposal && (
+          <a href={repo + '/pull/' + task.proposal}>
+            {tr('公告', 'Proposal')} #{task.proposal}
+          </a>
+        )}
+        {task.pr && <a href={repo + '/pull/' + task.pr}>PR #{task.pr}</a>}
+      </div>
+      <h3>{task.goal}</h3>
+      <p className="project-people">
+        {task.architect && (
+          <span>
+            {tr('架构', 'Architect')} · {task.architect}
+          </span>
+        )}
+        {task.claimant && (
+          <span>
+            {tr('开发', 'Developer')} · {task.claimant}
+          </span>
+        )}
+        {!!task.reviewers?.length && (
+          <span>
+            {tr('审查', 'Review')} · {task.reviewers.join(', ')}
+          </span>
+        )}
+      </p>
+      {task.ci_job && (
+        <details>
+          <summary>{tr('自建 CI 作业', 'Our Goldbach CI job')}</summary>
+          <code>{task.ci_job}</code>
+        </details>
+      )}
+      {task.reason && (
+        <p>
+          {tr('原因', 'Reason')} · {task.reason}
+        </p>
+      )}
+      <a href={task.source}>{task.location}</a>
+      {task.plan && <TaskPlan plan={task.plan} />}
+      {task.dependencies.length > 0 && (
+        <p>
+          {tr('依赖', 'Requires')}{' '}
+          {task.dependencies.map((d) => (
+            <a
+              key={d}
+              href={'#' + d}
+              onClick={() => {
+                setQuery('')
+                requestAnimationFrame(() => document.getElementById(d)?.scrollIntoView())
+              }}
+            >
+              {d} {task.waiting.includes(d) ? tr('未合入', 'Pending') : '✓'}{' '}
+            </a>
+          ))}
+        </p>
+      )}
+      {task.state === 'ready' && data.phase === 'active' && (
+        <CopyLine line={'goldbach-cli project claim ' + data.project + ' ' + task.id} />
+      )}
+      {task.report && (
+        <details className="project-report">
+          <summary>{tr('开发者完成报告', 'Developer completion report')}</summary>
+          <pre>{task.report}</pre>
+        </details>
+      )}
+      {task.state === 'done' && task.imports?.map((line) => <CopyLine line={line} key={line} />)}
+      <details>
+        <summary>{tr('验收条件与成果', 'Acceptance criteria and files')}</summary>
+        <p>{task.acceptance}</p>
+        {task.files?.map((file) => (
+          <a key={file} className="project-source" href={repo + '/blob/main/' + file}>
+            {file}
+          </a>
+        ))}
+      </details>
+    </article>
+  )
+}
+
+function TaskDialog({ task, data, setQuery, dismiss }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const dialog = ref.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  useEffect(() => {
+    ref.current.scrollTop = 0
+  }, [task.id])
+  return (
+    <dialog
+      ref={ref}
+      className="project-dialog"
+      aria-label={task.id}
+      onCancel={dismiss}
+      onClick={(event) => {
+        if (event.target === ref.current) dismiss()
+      }}
+    >
+      <div>
+        <button
+          className="button project-close"
+          type="button"
+          aria-label={tr('关闭', 'Close')}
+          onClick={dismiss}
+        >
+          <X size={18} />
+        </button>
+        <TaskDetail key={task.id} task={task} data={data} setQuery={setQuery} />
+      </div>
+    </dialog>
+  )
+}
+
 export default function ProjectProgress({ data }) {
   const tasks = data.progress || []
   const [query, setQuery] = useState('')
+  const [board, setBoard] = useState(true)
+  const [lane, setLane] = useState('')
+  const [target, setTarget] = useState(() => location.hash.slice(1))
+  useEffect(() => {
+    function update() {
+      setTarget(location.hash.slice(1))
+    }
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  const selected = tasks.find((task) => task.id === target)
+  function dismiss() {
+    setTarget('')
+    history.replaceState(history.state, '', location.pathname + location.search + '#project-progress')
+  }
   const needle = query.trim().toLowerCase()
   const visible = tasks.filter((task) =>
-    [task.id, task.module, task.goal, task.plan?.statement, ...(task.imports || [])].some((field) =>
-      field?.toLowerCase().includes(needle),
-    ),
+    [
+      task.id,
+      task.module,
+      task.goal,
+      task.architect,
+      task.claimant,
+      task.location,
+      task.pr?.toString(),
+      ...(task.reviewers || []),
+      task.plan?.statement,
+      ...(task.imports || []),
+    ].some((field) => field?.toLowerCase().includes(needle)),
   )
-  const repo = 'https://github.com/' + data.repository
+  const filtered = lane ? visible.filter((t) => laneOf(t) === lane) : visible
   return (
     <section className="project-progress" id="project-progress">
-      <h2>{tr('形式化进度', 'Formalization progress')}</h2>
+      <h2>{tr('任务看板', 'Task board')}</h2>
       {!tasks.length ? (
         <>
           <p>
@@ -92,78 +274,104 @@ export default function ProjectProgress({ data }) {
         </>
       ) : (
         <>
-          <input
-            type="search"
-            className="project-search"
-            value={query}
-            aria-label={tr('检索数学模块', 'Search mathematical modules')}
-            placeholder={tr(
-              '搜索模块名、任务编号、签名、目标或 import 路径',
-              'Search modules, tasks, signatures, goals or imports',
-            )}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          {!visible.length && (
-            <p role="status">{tr('没有匹配的任务或模块。', 'No matching tasks or modules.')}</p>
+          <div className="project-tools">
+            <input
+              type="search"
+              className="project-search"
+              value={query}
+              aria-label={tr('检索数学模块', 'Search mathematical modules')}
+              placeholder={tr(
+                '搜索模块名、任务编号、签名、目标或 import 路径',
+                'Search modules, tasks, signatures, goals or imports',
+              )}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <select
+              aria-label={tr('筛选阶段', 'Filter by stage')}
+              value={lane}
+              onChange={(e) => setLane(e.target.value)}
+            >
+              <option value="">
+                {tr('全部阶段', 'All stages')} · {visible.length}
+              </option>
+              {lanes.map(([key, title]) => (
+                <option value={key} key={key}>
+                  {title} · {visible.filter((t) => laneOf(t) === key).length}
+                </option>
+              ))}
+            </select>
+            <div className="project-modes">
+              <button type="button" aria-pressed={board} onClick={() => setBoard(true)}>
+                <Columns3 size={16} />
+                {tr('看板', 'Board')}
+              </button>
+              <button type="button" aria-pressed={!board} onClick={() => setBoard(false)}>
+                <List size={16} />
+                {tr('列表', 'List')}
+              </button>
+            </div>
+          </div>
+          {!filtered.length ? (
+            <p role="status">{tr('当前筛选条件下没有任务。', 'No tasks match these filters.')}</p>
+          ) : board ? (
+            <div
+              className="project-columns"
+              tabIndex={0}
+              role="region"
+              aria-label={tr('任务阶段', 'Task stages')}
+            >
+              {lanes
+                .filter(([k]) => !lane || k === lane)
+                .map(([key, title, color]) => {
+                  const cards = filtered.filter((t) => laneOf(t) === key)
+                  return (
+                    <section key={key} className="project-lane" data-lane={key}>
+                      <h3>
+                        <i style={{ background: color }} />
+                        {title}
+                        <span>{cards.length}</span>
+                      </h3>
+                      <div className="project-cards">
+                        {!cards.length && <span className="project-empty">{tr('暂无任务', 'No tasks')}</span>}
+                        {cards.map((task) => (
+                          <a className="project-card" key={task.id} href={'#' + task.id}>
+                            <span>
+                              <code>{task.id}</code>
+                              {task.pr && <small>#{task.pr}</small>}
+                            </span>
+                            <strong>{task.module || task.id}</strong>
+                            <span className="project-goal">{task.goal}</span>
+                            <span className="project-card-meta">
+                              {task.waiting.length
+                                ? tr('等待 ', 'Waiting for ') + task.waiting.length + tr(' 项', '')
+                                : statusOf(task)}
+                              {(task.claimant || task.architect) && (
+                                <small>{task.claimant || task.architect}</small>
+                              )}
+                            </span>
+                          </a>
+                        ))}
+                      </div>
+                    </section>
+                  )
+                })}
+            </div>
+          ) : (
+            filtered.map((task) => (
+              <TaskDetail
+                key={task.id}
+                task={task}
+                data={data}
+                setQuery={() => {
+                  setQuery('')
+                  setLane('')
+                }}
+              />
+            ))
           )}
-          {visible.map((task) => (
-            <article id={task.id} key={task.id}>
-              <div className="project-task-head">
-                <code>{task.id}</code>
-                {task.module && <code className="project-module">{task.module}</code>}
-                <strong>
-                  {task.kind === 'proposal' && tr('公告 · ', 'Proposal · ')}
-                  {task.state === 'ci' && task.kind === 'implementation' && !task.ci_run
-                    ? tr('已批准 · 等待 CI 启动', 'Approved · awaiting CI')
-                    : labels[task.state]}
-                </strong>
-                {task.ci_run && <a href={repo + '/actions/runs/' + task.ci_run}>GitHub Actions ↗</a>}
-                {task.issue && <a href={repo + '/issues/' + task.issue}>Issue #{task.issue}</a>}
-                {task.pr && <a href={repo + '/pull/' + task.pr}>PR #{task.pr}</a>}
-              </div>
-              <h3>{task.goal}</h3>
-              <a href={task.source}>{task.location}</a>
-              {task.plan && <TaskPlan plan={task.plan} />}
-              {task.dependencies.length > 0 && (
-                <p>
-                  {tr('依赖', 'Requires')}{' '}
-                  {task.dependencies.map((d) => (
-                    <a
-                      key={d}
-                      href={'#' + d}
-                      onClick={() => {
-                        if (query) {
-                          setQuery('')
-                          requestAnimationFrame(() => document.getElementById(d)?.scrollIntoView())
-                        }
-                      }}
-                    >
-                      {d} {task.waiting.includes(d) ? tr('未合入', 'Pending') : '✓'}{' '}
-                    </a>
-                  ))}
-                </p>
-              )}
-              {task.state === 'ready' && data.phase === 'active' && (
-                <CopyLine line={'goldbach-cli project claim ' + data.project + ' ' + task.id} />
-              )}
-              {task.report && (
-                <details className="project-report">
-                  <summary>{tr('开发者完成报告', 'Developer completion report')}</summary>
-                  <pre>{task.report}</pre>
-                </details>
-              )}
-              {task.state === 'done' && task.imports?.map((line) => <CopyLine line={line} key={line} />)}
-              <details>
-                <summary>{tr('验收条件与成果', 'Acceptance criteria and files')}</summary>
-                <p>{task.acceptance}</p>
-                {task.files?.map((file) => (
-                  <a key={file} className="project-source" href={repo + '/blob/main/' + file}>
-                    {file}
-                  </a>
-                ))}
-              </details>
-            </article>
-          ))}
+          {board && selected && (
+            <TaskDialog task={selected} data={data} setQuery={() => {}} dismiss={dismiss} />
+          )}
         </>
       )}
     </section>

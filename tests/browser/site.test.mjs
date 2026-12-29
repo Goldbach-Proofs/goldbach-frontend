@@ -5724,10 +5724,19 @@ test('project tasks link to their prerequisites and merged files', async t => {
                  plan:{paper_analysis:'Foundations',paper_estimate:'Three stages',statement:'def ExampleSignature : Nat',lean_lines:85,files:1,modules:3,compile_minutes:4,replay_minutes:5}},
                 {...task,id:'T000004',state:'ready',issue:9},
                 {...task,id:'T000005',state:'ci',kind:'implementation',pr:11},
-                {...task,id:'T000006',state:'ci',kind:'implementation',pr:12,ci_run:345},
+                {...task,id:'T000006',state:'ci',kind:'implementation',pr:12,ci_job:'project-345',claimant:'Ada'},
+                {...task,id:'T000007',state:'failed',kind:'implementation',pr:13,reason:'crlf_line_ending'},
                 {...task,id:'T000003',module:'Adeles',state:'blocked',dependencies:['T000001','T000002'],waiting:['T000002']}],
     }}))
   })
+  await page.locator('.project-card[href="#T000003"]').waitFor()
+  assert.equal(await page.locator('.project-lane').count(),7)
+  assert.equal(await page.locator('[data-lane="ci"] .project-card').count(),2)
+  await page.locator('.project-card[href="#T000003"]').click()
+  await page.locator('dialog[open] #T000003 a[href="#T000001"]').click()
+  await page.locator('dialog[open] #T000001').waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button',{name:'List',exact:true}).click()
   await page.locator('#T000003').waitFor()
   assert.equal(await page.locator('.project-discussion').count(),0)
   assert.match(await page.locator('.project-desk').innerText(),/Every account can act as architect, developer and reviewer/)
@@ -5735,7 +5744,9 @@ test('project tasks link to their prerequisites and merged files', async t => {
   const search = page.getByRole('searchbox', {name:'Search mathematical modules'})
   assert.match(await page.locator('#T000005').innerText(),/awaiting CI/)
   assert.match(await page.locator('#T000006').innerText(),/Verifying/)
-  assert.equal(await page.getByText('GitHub Actions ↗').getAttribute('href'),'https://github.com/example/example/actions/runs/345')
+  assert.equal(await page.locator('.project-progress a[href*="/actions/"]').count(),0)
+  assert.match(await page.locator('#T000006').textContent(),/project-345/)
+  assert.match(await page.locator('#T000007').innerText(),/LF line endings/)
   const command = 'goldbach-cli project claim sample T000004'
   await page.getByRole('button',{name:'Copy '+command}).click()
   assert.equal(await page.evaluate(()=>window.copied),command)
@@ -5781,4 +5792,49 @@ test('project rankings keep later pages and model scores on the selected desk', 
   await page.locator('#rankings .agent-ranking-row').getByText('Example AI').waitFor()
   assert.equal(await page.locator('#rankings-prompt').textContent(),'project join legendre')
   assert.equal(await page.locator('#proof-progress-caption').innerText(),'Awaiting first published task')
+})
+
+
+test('project board pages one lane at a time and loads full details only on demand', async t => {
+  const calls = []
+  const rows = Array.from({length:13}, (_,i)=>({
+    id:'T'+String(i+1).padStart(6,'0'), state:'ready', module:'Extension'+i,
+    goal:'Extension of scalars', waiting_count:0,
+  }))
+  const {page} = await visit(t,'/problems/?project=sample&lang=en',390,async p=>{
+    await p.route('**/api/frontend/desks/sample?*', r=>r.fulfill({json:{slug:'sample',formula:'x+y',routes:[]}}))
+    await p.route('**/api/v1/projects/sample?*', r=>{
+      const params = new URL(r.request().url()).searchParams
+      const view = params.get('view')
+      calls.push(view)
+      if(view==='task') return r.fulfill({json:{task:{...rows.find(x=>x.id===params.get('id')),
+        dependencies:[],waiting:[],acceptance:'Full text only in details',source:'https://jihaoliu.org/',location:'§2'}}})
+      const matches=params.get('q') ? rows.slice(-1) : rows
+      const n=Number(params.get('page')||1)
+      const size=view==='list'?10:4
+      const board={states:{ready:matches.length},counts:{ready:matches.length},published:13,total:matches.length,
+        column_size:4,list_size:10,page:n,pages:Math.ceil(matches.length/size)}
+      const progress=matches.slice((n-1)*size,n*size)
+      return r.fulfill({json:{project:'sample',title:{en:'Sample'},phase:'active',papers:[],repository:'example/example',
+        prompt:'join',guide:'guide',board,progress}})
+    })
+  })
+  await page.locator('.project-card[href="#T000004"]').waitFor()
+  assert.equal(await page.locator('.project-card').count(),4)
+  assert.deepEqual(calls,['board'])
+  await page.getByRole('button',{name:'Ready · Next page'}).click()
+  await page.locator('.project-card[href="#T000005"]').click()
+  await page.locator('dialog #T000005').waitFor()
+  assert.match(await page.locator('.project-dialog').textContent(),/Full text only in details/)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button',{name:'List',exact:true}).click()
+  await page.locator('.project-rows .project-card[href="#T000010"]').waitFor()
+  assert.equal(await page.locator('.project-card').count(),10)
+  await page.getByRole('button',{name:'Task list · Next page'}).click()
+  await page.locator('.project-card[href="#T000011"]').waitFor()
+  await page.getByRole('searchbox',{name:'Search mathematical modules'}).fill('Extension12')
+  await page.locator('.project-card[href="#T000011"]').waitFor({state:'detached'})
+  await page.locator('.project-card[href="#T000013"]').waitFor()
+  assert.deepEqual(calls,['board','lane','task','list','list','list'])
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
 })

@@ -41,9 +41,13 @@ const roles = [
 export default function ProjectDesk() {
   const query = useQuery({
     queryKey: ['project-desk', slug, lang],
-    refetchInterval: 60000,
+    refetchInterval: 120000,
+    staleTime: 60000,
     queryFn: ({ signal }) =>
-      fetchPublicJson('/api/v1/projects/' + encodeURIComponent(slug) + '?lang=' + lang, signal),
+      fetchPublicJson(
+        '/api/v1/projects/' + encodeURIComponent(slug) + '?lang=' + lang + '&view=board',
+        signal,
+      ),
   })
   const data = query.data
   const title = data?.title?.[lang] || tr('工程制研究台', 'Project desk')
@@ -74,10 +78,10 @@ function ProjectBoard({ data, title, query }) {
   const overview = useOverview()
   const [feedback, setFeedback] = useState('')
   const tasks = data.progress || []
-  const count = (state) => tasks.filter((t) => t.state === state).length
+  const count = (state) => data.board?.states?.[state] ?? tasks.filter((t) => t.state === state).length
   const merged = count('done')
-  const published = tasks.filter((t) => t.issue).length
-  const review = tasks.find((t) => t.state === 'review')
+  const published = data.board?.published ?? tasks.filter((t) => t.kind !== 'proposal').length
+  const review = data.board?.review ?? tasks.find((t) => t.state === 'review')
   const discussion = data.discussion
   useInitialAnchor(!site.isPending && !overview.isPending)
   useEffect(() => {
@@ -110,7 +114,7 @@ function ProjectBoard({ data, title, query }) {
             <span>{data.phase === 'preview' ? tr('预览', 'Preview') : 'Lean 4'}</span>
           </a>
           <div>
-            <a href="#project-progress">{tr('形式化进度', 'Progress')}</a>
+            <a href="#project-progress">{tr('任务看板', 'Task board')}</a>
             {profile.features.rankings && (
               <>
                 <a href="#rankings">{tr('本台贡献榜', 'Desk leaderboard')}</a>
@@ -161,7 +165,7 @@ function ProjectBoard({ data, title, query }) {
                 {tr('复制加入提示词', 'Copy join prompt')}
               </button>
               <a className="text-link hero-activity-link" href="#project-progress">
-                {tr('查看形式化进度', 'Explore tasks')} →
+                {tr('查看任务看板', 'Open task board')} →
               </a>
             </div>
             <span className="join-feedback" role="status">
@@ -287,19 +291,19 @@ function ProjectBoard({ data, title, query }) {
           </div>
           <CommunityRail site={site.data} />
         </div>
+        <ProjectProgress data={data} />
         <DeskBoards
           profile={{ ...profile, prompt: data.prompt }}
           query={overview}
           site={site.data}
           projectScoring={scoring}
         />
-        <ProjectProgress data={data} />
         <section id="contribute" className="project-participation">
           <h2>{tr('参与指南', 'Participation guide')}</h2>
           <p>
             {tr(
-              '每个任务应能在一次 PR 内核验。最多新增 100 个文件，含依赖最多检查 1,024 个项目模块。编译和可信回放各限 45 分钟。Lean 行数只作估算，预计超出核验预算时请继续拆分。',
-              'Each task must fit in one PR. Allow up to 100 new files and 1,024 project modules including dependencies. Compilation and trusted replay each have 45 minutes. Line counts are estimates. Split tasks that may exceed these limits.',
+              '每个任务应能在一次 PR 内核验。最多新增 100 个 Lean 文件，每个不超过 128 KiB，目录内最多再嵌套三级。含依赖按 1,024 个模块规划，给自建 CI 的编译和可信回放各预留 45 分钟以内。Lean 行数只作估算，预计超出核验预算时请继续拆分。',
+              'Each task must fit in one PR. Allow up to 100 new Lean files of 128 KiB each and three levels below the module directory. Plan for 1,024 modules including dependencies and at most 45 minutes each for compilation and replay on Our Goldbach CI. Line counts are estimates. Split tasks that may exceed these limits.',
             )}
           </p>
           <div className="project-roles">

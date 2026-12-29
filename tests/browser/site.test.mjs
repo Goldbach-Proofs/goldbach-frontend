@@ -5657,12 +5657,13 @@ test('effects: atlas retains its selection, zoom and pause while the rendering b
   assert.equal(await page.locator('.atlas-scale').innerText(), zoom)
   assert.equal(await page.locator('.atlas-detail code').innerText(), node.id)
 })
-test('project preview copies one prompt and does not switch roles on the client', async (t) => {
+test('project preview copies one prompt for all roles and links to the labeled discussion', async (t) => {
   const prompt = 'goldbach-cli project join sample'
   const {page} = await visit(t, '/problems/?project=sample&lang=zh', 375, async p => {
     await p.route('**/api/v1/projects/sample?*', route => route.fulfill({json:{
       project:'sample', title:{zh:'工程预览',en:'Preview'}, phase:'preview', papers:[],
       repository:'example/example', root:'lean/Conjectures/Sample', prompt, guide:prompt,
+      discussion:{url:'https://github.com/example/example/discussions/123',desk_label:'样例研究台',type_label:'工程制研究台'},
     }}))
     await p.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: value => {window.copied = value} } })
@@ -5671,6 +5672,10 @@ test('project preview copies one prompt and does not switch roles on the client'
   await page.locator('.project-desk button').click()
   assert.equal(await page.evaluate(()=>window.copied),prompt)
   assert.equal(await page.locator('.project-roles section').count(),3)
+  assert.match(await page.locator('.project-desk').innerText(), /每个账号都可以兼任/)
+  assert.match(await page.locator('.project-desk').innerText(), /至少一个其他已加入账号/)
+  assert.equal(await page.locator('.project-discussion a').getAttribute('href'),'https://github.com/example/example/discussions/123')
+  assert.deepEqual(await page.locator('.project-labels code').allTextContents(),['样例研究台','工程制研究台'])
   assert.equal(await page.locator('.project-desk select').count(),0)
   assert.equal(await page.locator('.project-steps li').count(),4)
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
@@ -5690,6 +5695,8 @@ test('project tasks link to their prerequisites and merged files', async t => {
     }}))
   })
   await page.locator('#T000003').waitFor()
+  assert.equal(await page.locator('.project-discussion').count(),0)
+  assert.match(await page.locator('.project-desk').innerText(),/Every account can act as architect, developer and reviewer/)
   assert.match(await page.locator('#T000003').innerText(),/T000002 Pending/)
   const search = page.getByRole('searchbox', {name:'Search mathematical modules'})
   await search.fill('places.finite')

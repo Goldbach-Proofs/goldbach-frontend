@@ -5711,7 +5711,7 @@ test('project preview copies one prompt for all roles and links to the labeled d
 })
 test('project tasks link to their prerequisites and merged files', async t => {
   const entry = 'import Conjectures.Sample.GlobalFunctionField.Places.Finite'
-  const task = {goal:'Shared definition',source:'https://jihaoliu.org/abs/2612.0205/',location:'§1',acceptance:'No placeholders',dependencies:[],waiting:[]}
+  const task = {goal:'Shared definition',paper_id:'2612.0205v1',archived:true,reference_url:'https://jihaoliu.org/abs/2612.0205v1/',source:'https://jihaoliu.org/abs/2612.0205/',location:'§1',acceptance:'No placeholders',dependencies:[],waiting:[]}
   const {page} = await visit(t, '/problems/?project=sample&lang=en', 375, async p => {
     await p.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: value => {window.copied = value} } })
@@ -5719,6 +5719,7 @@ test('project tasks link to their prerequisites and merged files', async t => {
     await p.route('**/api/frontend/desks/sample?*', r => r.fulfill({json:{slug:'sample',formula:'x+y',routes:[]}}))
     await p.route('**/api/v1/projects/sample?*',route=>route.fulfill({json:{
       project:'sample', title:{en:'Sample'}, phase:'active', papers:[], repository:'example/example',root:'lean/Conjectures/Sample',
+      roadmap:{title:'v2 · Theorem 1.2',goal:'One lift',steps:['Prove reciprocity'],transition:'Check v1 dependencies'},
       progress:[{...task,id:'T000001',module:'GlobalFunctionField',state:'done',pr:5,imports:[entry],files:['lean/Conjectures/Sample/GlobalFunctionField/Places/Finite.lean']},
                 {...task,id:'T000002',state:'review',issue:8,pr:10,report:'## Declarations\nfoo\n## Alignment\nexact\n## Checks\ncompiled',
                  plan:{paper_analysis:'Foundations',paper_estimate:'Three stages',statement:'def ExampleSignature : Nat',lean_lines:85,files:1,modules:3,compile_minutes:4,replay_minutes:5}},
@@ -5730,9 +5731,14 @@ test('project tasks link to their prerequisites and merged files', async t => {
     }}))
   })
   await page.locator('.project-card[href="#T000003"]').waitFor()
+  await page.locator('.project-roadmap summary').click()
+  assert.match(await page.locator('.project-roadmap').innerText(),/Prove reciprocity/)
+  assert.match(await page.locator('.project-card[href="#T000003"]').innerText(),/v1/)
   assert.equal(await page.locator('.project-lane').count(),7)
   assert.equal(await page.locator('[data-lane="ci"] .project-card').count(),2)
   await page.locator('.project-card[href="#T000003"]').click()
+  await page.locator('dialog[open] #T000003 a[href$="0205v1/"]').waitFor()
+  assert.match(await page.locator('dialog[open] #T000003').innerText(),/Check v1 dependencies/)
   await page.locator('dialog[open] #T000003 a[href="#T000001"]').click()
   await page.locator('dialog[open] #T000001').waitFor()
   await page.keyboard.press('Escape')

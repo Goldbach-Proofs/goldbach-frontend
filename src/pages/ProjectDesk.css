@@ -31,6 +31,24 @@
   padding: 1em;
   overflow-wrap: anywhere;
 }
+.project-roadmap {
+  color: var(--body);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.project-roadmap h3 {
+  color: var(--green);
+  font-size: 1rem;
+  margin-bottom: 0.35rem;
+}
+.project-roadmap ol {
+  padding-inline-start: 1.5em;
+}
+.project-roadmap li {
+  margin-top: 0.65rem;
+  list-style: decimal;
+}
 .project-guide,
 .project-notice {
   margin-top: 0.75rem;

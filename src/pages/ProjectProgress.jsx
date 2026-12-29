@@ -167,7 +167,8 @@ function TaskDetail({ task, data, setQuery }) {
             )}
         </p>
       )}
-      <a href={task.source}>{task.location}</a>
+      <a href={task.reference_url || task.source}>{task.location}</a>
+      {task.archived && data.roadmap && <p className="project-notice">{data.roadmap.transition}</p>}
       {task.plan && <TaskPlan plan={task.plan} />}
       {task.dependencies.length > 0 && (
         <p>
@@ -253,6 +254,9 @@ function TaskCard({ task }) {
     <a className="project-card" key={task.id} href={'#' + task.id}>
       <span>
         <code>{task.id}</code>
+        {task.paper_id && (
+          <small title={task.paper_id}>{task.paper_id.match(/v\d+$/)?.[0] || task.paper_id}</small>
+        )}
         {task.pr && <small>#{task.pr}</small>}
       </span>
       <strong>
@@ -432,6 +436,7 @@ export default function ProjectProgress({ data }) {
           task.architect,
           task.claimant,
           task.location,
+          task.paper_id,
           task.pr?.toString(),
           ...(task.reviewers || []),
           task.plan?.statement,

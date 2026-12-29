@@ -199,6 +199,26 @@ function ProjectBoard({ data, title, query }) {
             ) : (
               <div className="target-figure project-target">{data.papers[0]?.title || title}</div>
             )}
+            {data.roadmap && (
+              <section className="project-roadmap">
+                <h3>{data.roadmap.title}</h3>
+                <p>{data.roadmap.goal}</p>
+                <details className="project-guide">
+                  <summary>{tr('证明路线与旧任务衔接', 'Proof route and earlier tasks')}</summary>
+                  <ol>
+                    {data.roadmap.steps.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ol>
+                  <p>{data.roadmap.transition}</p>
+                  {data.archive?.map((paper) => (
+                    <a className="project-source" key={paper.id} href={paper.url}>
+                      {tr('旧版原文', 'Earlier edition')} · {paper.id} ↗
+                    </a>
+                  ))}
+                </details>
+              </section>
+            )}
             <div className="target-progress" data-empty={published > 0 && merged === 0 ? '' : undefined}>
               <div>
                 <label htmlFor="proof-progress">

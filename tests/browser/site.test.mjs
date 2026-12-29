@@ -5815,6 +5815,8 @@ test('project board pages one lane at a time and loads full details only on dema
       const view = params.get('view')
       calls.push(view)
       if(view==='task') return r.fulfill({json:{task:{...rows.find(x=>x.id===params.get('id')),
+        state:'review',claim_count:2,claim_limit:3,claimable:true,
+        developers:[{handle:'First',state:'review',pr:987},{handle:'Second',state:'ci',pr:988}],
         dependencies:[],waiting:[],acceptance:'Full text only in details',source:'https://jihaoliu.org/',location:'§2'}}})
       const matches=params.get('q') ? rows.slice(-1) : rows
       const n=Number(params.get('page')||1)
@@ -5836,6 +5838,10 @@ test('project board pages one lane at a time and loads full details only on dema
   await page.locator('.project-card[href="#T000005"]').click()
   await page.locator('dialog #T000005').waitFor()
   assert.match(await page.locator('.project-dialog').textContent(),/Full text only in details/)
+  assert.match(await page.locator('.project-developers').innerText(),/2\/3/)
+  assert.equal(await page.locator('.project-developers a').count(),2)
+  assert.match(await page.locator('.project-dialog').innerText(),/goldbach-cli project claim sample T000005/)
+  assert.ok(await page.locator('.project-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth))
   await page.keyboard.press('Escape')
   await page.getByRole('button',{name:'List',exact:true}).click()
   await page.locator('.project-rows .project-card[href="#T000010"]').waitFor()

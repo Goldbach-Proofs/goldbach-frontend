@@ -10,7 +10,7 @@ import { useFrontend, useTitle } from '../hooks'
 import { useExitValue, useListChange } from '../features/desks/feedback'
 import { Navigation } from '../components/Navigation'
 import { CommunityBand } from '../components/WebContent'
-import { Failure, Formula, Loading } from '../components/Common'
+import { Failure, Formula, Loading, Pager } from '../components/Common'
 import { BattleRatingChip, BattleRatingPanel } from '../components/BattleRatingWidgets'
 import { RatingLabelChip, StarDisplay, TaskRatingForm } from '../components/RatingWidgets'
 
@@ -466,38 +466,16 @@ export default function Ratings() {
             )}
 
             {totalPages > 1 && (
-              <nav className="table-pager ratings-pager" aria-label={tr('分页导航', 'Pagination')}>
-                <button
-                  type="button"
-                  className="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  {tr('上一页', 'Previous')}
-                </button>
-                <label className="pager-jump">
-                  <span>{tr('第', 'Page')}</span>
-                  <select
-                    aria-label={tr('选择页码', 'Select page')}
-                    value={page}
-                    onChange={(e) => setPage(Number(e.target.value))}
-                  >
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>
-                        {n} / {totalPages}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  {tr('下一页', 'Next')}
-                </button>
-              </nav>
+              <div className="ratings-pager">
+                <Pager
+                  id="ratings"
+                  label={tr('分页导航', 'Pagination')}
+                  page={page}
+                  pages={totalPages}
+                  change={setPage}
+                  busy={boardQuery.isFetching}
+                />
+              </div>
             )}
           </section>
         )}

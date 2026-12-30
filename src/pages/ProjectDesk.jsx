@@ -39,6 +39,9 @@ const roles = [
 ]
 
 export default function ProjectDesk() {
+  // Load shared site and desk metadata in parallel with the project board so
+  // switching into a project desk avoids a serial waterfall.
+  const { site, profile } = useDesk()
   const query = useQuery({
     queryKey: ['project-desk', slug, lang],
     refetchInterval: 120000,
@@ -65,17 +68,16 @@ export default function ProjectDesk() {
         </main>
       </>
     )
-  return <ProjectBoard data={data} title={title} query={query} />
+  return <ProjectBoard data={data} title={title} query={query} site={site} profile={profile} />
 }
 
-function ProjectBoard({ data, title, query }) {
+function ProjectBoard({ data, title, query, site, profile }) {
   const dev = (data.intervals?.development || 180) / 60
   const reviewMinutes = (data.intervals?.review || 900) / 60
   const scoring = tr(
     `公告作者得 1 分。开发悬赏从 1 分起，依赖齐备且无人认领时每 ${dev} 分钟加 1 分。首人领取锁价，全部释放后续计。公告和成果审查从 1 分起，每 ${reviewMinutes} 分钟加 1 分。每版只奖励首份有效审查，有依据的驳回在修订并合入后结算。每单并行开发人数不限，每人同时限领一单，独立提交完整 PR。首份通过审查、自建 CI 并合入的成果获得开发分，其余认领自动释放。`,
     `Proposal authors earn 1 point. Development starts at 1 and gains 1 every ${dev} min while ready and unclaimed. The first claim locks the amount until all claims are released. Reviews of proposals and proofs start at 1 and gain 1 every ${reviewMinutes} min. Only the first qualifying review per revision earns points. Substantive objections settle after correction and merge. Any number of accounts may work on each task, one task per developer. Submit independent PRs. Only the first PR merged after review and self-hosted CI earns development points. Other claims expire automatically.`,
   )
-  const { site, profile } = useDesk()
   const overview = useOverview()
   const [feedback, setFeedback] = useState('')
   const tasks = data.progress || []

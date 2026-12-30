@@ -3357,20 +3357,21 @@ test('my proofs view resolves the linked account, filters and opens details', as
   assert.equal(await page.locator('.paper-grid article').count(), 1)
   await page.locator('.tier-bar button[data-grade="all"]').click()
   await page.waitForFunction(() => document.querySelectorAll('.paper-grid article').length === 2)
+  assert.equal(await page.locator('dialog.paper-detail').count(), 0)
   await page.getByRole('button', { name: '展开详情' }).first().click()
   const dialog = page.locator('dialog.paper-detail[open]')
   await dialog.waitFor()
   assert.match(await dialog.innerText(), /Goldbach\/One\.lean/)
   assert.match(await dialog.innerText(), /theorem one/)
   await dialog.getByRole('button', { name: '关闭 ×' }).click()
-  await dialog.waitFor({ state: 'hidden' })
+  await page.locator('dialog.paper-detail').waitFor({ state: 'detached' })
   await page.locator('input[type=search]').fill('missing')
   await page.locator('.mp-empty').waitFor()
 })
 
 test('my proofs paginates a large accepted list through the server', async (t) => {
-  const items = Array.from({ length: 205 }, (_, index) => ({
-    task_id: 'L-' + (205 - index),
+  const items = Array.from({ length: 41 }, (_, index) => ({
+    task_id: 'L-' + (41 - index),
     desk: index % 2 ? 'bsd' : 'goldbach',
     module: 'M' + index,
     file: 'M' + index,
@@ -3384,15 +3385,15 @@ test('my proofs paginates a large accepted list through the server', async (t) =
     submission: { id: 'sub-' + index, created_at: 100 - index, finished_at: 100 - index },
   }))
   const stats = {
-    accepted: 205, desks: 2, points: 205, highest: 'UR',
-    grades: { UR: 3, R: 202 }, desk_counts: { goldbach: 103, bsd: 102 },
+    accepted: 41, desks: 2, points: 41, highest: 'UR',
+    grades: { UR: 3, R: 38 }, desk_counts: { goldbach: 21, bsd: 20 },
   }
   const pagesSeen = []
   const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
     p.route('**/api/frontend/my-proofs*', (r) => {
       const url = new URL(r.request().url())
       const pageNo = Number(url.searchParams.get('page') || 1)
-      const limit = Number(url.searchParams.get('limit') || 200)
+      const limit = Number(url.searchParams.get('limit') || 36)
       const grade = url.searchParams.get('grade')
       pagesSeen.push({ page: pageNo, limit, grade })
       let list = grade ? items.filter((item) => item.rarity === grade) : items
@@ -3402,22 +3403,23 @@ test('my proofs paginates a large accepted list through the server', async (t) =
       list = list.slice((current - 1) * limit, current * limit)
       return r.fulfill({
         json: {
-          state: 'ready', handle: 'octocat', fetched_at: 1, accepted_count: 205,
+          state: 'ready', handle: 'octocat', fetched_at: 1, accepted_count: 41,
           total, page: current, limit, pages, stats, items: list,
         },
       })
     }),
   )
   await page.locator('.paper-grid article').first().waitFor()
-  assert.equal(await page.locator('.paper-grid article').count(), 200)
+  assert.equal(await page.locator('.paper-grid article').count(), 36)
+  assert.equal(await page.locator('dialog.paper-detail').count(), 0)
   await page.locator('.mp-pages span').filter({ hasText: '1 / 2' }).waitFor()
   await page.locator('.mp-pages button').filter({ hasText: '下一页' }).click()
   await page.locator('.mp-pages span').filter({ hasText: '2 / 2' }).waitFor()
   assert.equal(await page.locator('.paper-grid article').count(), 5)
   await page.locator('.tier-bar button[data-grade="UR"]').click()
-  await page.locator('.mp-count').filter({ hasText: '显示 3 / 205' }).waitFor()
+  await page.locator('.mp-count').filter({ hasText: '显示 3 / 41' }).waitFor()
   assert.equal(await page.locator('.paper-grid article').count(), 3)
-  assert.deepEqual(pagesSeen.map((entry) => [entry.page, entry.limit]), [[1, 200], [2, 200], [1, 200]])
+  assert.deepEqual(pagesSeen.map((entry) => [entry.page, entry.limit]), [[1, 36], [2, 36], [1, 36]])
   assert.equal(pagesSeen.at(-1).grade, 'UR')
 })
 

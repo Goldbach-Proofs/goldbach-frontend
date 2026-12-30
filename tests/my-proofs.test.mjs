@@ -88,8 +88,8 @@ test('statistics count accepted proofs, desks, points and highest grade', () => 
   assert.equal(statsOf([]).highest, '')
 })
 
-test('server pagination payload supplies global stats and defaults to 200 per page', () => {
-  assert.equal(PAGE_SIZE, 200)
+test('server pagination payload supplies global stats and defaults to 36 per page', () => {
+  assert.equal(PAGE_SIZE, 36)
   const stats = statsFromPayload({
     stats: {
       accepted: 5, desks: 2, points: 15, highest: 'UR',

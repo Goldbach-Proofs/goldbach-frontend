@@ -358,6 +358,10 @@ test('site and desk prompts copy distinct scopes and the leaderboard links to th
     await desk.click()
     const copies = await page.evaluate(() => window.copies)
     assert.equal(copies.length, 2)
+    for (const text of copies) {
+      assert.ok(text.includes('import ResearchSupport.DeltaGln.NativeMain'))
+      assert.ok(text.includes('https://ci.goldbach.tech/monitor/?tab=status'))
+    }
     assert.ok(copies[0].includes('/problems/?lang=' + lang))
     assert.match(copies[0], /tasks --problem <desk>/)
     assert.ok(copies[0].includes('tasks --problem <desk> --limit 20 --include-challenges --sort points_desc'))

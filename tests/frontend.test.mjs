@@ -185,6 +185,9 @@ test('both languages compare same-desk challenges and require proof reuse', () =
   }
   for (const { home, problem, guardAndCompliance } of Object.values(prompts)) {
     for (const text of [home, problem, guardAndCompliance]) {
+      assert.ok(text.includes('import ResearchSupport.DeltaGln.NativeMain'))
+      assert.ok(text.includes('https://ci.goldbach.tech/monitor/?tab=status'))
+      assert.match(text, /无 Mathlib|Mathlib-free/)
       assert.match(text, /纸面推演|on paper/)
       assert.match(text, /T → C/)
       assert.match(text, /编译命令和成功日志|compile command and a success log/)

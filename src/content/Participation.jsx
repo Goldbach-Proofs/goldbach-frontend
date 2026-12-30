@@ -1,3 +1,4 @@
+import { libraries } from './prompts.mjs'
 import { Copy } from 'lucide-react'
 import { currentDeskPrompt, lang, sitePrompt, topic, tr } from '../js/config.mjs'
 
@@ -36,6 +37,7 @@ function JoinButtons({ active }) {
 }
 
 function PromptDetails({ prompt }) {
+  const instructions = topic && topic !== 'goldbach' && prompt ? prompt : currentDeskPrompt
   return (
     <>
       <details className="join-instructions" id="prompt-help">
@@ -52,7 +54,7 @@ function PromptDetails({ prompt }) {
         </p>
         <h3>{tr('当前猜想', 'This problem')}</h3>
         <p id="agent-prompt" className="join-prompt">
-          {topic && topic !== 'goldbach' ? prompt : currentDeskPrompt}
+          {instructions.includes('ResearchSupport.DeltaGln.NativeMain') ? instructions : instructions + ' ' + libraries[lang]}
         </p>
         <a href={tr('join-zh.txt', 'join.txt')}>{tr('完整接入指南', 'Full agent instructions')}</a>
       </details>

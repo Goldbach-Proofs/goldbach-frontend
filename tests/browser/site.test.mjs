@@ -125,6 +125,57 @@ test('workspace separates existing work from permission to join in parallel', as
   assert.ok((await rows.first().locator('td').first().boundingBox()).width > 280)
 })
 
+test('library shows the selected statement before detail arrives without exposing actions', async (t) => {
+  const gate = Promise.withResolvers()
+  const requests = []
+  const { page } = await visit(t, '/?lang=zh#library', 1227, async (p) => {
+    const gaps = [
+      { id: 'other', plain_statement: { zh: '另一道题' } },
+      { id: task.id, plain_statement: { zh: '选中的引理' }, statement_preview: '∀ x : ℕ, x = x' },
+    ]
+    await p.route('**/api/task-page?*', (route) => route.fulfill({ json: { gaps, page: 1, total: 2 } }))
+    await p.route('**/api/task?*', async (route) => {
+      requests.push(new URL(route.request().url()).searchParams.get('lemma'))
+      await gate.promise
+      await route.fulfill({ json: { ...task, plain_statement: { zh: '已更新题面' } } })
+    })
+  })
+  const dialog = page.locator('#lemma-detail[open]')
+  try {
+    await page.getByRole('button', { name: '选中的引理' }).click()
+    await dialog.getByText('选中的引理', { exact: true }).waitFor()
+    assert.equal(await dialog.locator('pre').innerText(), '∀ x : ℕ, x = x')
+    assert.equal(await dialog.locator('.verdict,.detail-join,.hard-flag-panel').count(), 0)
+  } finally {
+    gate.resolve()
+  }
+  await dialog.getByText('已更新题面', { exact: true }).waitFor()
+  assert.equal(await dialog.locator('pre').innerText(), task.statement)
+  assert.deepEqual(requests, [task.id])
+})
+
+test('busy details keep the preview and respect Retry-After without automatic requests', async (t) => {
+  let reads = 0
+  const { page } = await visit(t, '/?lang=zh#library', 1227, async (p) => {
+    await p.route('**/api/task?*', (route) => {
+      reads++
+      if (reads === 1)
+        return route.fulfill({ status: 429, headers: { 'Retry-After': '2' }, json: { error: 'detail_busy' } })
+      return route.fulfill({ json: task })
+    })
+  })
+  await page.locator('.statement-link').first().click()
+  const dialog = page.locator('#lemma-detail[open]')
+  await dialog.getByText(/秒后重试/).waitFor()
+  assert.equal(await dialog.locator('h3').count(), 1)
+  assert.equal(await dialog.locator('.detail-join,.verdict,.load-error button').count(), 0)
+  await dialog.locator('.load-error button').waitFor()
+  assert.equal(reads, 1)
+  await dialog.locator('.load-error button').click()
+  await dialog.locator('.verdict').waitFor()
+  assert.equal(reads, 2)
+})
+
 test('workspace remembers a filtered library, supports browser history and keeps tabs in view', async (t) => {
   const { page } = await visit(t, '/?lang=zh#library')
   const q = page.locator('#lemma-search')

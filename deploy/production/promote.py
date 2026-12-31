@@ -70,7 +70,10 @@ def catalogue_pages(data, get):
         slugs[lang] = {row['slug'] for row in rows}
         require(len(slugs[lang]) == len(rows), 'Duplicate catalogue entry')
     require(slugs['zh'] == slugs['en'], 'Catalogue changed between language reads')
-    return dict(entry.pages(data, catalogues))
+    files = dict(entry.pages(data, catalogues))
+    for lang in ('zh', 'en'):
+        files[lang + '/papers-entry.html'] = entry.papers_entry(files[lang + '/index.html'], lang)
+    return files
 
 
 def page_digest(files):
@@ -120,6 +123,8 @@ def catalogue_changes(folder, files):
     """Public paths that must serve new bytes or disappear after activation."""
     changes = {}
     for name, html in files.items():
+        if name.endswith('/papers-entry.html'):
+            continue  # SSI responses contain live records and cannot match template bytes.
         path = folder/name
         if path.is_file() and path.read_bytes() == html.encode():
             continue

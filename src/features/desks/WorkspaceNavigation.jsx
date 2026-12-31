@@ -18,7 +18,7 @@ import { RepositoryLink } from '../../components/RepositoryLink'
 import { Account } from '../../components/WebContent'
 import { ZhihuScience } from '../../components/ZhihuScience'
 import { lang, tr } from '../../js/config.mjs'
-import { languageLink, route } from '../../js/routes.mjs'
+import { deskPath, languageLink, route } from '../../js/routes.mjs'
 import { openDialog } from '../../js/origin.mjs'
 import { groupOf, groups, libraryHash, libraryParams, navigation, primary } from './workspace.mjs'
 import { useLocation } from './location'
@@ -55,6 +55,12 @@ function topicNavigation(profile) {
     label: tr('研究路线', 'Research roadmap'),
     hint: tr('按子命题领取本台任务', 'Choose a task on this desk'),
     terms: '研究路线 子命题 research roadmap programs',
+  }
+  if (route.page === 'project') {
+    const regular = deskPath(route.topic) + '?lang=' + lang
+    for (const id of ['library', 'records', 'lemmas', 'roadmap']) {
+      pages[id] = { ...pages[id], href: regular + (id === 'library' ? '#lemma-search' : '#' + id) }
+    }
   }
   return pages
 }

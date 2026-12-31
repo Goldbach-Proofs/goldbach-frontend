@@ -1,18 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { useDeskProfile } from '../features/desks/useDesk'
 import { ModuleBoundary } from '../components/ModuleBoundary'
-import { lang, strings, tr } from '../js/config.mjs'
+import { lang, tr } from '../js/config.mjs'
 import { initClickTracker, initDesktopChrome, initPromptControls, initStageDialogs } from '../js/chrome.mjs'
 import { useInitialAnchor, useOverview, useTitle } from '../hooks'
 import { Navigation } from '../components/Navigation'
 import { Overview, Status } from '../components/Overview'
-import { CommunityBand, CreditsLine } from '../components/WebContent'
+import { CommunityBand } from '../components/WebContent'
 import { Loading, Failure } from '../components/Common'
 import { Community, Records } from '../components/Records'
-import { Rankings, SiteRankings } from '../components/Rankings'
-import { Donations } from '../components/Donations'
+import { DeskBoards, DeskFooter } from '../components/DeskBoards'
 import { Research } from '../components/Research'
-import { Credits, ShareDialog } from '../content/Notices'
 import { Contribute } from '../content/Participation'
 import { TwinPreview } from '../features/desks/TwinPreview'
 
@@ -34,6 +32,11 @@ function Board({ site, profile, query, desk }) {
         <Status data={data} site={site} prompt={profile.prompt} />
       </ModuleBoundary>
       <main id="main" className="shell">
+        {profile.project && (
+          <a className="text-link" href={'/problems/?project=' + profile.slug + '&lang=' + lang}>
+            {tr('← 返回工程制研究台', '← Back to project desk')}
+          </a>
+        )}
         {desk.data && desk.isError && (
           <Failure
             query={desk}
@@ -46,26 +49,7 @@ function Board({ site, profile, query, desk }) {
         <ModuleBoundary version={data} retry={query.refetch}>
           <Overview query={query} site={site} profile={profile} />
         </ModuleBoundary>
-        {profile.features.rankings && (
-          <ModuleBoundary
-            id="rankings"
-            version={data?.desk?.rankings}
-            retry={query.refetch}
-            label={strings.rankingsUnavailable}
-          >
-            <Rankings prompt={profile.prompt} data={data?.desk} failed={isError} query={query} />
-          </ModuleBoundary>
-        )}
-        {profile.features.rankings && (
-          <ModuleBoundary id="site-rankings" version={data} label={strings.rankingsUnavailable}>
-            <SiteRankings />
-          </ModuleBoundary>
-        )}
-        {site?.donations && (
-          <ModuleBoundary id="donations" version={site.donations}>
-            <Donations labels={site.donations} />
-          </ModuleBoundary>
-        )}
+        <DeskBoards profile={profile} query={query} site={site} />
         <Research profile={profile} query={query} map={graph}>
           <ModuleBoundary id="community" version={data?.desk} retry={query.refetch}>
             <Community desk={data?.desk} failed={isError} />
@@ -77,28 +61,7 @@ function Board({ site, profile, query, desk }) {
         <Contribute />
         <CommunityBand site={site} inline />
       </main>
-      <Credits
-        credit={<CreditsLine credits={site?.credits} footer />}
-        filing={
-          site?.filing && (
-            <div className="footer-filing">
-              <a href="https://beian.miit.gov.cn/">{site.filing}</a>
-            </div>
-          )
-        }
-      />
-      <footer className="shell">
-        <a href="/versions">Git versions / 版本对比</a>
-      </footer>
-      <a
-        className="to-top"
-        href="#top"
-        aria-label={tr('回到顶部', 'Back to top')}
-        title={tr('回到顶部', 'Back to top')}
-      >
-        <span aria-hidden="true">↑</span>
-      </a>
-      <ShareDialog />
+      <DeskFooter site={site} />
     </>
   )
 }

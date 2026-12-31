@@ -16,7 +16,12 @@ location ~ ^/(?:community/|ratings/|problems/(?:[a-z0-9-]+/)?|versions|research-
     auth_request_set $gb_request_id $upstream_http_x_request_id;
 
     root /var/lib/goldbach-frontend-live;
-    try_files /$gb_folder/$gb_page_language$uri$gb_page_suffix @gb_frontend_old;
+    # SSI has no Content-Length. Compress the assembled response at the edge.
+    gzip on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    ssi on;
+    try_files /$gb_folder/$gb_page_language$uri$gb_entry_suffix @gb_frontend_old;
     default_type text/html;
     charset utf-8;
     etag off;
@@ -43,6 +48,7 @@ location = /_gb_frontend_document {
     proxy_set_header Accept-Encoding "";
     proxy_set_header Host $host;
     proxy_set_header X-Goldbach-Client-IP $remote_addr;
+    proxy_set_header X-Goldbach-Frontend-Gate 1;
     proxy_http_version 1.1;
     proxy_pass http://goldbach_prod_compose$request_uri;
 }
@@ -52,6 +58,7 @@ location @gb_frontend_old {
     proxy_set_header Connection "";
     proxy_set_header Host $host;
     proxy_set_header X-Goldbach-Client-IP $remote_addr;
+    proxy_set_header X-Goldbach-Frontend-Gate "";
     proxy_pass http://goldbach_prod_compose;
 }
 
@@ -62,4 +69,17 @@ location ~ "^/_frontend/[0-9a-f]{64}/preferences\.js$" {
     types { text/javascript js; }
     add_header Cache-Control "public, max-age=31536000, immutable";
     add_header X-Content-Type-Options nosniff;
+}
+
+location ~ ^/research/entry-(zh|en)$ {
+    internal;
+    proxy_set_header If-None-Match "";
+    proxy_set_header If-Modified-Since "";
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
+    proxy_set_header Accept-Encoding "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Goldbach-Client-IP $remote_addr;
+    proxy_set_header X-Goldbach-Frontend-Gate "";
+    proxy_pass http://goldbach_prod_compose;
 }

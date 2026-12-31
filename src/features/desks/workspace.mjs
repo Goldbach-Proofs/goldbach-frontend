@@ -159,7 +159,7 @@ export function navigation(lang, isDesk) {
   )
   register('rankings', '本台贡献榜', 'Desk leaderboard', undefined, '积分 排名 排行 points')
   register('site-rankings', '全站贡献榜', 'Site leaderboard')
-  register('donations', '爱发电捐款榜', 'Afdian donations', undefined, '赞助贡献榜 赞助榜 捐赠记录 supporters')
+  register('donations', '爱发电捐赠榜', 'Afdian donations', undefined, '赞助贡献榜 赞助榜 捐赠记录 捐款榜 supporters')
   register('partners', '合作伙伴', 'Partners', undefined, '赞助 支持 sponsor')
   register('join', '参与研究', 'Participate', undefined, '入门 提示词 proofmesh 加入 agent prompts')
   register('contribute', '提交证明', 'Submit a proof', undefined, 'Lean CLI')

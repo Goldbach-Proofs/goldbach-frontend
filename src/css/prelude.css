@@ -438,7 +438,9 @@ html:lang(zh) .prelude-opening h1 {font-size:min(4.45vw,7.1svh,5.25rem);line-hei
 .prelude-opening .hero-description a {margin-left:.4em;text-underline-offset:.2em}
 .prelude-opening .hero-origin {max-width:none;margin-top:.7rem;padding-top:.55rem}
 .prelude-opening .hero-origin p {font:400 var(--text-sm)/1.55 var(--sans);color:var(--muted)}
-.prelude-opening .prelude-copy .hero-counters {font:400 var(--text-sm)/1.5 var(--sans);margin-top:.7rem}
+.prelude-opening .prelude-copy .hero-counters {display:flex;flex-wrap:wrap;gap:.15rem 1.6em;overflow:hidden;font:400 var(--text-sm)/1.5 var(--sans);margin-top:.7rem}
+.prelude-opening .hero-counters .hero-counter {position:relative;margin:0;color:inherit;white-space:nowrap}
+.prelude-opening .hero-counter + .hero-counter::before {content:'·';position:absolute;right:100%;width:1.6em;text-align:center;color:#bdb8ad}
 .prelude-opening .prelude-actions {margin-top:.8rem;flex-wrap:wrap;gap:.5rem .85rem}
 .prelude-opening .prelude-actions :is(.prelude-link,.button) {min-height:2.75rem;padding:.6rem 1rem}
 @media(max-width:760px){
@@ -470,7 +472,8 @@ html:lang(zh) .prelude-opening h1 {font-size:min(4.45vw,7.1svh,5.25rem);line-hei
   .prelude-opening .hero-lead-bar .hero-colophon {padding-left:2vw}
   .prelude-opening .hero-lead-bar .colophon-credits {font-size:min(2.94vw,1rem);gap:.8em}
   html:lang(zh) .prelude-opening h1 {font-size:min(9.1vw,5.45svh,3rem);margin:.45em 0 .3em}
-  .prelude-opening .hero-counters span {margin:0 .15rem}
+  .prelude-opening .prelude-copy .hero-counters {column-gap:1em}
+  .prelude-opening .hero-counter + .hero-counter::before {width:1em}
 }
 
 .prelude-opening .prelude-copy .conjecture-origin {

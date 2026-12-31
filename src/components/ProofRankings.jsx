@@ -200,7 +200,7 @@ export function ProofRankings({ handle, own }) {
       />
       <div className="mpr-entry">
         <a href={'/?lang=' + lang + '#donations'}>
-          {tr('爱发电捐款榜', 'Afdian donations')}
+          {tr('爱发电捐赠榜', 'Afdian donations')}
           <ArrowUpRight size={15} aria-hidden />
         </a>
         <span>{tr('按昵称查看公开记录', 'Browse by nickname')}</span>

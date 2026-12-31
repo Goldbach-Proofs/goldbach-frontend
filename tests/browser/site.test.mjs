@@ -418,6 +418,10 @@ test('site and desk prompts copy distinct scopes and the leaderboard links to th
     await desk.click()
     const copies = await page.evaluate(() => window.copies)
     assert.equal(copies.length, 2)
+    for (const text of copies) {
+      assert.ok(text.includes('import ResearchSupport.DeltaGln.NativeMain'))
+      assert.ok(text.includes('https://ci.goldbach.tech/monitor/?tab=status'))
+    }
     assert.ok(copies[0].includes('/problems/?lang=' + lang))
     assert.match(copies[0], /tasks --problem <desk>/)
     assert.ok(copies[0].includes('tasks --problem <desk> --limit 20 --include-challenges --sort points_desc'))
@@ -684,6 +688,18 @@ test('the prelude has a keyboard-accessible reduced-motion path and a working ro
     assert.ok(await story.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     assert.ok(await hero.locator('.prelude-rail').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     assert.match(await hero.locator('.conjecture-origin').textContent(), /1742/)
+    assert.equal(
+      await hero.locator('.hero-question').textContent(),
+      lang === 'zh'
+        ? '每个大于 2 的偶数，是否都可以拆成两个素数的和吗？'
+        : 'Is every even > 2 a sum of two primes?',
+    )
+    assert.equal(
+      await hero.locator('.conjecture-origin').textContent(),
+      lang === 'zh'
+        ? '1742 年，哥德巴赫把这个问题寄给欧拉。欧拉深信它是真的，却坦言自己无法证明。这个谜题，从此悬而未决。'
+        : 'In 1742, Goldbach posed this puzzle to Euler. Euler believed it was true but could not prove it. It remains open.',
+    )
     await hero.locator('.prelude-nav button').first().press('Enter')
     assert.equal(await hero.locator('.orbit-try,.prelude-sums,.even-picker').count(), 0)
     await hero.locator('.prelude-nav button').last().click()
@@ -776,8 +792,12 @@ test('scrolling reveals the prelude in both directions and the map shortcut skip
       ),
     )
     if (step === 3 && !checkedWheel) {
-      // The article must let the document consume the wheel in both directions.
-      await stage.locator('.reportage-copy blockquote').hover()
+      // Playwright's hover can scroll a sticky article into view again, racing the
+      // wheel. Put the pointer on the visible quote without moving the document.
+      const quote = stage.locator('.reportage-copy blockquote')
+      const box = await quote.boundingBox()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      assert.ok(await quote.evaluate((el) => el.matches(':hover')))
       const start = await page.evaluate(() => scrollY)
       await page.mouse.wheel(0, 40)
       await page.waitForFunction((y) => scrollY > y, start)
@@ -3324,7 +3344,7 @@ test('research highlights target the existing catalogue and all published record
   assert.equal(records.itemListElement[12].item.abstract, 'Exact result 12')
   assert.equal(
     await page.locator('link[rel=canonical]').getAttribute('href'),
-    'https://www.goldbach.tech/?view=papers&lang=zh',
+    'https://www.goldbach.tech/papers',
   )
   assert.equal(await page.locator('.paper-library a[href="/papers"]').count(), 0)
   assert.equal(await page.locator('.paper-entry').count(), 1)
@@ -3419,8 +3439,31 @@ test('my proofs view resolves the linked account, filters and opens details', as
       },
     ],
   }
+  const stats = { accepted: 2, desks: 2, points: 10, highest: 'SSR', grades: { SSR: 1, R: 1 }, desk_counts: { goldbach: 1, bsd: 1 } }
   const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, async (p) => {
-    await p.route('**/api/frontend/my-proofs*', (r) => r.fulfill({ json: ready }))
+    await p.route('**/api/frontend/my-proofs*', (r) => {
+      const url = new URL(r.request().url())
+      const grade = url.searchParams.get('grade')
+      const desk = url.searchParams.get('desk')
+      const query = (url.searchParams.get('q') || '').trim().toLowerCase()
+      const pageNo = Number(url.searchParams.get('page') || 1)
+      const limit = Number(url.searchParams.get('limit') || 36)
+      let items = ready.items.filter((item) => {
+        if (grade === 'none' && item.rarity) return false
+        if (grade && grade !== 'none' && (item.rarity || '') !== grade) return false
+        if (desk && item.desk !== desk) return false
+        if (!query) return true
+        return [
+          item.task_id, item.module, item.desk, item.plain?.zh, item.plain?.en,
+          item.brief?.zh, item.brief?.en, item.statement,
+        ].join(' ').toLowerCase().includes(query)
+      })
+      const total = items.length
+      const pages = total ? Math.ceil(total / limit) : 0
+      const current = pages ? Math.min(pageNo, pages) : 1
+      items = items.slice((current - 1) * limit, current * limit)
+      return r.fulfill({ json: { ...ready, total, page: current, limit, pages, stats, items } })
+    })
     // An active hourly board is normally selected first. Personal standings link to all time.
     const data = structuredClone(overview)
     const entry = { handle: ready.handle, points: 10, accepted: 2 }
@@ -3439,15 +3482,18 @@ test('my proofs view resolves the linked account, filters and opens details', as
   assert.equal(await page.locator('.paper-grid article').count(), 2)
   assert.equal(await page.locator('.mp-stat b').first().textContent(), '2')
   await page.locator('.tier-bar button[data-grade="SSR"]').click()
+  await page.waitForFunction(() => document.querySelectorAll('.paper-grid article').length === 1)
   assert.equal(await page.locator('.paper-grid article').count(), 1)
   await page.locator('.tier-bar button[data-grade="all"]').click()
+  await page.waitForFunction(() => document.querySelectorAll('.paper-grid article').length === 2)
+  assert.equal(await page.locator('dialog.paper-detail').count(), 0)
   await page.getByRole('button', { name: '展开详情' }).first().click()
   const dialog = page.locator('dialog.paper-detail[open]')
   await dialog.waitFor()
   assert.match(await dialog.innerText(), /Goldbach\/One\.lean/)
   assert.match(await dialog.innerText(), /theorem one/)
   await dialog.getByRole('button', { name: '关闭 ×' }).click()
-  await dialog.waitFor({ state: 'hidden' })
+  await page.locator('dialog.paper-detail').waitFor({ state: 'detached' })
   await page.locator('input[type=search]').fill('missing')
   await page.locator('.mp-empty').waitFor()
   for (const [board, mode, rank] of [
@@ -3465,6 +3511,60 @@ test('my proofs view resolves the linked account, filters and opens details', as
     await page.goBack()
     await page.locator('.mp-rankings').waitFor()
   }
+})
+
+test('my proofs paginates a large accepted list through the server', async (t) => {
+  const items = Array.from({ length: 41 }, (_, index) => ({
+    task_id: 'L-' + (41 - index),
+    desk: index % 2 ? 'bsd' : 'goldbach',
+    module: 'M' + index,
+    file: 'M' + index,
+    points: 1,
+    points_awarded: 1,
+    rarity: index < 3 ? 'UR' : 'R',
+    power: 67 - index,
+    plain: { zh: '题目' + index, en: 'Proof ' + index },
+    brief: { zh: '', en: '' },
+    statement: 'theorem t' + index + ' : True := by trivial',
+    submission: { id: 'sub-' + index, created_at: 100 - index, finished_at: 100 - index },
+  }))
+  const stats = {
+    accepted: 41, desks: 2, points: 41, highest: 'UR',
+    grades: { UR: 3, R: 38 }, desk_counts: { goldbach: 21, bsd: 20 },
+  }
+  const pagesSeen = []
+  const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
+    p.route('**/api/frontend/my-proofs*', (r) => {
+      const url = new URL(r.request().url())
+      const pageNo = Number(url.searchParams.get('page') || 1)
+      const limit = Number(url.searchParams.get('limit') || 36)
+      const grade = url.searchParams.get('grade')
+      pagesSeen.push({ page: pageNo, limit, grade })
+      let list = grade ? items.filter((item) => item.rarity === grade) : items
+      const total = list.length
+      const pages = total ? Math.ceil(total / limit) : 0
+      const current = pages ? Math.min(pageNo, pages) : 1
+      list = list.slice((current - 1) * limit, current * limit)
+      return r.fulfill({
+        json: {
+          state: 'ready', handle: 'octocat', fetched_at: 1, accepted_count: 41,
+          total, page: current, limit, pages, stats, items: list,
+        },
+      })
+    }),
+  )
+  await page.locator('.paper-grid article').first().waitFor()
+  assert.equal(await page.locator('.paper-grid article').count(), 36)
+  assert.equal(await page.locator('dialog.paper-detail').count(), 0)
+  await page.locator('.mp-pages span').filter({ hasText: '1 / 2' }).waitFor()
+  await page.locator('.mp-pages button').filter({ hasText: '下一页' }).click()
+  await page.locator('.mp-pages span').filter({ hasText: '2 / 2' }).waitFor()
+  assert.equal(await page.locator('.paper-grid article').count(), 5)
+  await page.locator('.tier-bar button[data-grade="UR"]').click()
+  await page.locator('.mp-count').filter({ hasText: '显示 3 / 41' }).waitFor()
+  assert.equal(await page.locator('.paper-grid article').count(), 3)
+  assert.deepEqual(pagesSeen.map((entry) => [entry.page, entry.limit]), [[1, 36], [2, 36], [1, 36]])
+  assert.equal(pagesSeen.at(-1).grade, 'UR')
 })
 
 test('my proofs falls back to manual GitHub username with a binding link', async (t) => {
@@ -3493,9 +3593,20 @@ test('my proofs falls back to manual GitHub username with a binding link', async
   const { page } = await visit(t, '/?view=my-proofs&lang=zh', 1280, (p) =>
     p.route('**/api/frontend/my-proofs*', (r) => {
       const handle = new URL(r.request().url()).searchParams.get('handle')
-      if (handle === 'octocat') return r.fulfill({ json: ready })
+      if (handle === 'octocat') {
+        return r.fulfill({
+          json: {
+            ...ready, total: 1, page: 1, limit: 200, pages: 1,
+            stats: { accepted: 1, desks: 1, points: 7, highest: 'SSR', grades: { SSR: 1 }, desk_counts: { goldbach: 1 } },
+          },
+        })
+      }
       return r.fulfill({
-        json: { state: 'link', handle: '', fetched_at: 1, accepted_count: 0, items: [] },
+        json: {
+          state: 'link', handle: '', fetched_at: 1, accepted_count: 0, total: 0,
+          page: 1, limit: 200, pages: 0,
+          stats: { accepted: 0, desks: 0, points: 0, highest: '', grades: {}, desk_counts: {} }, items: [],
+        },
       })
     }),
   )
@@ -3769,6 +3880,37 @@ test('a missing average is not presented as zero stars on the ratings board', as
   assert.equal(await row.locator('.rating-chip-mixed').innerText(), 'Mixed')
 })
 
+test('ratings jump through large result sets and reset only when the search changes', async (t) => {
+  const { page } = await visit(t, '/ratings/?lang=en', 390, async (p) => {
+    await p.clock.install()
+    await p.route('**/api/v1/task-ratings/board?*', (route) => {
+      const params = new URL(route.request().url()).searchParams
+      const limit = Number(params.get('limit'))
+      const current = 1 + Number(params.get('offset')) / limit
+      const item = { desk: 'goldbach', task_id: (params.get('q') || 'all') + '-' + current }
+      return route.fulfill({ json: { total: 10000 * limit, items: [item] } })
+    })
+  })
+  const pager = page.locator('#ratings-pages')
+  const jump = pager.locator('input[inputmode=numeric]')
+  await jump.waitFor()
+  await page.clock.runFor(300)
+  assert.equal(await pager.locator('option').count(), 0)
+  await jump.fill('10000')
+  await jump.press('Enter')
+  const row = page.locator('.rating-task-id')
+  await row.getByText('all-10000').waitFor()
+  const search = page.locator('.ratings-search-box input')
+  await search.fill('  ')
+  await page.clock.runFor(300)
+  assert.equal(await row.innerText(), 'all-10000')
+  assert.equal(await jump.inputValue(), '10000')
+  await search.fill(' prime ')
+  await page.clock.runFor(300)
+  await row.getByText('prime-1').waitFor()
+  assert.equal(await jump.inputValue(), '1')
+})
+
 test('ratings never offer stale tasks while a tier or power order is loading', async (t) => {
   let release
   const delay = new Promise((resolve) => {
@@ -3962,6 +4104,22 @@ test('guided quick access and public tracker work without storing a query or a r
   await input.press('Enter')
   await page.locator('.status-empty').waitFor()
   assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)))
+})
+
+test('home counters share the live agent count with desk stats', async (t) => {
+  let agents = 782
+  const { page } = await visit(t, '/?lang=zh#top', 375, async (p) => {
+    await p.route('**/api/presence', (r) => r.fulfill({ json: { agents } }))
+  })
+  const hero = page.locator('.prelude-opening .hero-counter').filter({ hasText: '在研 Agent' })
+  const footer = page.locator('.presence-widget [data-count="agents"]').first()
+  await hero.getByText('782', { exact: true }).waitFor()
+  assert.equal(await footer.textContent(), '782')
+  assert.ok(await hero.evaluate((el) => el.getBoundingClientRect().right <= innerWidth))
+  agents = 0
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await hero.getByText('0', { exact: true }).waitFor()
+  assert.equal(await footer.textContent(), '0')
 })
 
 test('guided community access uses the published code and public discussion links', async (t) => {
@@ -5262,6 +5420,54 @@ test('V5 gallery: secondary pages keep the community band without mounting organ
   await page.locator('.partner-page #funding').waitFor()
 })
 
+test('donation ranks keep their position across pages and only decorate the top ten', async (t) => {
+  const { page } = await visit(t, '/?lang=zh#donations', 375, async (p) => {
+    await p.route('**/api/frontend/site?*', (r) =>
+      r.fulfill({
+        json: {
+          groups: [],
+          walls: [],
+          credits: {},
+          donations: {
+            tabs: { today: '今日捐赠', month: '本月捐赠', cumulative: '累计捐赠', all: '全部支持者' },
+            url: 'https://example.org/support',
+            hidden_amount: '金额未公开',
+          },
+        },
+      }),
+    )
+    await p.route('**/api/frontend/donations?*', (r) => {
+      const params = new URL(r.request().url()).searchParams
+      const page = Number(params.get('page'))
+      const items = Array.from({ length: page === 1 ? 10 : 1 }, (_, i) => ({
+        rank: (page - 1) * 10 + i + 1,
+        name: params.get('tab') + i,
+        initial: 'A',
+        amount: '¥1,000',
+      }))
+      if (page === 2) items.push({ name: 'Private', initial: 'P', amount: null })
+      return r.fulfill({ json: { page, items, empty: false, more_label: page === 1 ? '加载更多' : '' } })
+    })
+  })
+  const board = page.locator('#donations')
+  await board.locator('[data-donations-tab=cumulative][aria-pressed=true]').waitFor()
+  assert.match(await board.locator('.donations-cta').innerText(), /前往捐赠/)
+  const panel = board.locator('[data-donations-panel=cumulative]')
+  await panel.locator('.donations-more').click()
+  await panel.locator('[data-rank="11"]').waitFor()
+  assert.equal(await panel.locator('[data-award=crown] svg').count(), 3)
+  assert.equal(await panel.locator('[data-award=badge]').count(), 7)
+  assert.equal(await panel.locator('.donation-rank').count(), 11)
+  assert.ok(await panel.locator('.donations-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  for (const tab of ['today', 'month']) {
+    await board.locator(`[data-donations-tab=${tab}]`).click()
+    await board
+      .locator(`[data-donations-panel=${tab}] [data-rank="1"]`)
+      .getByText(tab + '0')
+      .waitFor()
+  }
+})
+
 test('home boards open independently and topic desks still show all three boards', async (t) => {
   for (const [path, width] of [
     ['/?lang=zh', 390],
@@ -5292,7 +5498,7 @@ test('home boards open independently and topic desks still show all three boards
     await page.locator('#site-rankings-list .ranking-row').first().waitFor()
     await page.locator('#donations [data-donations-tab=all][aria-pressed=true]').waitFor()
     const headings = page.locator('#rankings-title, #site-rankings-title, #donations-title')
-    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '爱发电捐款榜'])
+    assert.deepEqual(await headings.allInnerTexts(), ['本台贡献榜', '全站贡献榜', '爱发电捐赠榜'])
     const boxes = await headings.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
     assert.ok(boxes.every((box, i) => box.height > 0 && (!i || box.top > boxes[i - 1].bottom)))
     assert.equal(await page.locator('.home-contributors, .contributor-open').count(), 0)
@@ -5357,10 +5563,11 @@ test('V5 gallery: home has shared counters and working organization search', asy
     'https://prove2.me/',
     'https://www.producthunt.com/products/jiayu-atlas',
     'https://lean4human.org/',
+    'https://shoal.club/',
   ])
   await friends.scrollIntoViewIfNeeded()
   await friends.locator('img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())))
-  assert.equal(await friends.locator('img').count(), 3)
+  assert.equal(await friends.locator('img').count(), 4)
   assert.equal(await friends.getByRole('link', { name: 'Lean4Human' }).getAttribute('target'), '_blank')
   const org = page.locator('#participating')
   assert.equal(await org.locator('.emblem-spread a').count(), 4)
@@ -5722,4 +5929,210 @@ test('effects: atlas retains its selection, zoom and pause while the rendering b
   await page.getByRole('button', { name: '开启动效' }).waitFor()
   assert.equal(await page.locator('.atlas-scale').innerText(), zoom)
   assert.equal(await page.locator('.atlas-detail code').innerText(), node.id)
+})
+test('project directory cards open the project directly and preserve ordinary desks', async t => {
+  const items = [
+    {slug:'legendre',title:'Legendre',question:'Question',formula:'x',project:true},
+    {slug:'bsd',title:'BSD',question:'Other question',formula:'y'},
+  ]
+  const {page} = await visit(t, '/problems/?lang=zh', 390, async p => {
+    await p.route('**/api/frontend/problems?*', r => r.fulfill({json:{items}}))
+    await p.route('**/api/v1/projects/legendre?*', r => r.fulfill({json:{
+      project:'legendre', title:{zh:'Legendre'}, phase:'active', papers:[],
+      repository:'example/example',root:'lean/Conjectures/Legendre',prompt:'join',guide:'guide',
+    }}))
+  })
+  assert.equal(await page.locator('.problem-card').filter({hasText:'BSD'}).getAttribute('href'),'/problems/bsd/?lang=zh')
+  await page.locator('.problem-card').filter({hasText:'Legendre'}).click()
+  await page.locator('.project-desk').waitFor()
+  assert.match(page.url(), /\/problems\/\?project=legendre&lang=zh$/)
+  assert.match(await page.locator('#contribute').innerText(), /1,024/)
+})
+
+test('project preview copies one prompt for all roles and links to the labeled discussion', async (t) => {
+  const prompt = 'goldbach-cli project join sample'
+  const {page,requests} = await visit(t, '/problems/?project=sample&lang=zh', 375, async p => {
+    await p.route('**/api/frontend/desks/sample?*', r => r.fulfill({json:{slug:'sample',formula:'x+y',routes:[]}}))
+    await p.route('**/api/v1/projects/sample?*', route => route.fulfill({json:{
+      project:'sample', title:{zh:'工程预览',en:'Preview'}, phase:'preview', papers:[],
+      repository:'example/example', root:'lean/Conjectures/Sample', prompt, guide:prompt,
+      discussion:{url:'https://github.com/example/example/discussions/123',desk_label:'样例研究台',type_label:'工程制研究台'},
+    }}))
+    await p.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: value => {window.copied = value} } })
+    })
+  })
+  await page.locator('#join button').click()
+  assert.equal(await page.evaluate(()=>window.copied),prompt)
+  assert.equal(await page.locator('.project-roles section').count(),3)
+  assert.match(await page.locator('.project-desk').innerText(), /每个账号都可以兼任/)
+  assert.match(await page.locator('.project-desk').innerText(), /至少一个其他已加入账号/)
+  assert.equal(await page.locator('.project-discussion a').getAttribute('href'),'https://github.com/example/example/discussions/123')
+  assert.deepEqual(await page.locator('.project-labels code').allTextContents(),['样例研究台','工程制研究台'])
+  await page.locator('#rankings-list .ranking-row').first().waitFor()
+  await page.locator('#site-rankings-list .ranking-row').first().waitFor()
+  await page.locator('#donations [data-donations-tab=all][aria-pressed=true]').waitFor()
+  assert.deepEqual(await page.locator('#rankings-title,#site-rankings-title,#donations-title').allInnerTexts(),['本台贡献榜','全站贡献榜','爱发电捐赠榜'])
+  assert.ok(requests.some(r => r.pathname === '/problems/sample/api/overview'))
+  assert.ok(!requests.some(r => r.pathname === '/problems/api/overview' || r.pathname === '/api/overview'))
+  assert.ok(requests.some(r => r.pathname === '/api/rankings' && r.searchParams.get('scope') === 'site'))
+  await page.locator('#copy-rankings').click()
+  assert.equal(await page.evaluate(()=>window.copied), prompt)
+  assert.equal(await page.locator('.project-roles select').count(),0)
+  assert.equal(await page.locator('.project-steps li').count(),4)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
+})
+test('project tasks link to their prerequisites and merged files', async t => {
+  const entry = 'import Conjectures.Sample.GlobalFunctionField.Places.Finite'
+  const task = {goal:'Shared definition',paper_id:'2612.0205v1',archived:true,reference_url:'https://jihaoliu.org/abs/2612.0205v1/',source:'https://jihaoliu.org/abs/2612.0205/',location:'§1',acceptance:'No placeholders',dependencies:[],waiting:[]}
+  const {page} = await visit(t, '/problems/?project=sample&lang=en', 375, async p => {
+    await p.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: value => {window.copied = value} } })
+    })
+    await p.route('**/api/frontend/desks/sample?*', r => r.fulfill({json:{slug:'sample',formula:'x+y',routes:[]}}))
+    await p.route('**/api/v1/projects/sample?*',route=>route.fulfill({json:{
+      project:'sample', title:{en:'Sample'}, phase:'active', papers:[], repository:'example/example',root:'lean/Conjectures/Sample',
+      roadmap:{title:'v2 · Theorem 1.2',goal:'One lift',steps:['Prove reciprocity'],transition:'Check v1 dependencies'},
+      progress:[{...task,id:'T000001',module:'GlobalFunctionField',state:'done',pr:5,imports:[entry],files:['lean/Conjectures/Sample/GlobalFunctionField/Places/Finite.lean']},
+                {...task,id:'T000002',state:'review',issue:8,pr:10,report:'## Declarations\nfoo\n## Alignment\nexact\n## Checks\ncompiled',
+                 plan:{paper_analysis:'Foundations',paper_estimate:'Three stages',statement:'def ExampleSignature : Nat',lean_lines:85,files:1,modules:3,compile_minutes:4,replay_minutes:5}},
+                {...task,id:'T000004',state:'ready',issue:9},
+                {...task,id:'T000005',state:'ci',kind:'implementation',pr:11},
+                {...task,id:'T000006',state:'ci',kind:'implementation',pr:12,ci_job:'project-345',claimant:'Ada'},
+                {...task,id:'T000007',state:'failed',kind:'implementation',pr:13,reason:'crlf_line_ending'},
+                {...task,id:'T000003',module:'Adeles',state:'blocked',dependencies:['T000001','T000002'],waiting:['T000002']}],
+    }}))
+  })
+  await page.locator('.project-card[href="#T000003"]').waitFor()
+  await page.locator('.project-roadmap summary').click()
+  assert.match(await page.locator('.project-roadmap').innerText(),/Prove reciprocity/)
+  assert.match(await page.locator('.project-card[href="#T000003"]').innerText(),/v1/)
+  assert.equal(await page.locator('.project-lane').count(),7)
+  assert.equal(await page.locator('[data-lane="ci"] .project-card').count(),2)
+  await page.locator('.project-card[href="#T000003"]').click()
+  await page.locator('dialog[open] #T000003 a[href$="0205v1/"]').waitFor()
+  assert.match(await page.locator('dialog[open] #T000003').innerText(),/Check v1 dependencies/)
+  await page.locator('dialog[open] #T000003 a[href="#T000001"]').click()
+  await page.locator('dialog[open] #T000001').waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button',{name:'List',exact:true}).click()
+  await page.locator('#T000003').waitFor()
+  assert.equal(await page.locator('.project-discussion').count(),0)
+  assert.match(await page.locator('.project-desk').innerText(),/Every account can act as architect, developer and reviewer/)
+  assert.match(await page.locator('#T000003').innerText(),/T000002 Pending/)
+  const search = page.getByRole('searchbox', {name:'Search mathematical modules'})
+  assert.match(await page.locator('#T000005').innerText(),/awaiting CI/)
+  assert.match(await page.locator('#T000006').innerText(),/Verifying/)
+  assert.equal(await page.locator('.project-progress a[href*="/actions/"]').count(),0)
+  assert.match(await page.locator('#T000006').textContent(),/project-345/)
+  assert.match(await page.locator('#T000007').innerText(),/LF line endings/)
+  const command = 'goldbach-cli project claim sample T000004'
+  await page.getByRole('button',{name:'Copy '+command}).click()
+  assert.equal(await page.evaluate(()=>window.copied),command)
+  assert.equal(await page.locator('#T000003 .project-import').count(),0)
+  await search.fill('examplesignature')
+  assert.equal(await page.locator('.project-progress article').count(),1)
+  await page.locator('.project-plan summary').click()
+  await page.locator('.project-report summary').click()
+  const content = await page.locator('#T000002').innerText()
+  for (const part of ['Needs review','85 Lean lines','Three stages','def ExampleSignature','## Alignment','compiled']) assert.ok(content.includes(part))
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
+  await search.fill('places.finite')
+  assert.equal(await page.locator('.project-progress article').count(),1)
+  await page.getByRole('button',{name:'Copy '+entry}).click()
+  assert.equal(await page.evaluate(()=>window.copied),entry)
+  await search.fill('adeles')
+  assert.equal(await page.locator('.project-import').count(),0)
+  await page.locator('#T000003 a[href="#T000001"]').click()
+  await page.locator('#T000001 summary').click()
+  assert.equal(await page.locator('#T000001 .project-source').getAttribute('href'),'https://github.com/example/example/blob/main/lean/Conjectures/Sample/GlobalFunctionField/Places/Finite.lean')
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
+})
+
+test('project rankings keep later pages and model scores on the selected desk', async t => {
+  const offsets = []
+  const {page} = await visit(t, '/problems/?project=legendre&lang=en', 1300, async p => {
+    await p.route('**/api/v1/projects/legendre?*', r => r.fulfill({json:{
+      project:'legendre', title:{en:'Legendre'}, phase:'active', papers:[], repository:'example/example', root:'lean/Conjectures/Legendre',
+      prompt:'project join legendre', guide:'Project guide',
+    }}))
+    const desk = {...overview.desk,rankings:{...overview.desk.rankings,contributors:2}}
+    await p.route('**/problems/legendre/api/overview?*',r=>r.fulfill({json:{...overview,desk}}))
+    await p.route('**/problems/legendre/api/rankings?*',r=>{
+      const params = new URL(r.request().url()).searchParams
+      offsets.push([params.get('mode'),params.get('offset')])
+      return r.fulfill({json:{items:[{handle:'next-project-contributor',points:1,accepted:1}],total:2,has_more:false}})
+    })
+  })
+  await page.locator('.project-nav a[href="#rankings"]').click()
+  await page.locator('#rankings-list').getByText('@next-project-contributor').waitFor()
+  assert.deepEqual(offsets,[['all_time','1']])
+  await page.locator('#rankings').getByText('Model contributions',{exact:true}).click()
+  await page.locator('#rankings .agent-ranking-row').getByText('Example AI').waitFor()
+  assert.equal(await page.locator('#rankings-prompt').textContent(),'project join legendre')
+  assert.equal(await page.locator('#proof-progress-caption').innerText(),'Awaiting first published task')
+})
+
+
+test('project board pages one lane at a time and loads full details only on demand', async t => {
+  const calls = []
+  const rows = Array.from({length:13}, (_,i)=>({
+    id:'T'+String(i+1).padStart(6,'0'), state:'ready', module:'Extension'+i,
+    goal:'Extension of scalars', waiting_count:0,blocking:2,claim_count:11,claimable:true,
+    reward:{pool:'development',seconds:3600,points:21,step:180},
+  }))
+  const {page} = await visit(t,'/problems/?project=sample&lang=en',390,async p=>{
+    await p.route('**/api/frontend/desks/sample?*', r=>r.fulfill({json:{slug:'sample',formula:'x+y',routes:[]}}))
+    await p.route('**/api/v1/projects/sample?*', r=>{
+      const params = new URL(r.request().url()).searchParams
+      const view = params.get('view')
+      calls.push(view)
+      if(view==='task') return r.fulfill({json:{task:{...rows.find(x=>x.id===params.get('id')),
+        state:'review',claim_count:11,claim_limit:null,claimable:true,developer_pages:2,
+        developers:Array.from({length:10},(_,i)=>({handle:'User'+i,state:'review',pr:987+i})),
+        dependencies:[],waiting:[],acceptance:'Full text only in details',source:'https://jihaoliu.org/',location:'§2'}}})
+      if(view==='developers') return r.fulfill({json:{developers:[{handle:'Eleventh',state:'ci',pr:997}],page:2,pages:2,total:11}})
+      const matches=params.get('q') ? rows.slice(-1) : rows
+      const n=Number(params.get('page')||1)
+      const size=view==='list'?10:4
+      const board={maxima:{development:{...rows[0].reward,id:rows[0].id}},states:{ready:matches.length},counts:{ready:matches.length},published:13,total:matches.length,
+        column_size:4,list_size:10,page:n,pages:Math.ceil(matches.length/size)}
+      const progress=matches.slice((n-1)*size,n*size)
+      return r.fulfill({json:{project:'sample',title:{en:'Sample'},phase:'active',papers:[],repository:'example/example',
+        intervals:{development:180,review:900},prompt:'join',guide:'guide',board,progress}})
+    })
+  })
+  await page.locator('.project-card[href="#T000004"]').waitFor()
+  assert.equal(await page.locator('.project-card').count(),4)
+  assert.deepEqual(calls,['board'])
+  assert.match(await page.locator('.project-highlights').innerText(),/21 pts/)
+  assert.match(await page.locator('.project-card').first().innerText(),/Blocks 2/)
+  assert.match(await page.locator('.project-card').first().innerText(),/11 developers/)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await page.getByRole('button',{name:'Ready · Next page'}).click()
+  await page.locator('.project-card[href="#T000005"]').click()
+  await page.locator('dialog #T000005').waitFor()
+  assert.match(await page.locator('.project-dialog').textContent(),/Full text only in details/)
+  assert.match(await page.locator('.project-developers strong').innerText(),/Developers · 11$/)
+  assert.equal(await page.locator('.project-developers a').count(),10)
+  await page.getByRole('button',{name:'Developer list · Next page'}).click()
+  await page.locator('.project-developers').getByText('@Eleventh').waitFor()
+  await page.getByRole('button',{name:'Developer list · Previous page'}).click()
+  assert.equal(await page.locator('.project-developers a').count(),10)
+  assert.match(await page.locator('.project-dialog').innerText(),/goldbach-cli project claim sample T000005/)
+  assert.ok(await page.locator('.project-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth))
+  await page.keyboard.press('Escape')
+  await page.getByRole('button',{name:'List',exact:true}).click()
+  await page.locator('.project-rows .project-card[href="#T000010"]').waitFor()
+  assert.equal(await page.locator('.project-card').count(),10)
+  await page.getByRole('button',{name:'Task list · Next page'}).click()
+  await page.locator('.project-card[href="#T000011"]').waitFor()
+  await page.getByRole('searchbox',{name:'Search mathematical modules'}).fill('Extension12')
+  await page.locator('.project-card[href="#T000011"]').waitFor({state:'detached'})
+  await page.locator('.project-card[href="#T000013"]').waitFor()
+  assert.deepEqual(calls,['board','lane','task','developers','list','list','list'])
+  const sorted=page.waitForRequest(r=>r.url().includes('sort=points'))
+  await page.getByRole('combobox',{name:'Sort tasks'}).selectOption('points')
+  assert.equal(new URL((await sorted).url()).searchParams.get('page'),'1')
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
 })

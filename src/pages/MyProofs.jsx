@@ -1,12 +1,12 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
 import { Badge, CardExcerpt } from '../components/PaperBadge'
 import { ProofRankings, refreshProofRankings } from '../components/ProofRankings'
 import { rankingOwner } from '../js/proof-rankings.mjs'
-import { openReading } from '../features/desks/feedback'
+import { markReturn } from '../features/desks/feedback'
+import { openDialog } from '../js/origin.mjs'
 import { lang, tr } from '../js/config.mjs'
 import { deskPath } from '../js/routes.mjs'
 import { frontendData, safeLink } from '../js/frontend.mjs'
@@ -18,14 +18,12 @@ import {
   PAGE_SIZE,
   acceptedAt,
   excerptOf,
-  filterProofs,
   formatDate,
   formatDateTime,
   gradeInfo,
   hashStr,
   proofHref,
-  sortProofs,
-  statsOf,
+  statsFromPayload,
   tiers,
   titleOf,
 } from '../js/my-proofs.mjs'
@@ -82,15 +80,114 @@ function metaBox(label, value) {
   )
 }
 
-const ProofCard = memo(function ProofCard({ item, ownerHandle }) {
+function ProofDetailDialog({ item, ownerHandle, opener, onClose }) {
   const detail = useRef(null)
-  const [hasOpened, setHasOpened] = useState(false)
-  function openDetail(event) {
-    // Mount the formulas and frozen statement only on first use. showModal
-    // needs the real size and focus target before measuring the entrance.
-    if (!hasOpened) flushSync(() => setHasOpened(true))
-    openReading(event, detail)
+  useLayoutEffect(() => {
+    const dialog = detail.current
+    if (!dialog || dialog.open) return
+    opener?.focus?.({ preventScroll: true })
+    openDialog(dialog, opener)
+  }, [item, opener])
+  const info = gradeInfo(item.rarity)
+  const title = titleOf(item)
+  const sub = item.submission || {}
+  const proofLink = proofHref(item.file)
+  const deskLink = deskPath(item.desk) + '?lang=' + lang
+  const detailDate = formatDateTime(acceptedAt(item))
+  const gradeLabel = info.grade
+    ? info.grade + ' · ' + info.zh + (item.power != null ? ' · ' + tr('力量', 'Power') + ' ' + item.power : '')
+    : info.zh
+  const brief = []
+  if (item.brief?.zh) brief.push(item.brief.zh)
+  if (item.brief?.en && item.brief.en !== item.brief.zh) brief.push(item.brief.en)
+  function handleClose() {
+    if (opener?.isConnected && document.activeElement === opener) markReturn(opener)
+    onClose()
   }
+  return (
+    <dialog
+      ref={detail}
+      className="paper-detail"
+      data-grade={info.grade}
+      aria-label={title}
+      onClose={handleClose}
+    >
+      <form method="dialog">
+        <button>{tr('关闭', 'Close')} ×</button>
+      </form>
+      <h2>
+        <Formula>{title}</Formula>
+      </h2>
+      <p className="paper-authors">
+        @{ownerHandle} · {item.desk}
+      </p>
+      <div className="mp-detail-grid">
+        {metaBox(tr('题号', 'Task'), item.task_id)}
+        {metaBox(tr('研究台', 'Desk'), item.desk)}
+        {metaBox(tr('模块', 'Module'), item.module)}
+        {metaBox(tr('等级', 'Grade'), gradeLabel)}
+        {metaBox(tr('点值', 'Points'), item.points ? String(item.points) : item.points_awarded ? String(item.points_awarded) : '')}
+        {metaBox(tr('提交模型', 'Model'), sub.model ? sub.model + (sub.harness ? ' / ' + sub.harness : '') : '')}
+        {metaBox(tr('提交编号', 'Submission'), sub.id)}
+        {metaBox(tr('通过时间', 'Accepted'), detailDate)}
+        {metaBox(tr('路线 / 角色', 'Route / role'), [item.route_id, item.role].filter(Boolean).join(' / '))}
+        {metaBox(tr('来源文件', 'File'), item.file)}
+      </div>
+      {item.plain?.zh && (
+        <>
+          <h3>{tr('中文命题', 'Chinese statement')}</h3>
+          <Formula as="p" className="paper-summary" inline={false}>
+            {item.plain.zh}
+          </Formula>
+        </>
+      )}
+      {item.plain?.en && (
+        <>
+          <h3>{tr('英文命题', 'English statement')}</h3>
+          <Formula as="p" className="paper-summary" inline={false}>
+            {item.plain.en}
+          </Formula>
+        </>
+      )}
+      {brief.length > 0 && (
+        <>
+          <h3>{tr('证明要点', 'Proof highlights')}</h3>
+          {brief.map((text, index) => (
+            <Formula key={index} as="p" className="paper-summary" inline={false}>
+              {text}
+            </Formula>
+          ))}
+        </>
+      )}
+      {item.source && (
+        <>
+          <h3>{tr('来源与许可', 'Source and licence')}</h3>
+          <p className="paper-summary">{item.source}</p>
+        </>
+      )}
+      {item.statement && (
+        <>
+          <h3>{tr('LEAN 冻结命题', 'Frozen Lean statement')}</h3>
+          <pre className="mp-code">{item.statement}</pre>
+        </>
+      )}
+      <div className="paper-tools paper-links">
+        <a href={deskLink} target="_blank" rel="noreferrer">
+          {tr('研究台', 'Desk')} ↗
+        </a>
+        {proofLink && (
+          <a href={safeLink(proofLink) || proofLink} target="_blank" rel="noreferrer">
+            {tr('证明源码', 'Proof source')} ↗
+          </a>
+        )}
+        <CopyButton text={item.module || item.task_id} label={tr('复制模块名', 'Copy module')} />
+        <CopyButton text={item.task_id} label={tr('复制题号', 'Copy task ID')} />
+      </div>
+    </dialog>
+  )
+}
+
+const ProofCard = memo(function ProofCard({ item, ownerHandle, onOpen }) {
   const info = gradeInfo(item.rarity)
   const title = titleOf(item)
   const excerpt = excerptOf(item)
@@ -99,13 +196,6 @@ const ProofCard = memo(function ProofCard({ item, ownerHandle }) {
   const proofLink = proofHref(item.file)
   const deskLink = deskPath(item.desk) + '?lang=' + lang
   const model = sub.model ? ' · ' + tr('模型', 'Model') + ' ' + sub.model : ''
-  const detailDate = formatDateTime(acceptedAt(item))
-  const gradeLabel = info.grade
-    ? info.grade + ' · ' + info.zh + (item.power != null ? ' · ' + tr('力量', 'Power') + ' ' + item.power : '')
-    : info.zh
-  const brief = []
-  if (item.brief?.zh) brief.push(item.brief.zh)
-  if (item.brief?.en && item.brief.en !== item.brief.zh) brief.push(item.brief.en)
   return (
     <article className="paper-entry" data-grade={info.grade}>
       <div className="paper-tools paper-head">
@@ -119,7 +209,7 @@ const ProofCard = memo(function ProofCard({ item, ownerHandle }) {
         <time>{date}</time>
       </div>
       <h2>
-        <button type="button" className="mp-title-button" onClick={openDetail}>
+        <button type="button" className="mp-title-button" onClick={(e) => onOpen(item, e.currentTarget)}>
           <Formula>{title}</Formula>
         </button>
       </h2>
@@ -132,83 +222,10 @@ const ProofCard = memo(function ProofCard({ item, ownerHandle }) {
         className="paper-expand"
         type="button"
         aria-haspopup="dialog"
-        onClick={openDetail}
+        onClick={(e) => onOpen(item, e.currentTarget)}
       >
         {tr('展开详情', 'Details')}
       </button>
-      {hasOpened && <dialog ref={detail} className="paper-detail" data-grade={info.grade} aria-label={title}>
-        <form method="dialog">
-          <button>{tr('关闭', 'Close')} ×</button>
-        </form>
-        <h2>
-          <Formula>{title}</Formula>
-        </h2>
-        <p className="paper-authors">
-          @{ownerHandle} · {item.desk}
-        </p>
-        <div className="mp-detail-grid">
-          {metaBox(tr('题号', 'Task'), item.task_id)}
-          {metaBox(tr('研究台', 'Desk'), item.desk)}
-          {metaBox(tr('模块', 'Module'), item.module)}
-          {metaBox(tr('等级', 'Grade'), gradeLabel)}
-          {metaBox(tr('点值', 'Points'), item.points ? String(item.points) : item.points_awarded ? String(item.points_awarded) : '')}
-          {metaBox(tr('提交模型', 'Model'), sub.model ? sub.model + (sub.harness ? ' / ' + sub.harness : '') : '')}
-          {metaBox(tr('提交编号', 'Submission'), sub.id)}
-          {metaBox(tr('通过时间', 'Accepted'), detailDate)}
-          {metaBox(tr('路线 / 角色', 'Route / role'), [item.route_id, item.role].filter(Boolean).join(' / '))}
-          {metaBox(tr('来源文件', 'File'), item.file)}
-        </div>
-        {item.plain?.zh && (
-          <>
-            <h3>{tr('中文命题', 'Chinese statement')}</h3>
-            <Formula as="p" className="paper-summary" inline={false}>
-              {item.plain.zh}
-            </Formula>
-          </>
-        )}
-        {item.plain?.en && (
-          <>
-            <h3>{tr('英文命题', 'English statement')}</h3>
-            <Formula as="p" className="paper-summary" inline={false}>
-              {item.plain.en}
-            </Formula>
-          </>
-        )}
-        {brief.length > 0 && (
-          <>
-            <h3>{tr('证明要点', 'Proof highlights')}</h3>
-            {brief.map((text, index) => (
-              <Formula key={index} as="p" className="paper-summary" inline={false}>
-                {text}
-              </Formula>
-            ))}
-          </>
-        )}
-        {item.source && (
-          <>
-            <h3>{tr('来源与许可', 'Source and licence')}</h3>
-            <p className="paper-summary">{item.source}</p>
-          </>
-        )}
-        {item.statement && (
-          <>
-            <h3>{tr('LEAN 冻结命题', 'Frozen Lean statement')}</h3>
-            <pre className="mp-code">{item.statement}</pre>
-          </>
-        )}
-        <div className="paper-tools paper-links">
-          <a href={deskLink} target="_blank" rel="noreferrer">
-            {tr('研究台', 'Desk')} ↗
-          </a>
-          {proofLink && (
-            <a href={safeLink(proofLink) || proofLink} target="_blank" rel="noreferrer">
-              {tr('证明源码', 'Proof source')} ↗
-            </a>
-          )}
-          <CopyButton text={item.module || item.task_id} label={tr('复制模块名', 'Copy module')} />
-          <CopyButton text={item.task_id} label={tr('复制题号', 'Copy task ID')} />
-        </div>
-      </dialog>}
       <div className="paper-tools paper-links">
         <a href={deskLink} target="_blank" rel="noreferrer">
           {tr('研究台', 'Desk')} ↗
@@ -273,11 +290,33 @@ export default function MyProofs() {
   const [desk, setDesk] = useState('all')
   const [sort, setSort] = useState('recent')
   const [search, setSearch] = useState('')
+  const [serverSearch, setServerSearch] = useState('')
   const [page, setPage] = useState(0)
   const client = useQueryClient()
+  const [activeProof, setActiveProof] = useState(null)
+  const openProof = useCallback((item, opener) => setActiveProof({ item, opener }), [])
+  useEffect(() => {
+    const next = search.trim().slice(0, 200)
+    if (next === serverSearch) return
+    const timer = window.setTimeout(() => {
+      setServerSearch(next)
+      setPage(0)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [search, serverSearch])
   const query = useQuery({
-    queryKey: ['my-proofs', lang, handle],
-    queryFn: ({ signal }) => frontendData('my-proofs', handle ? { handle } : {}, signal),
+    queryKey: ['my-proofs', lang, handle, page, grade, desk, sort, serverSearch],
+    queryFn: ({ signal }) => {
+      const params = { page: String(page + 1), limit: String(PAGE_SIZE) }
+      if (handle) params.handle = handle
+      if (grade !== 'all') params.grade = grade === '' ? 'none' : grade
+      if (desk !== 'all') params.desk = desk
+      if (sort !== 'recent') params.sort = sort
+      if (serverSearch) params.q = serverSearch.slice(0, 200)
+      return frontendData('my-proofs', params, signal)
+    },
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey?.[2] === handle ? previousData : undefined,
     staleTime: 30000,
     gcTime: 60000,
     refetchOnWindowFocus: false,
@@ -288,7 +327,9 @@ export default function MyProofs() {
     setDesk('all')
     setSort('recent')
     setSearch('')
+    setServerSearch('')
     setPage(0)
+    setActiveProof(null)
   }, [handle])
   function applyHandle(raw) {
     const value = String(raw || '').trim().replace(/^@/, '')
@@ -321,21 +362,15 @@ export default function MyProofs() {
     if (owner) refreshProofRankings(client)
   }
   const items = data?.items || emptyItems
-  const stats = useMemo(() => statsOf(items), [items])
-  // Filtering preserves the stable order, so typing and paging don't need
-  // to sort the same records again. The filters still see the full statement.
-  const ordered = useMemo(() => sortProofs(items, sort), [items, sort])
-  const needle = search.trim().toLowerCase()
-  const filtered = useMemo(
-    () =>
-      grade === 'all' && desk === 'all' && !needle
-        ? ordered
-        : filterProofs(ordered, { grade, desk, query: needle }),
-    [ordered, grade, desk, needle],
-  )
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const current = Math.min(page, pages - 1)
-  const visible = filtered.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE)
+  const stats = useMemo(() => statsFromPayload(data, items), [data, items])
+  const pages = Math.max(1, data?.pages || 1)
+  const current = Math.max(0, (data?.page || page + 1) - 1)
+  const total = data?.total ?? items.length
+  const acceptedTotal = data?.accepted_count ?? total
+  const visible = items
+  useEffect(() => {
+    if (!query.isPlaceholderData && data?.page && data.page - 1 !== page) setPage(data.page - 1)
+  }, [query.isPlaceholderData, data?.page, page])
   const viewingPublic = data?.state === 'public'
   const waiting = data?.state === 'login' || data?.state === 'link'
   let subtitle = tr('正在读取已通过权威 Lean 核验的题目…', 'Loading accepted proofs…')
@@ -454,7 +489,7 @@ export default function MyProofs() {
             {owner && <ProofRankings key={data.state + ':' + owner} handle={owner} own={!viewingPublic} />}
             <div className="tier-bar" role="group" aria-label={tr('按等级筛选', 'Filter by grade')}>
               <button type="button" data-grade="all" aria-pressed={grade === 'all'} onClick={() => selectGrade('all')}>
-                {tr('全部', 'All')} <span className="mp-tb-count">{items.length}</span>
+                {tr('全部', 'All')} <span className="mp-tb-count">{stats.accepted}</span>
               </button>
               {GRADE_KEYS.filter((key) => stats.grades[key]).map((key) => (
                 <button
@@ -483,13 +518,11 @@ export default function MyProofs() {
             <div className="paper-tools paper-filter mp-filter">
               <input
                 type="search"
+                maxLength={200}
                 value={search}
                 placeholder={tr('搜索题目、模块、题号或研究台', 'Search title, module, task or desk')}
                 aria-label={tr('搜索题目', 'Search proofs')}
-                onChange={(e) => {
-                  setSearch(e.target.value)
-                  setPage(0)
-                }}
+                onChange={(e) => setSearch(e.target.value)}
               />
               <select
                 aria-label={tr('研究台', 'Desk')}
@@ -524,17 +557,22 @@ export default function MyProofs() {
               </select>
             </div>
             <p className="mp-count">
-              {filtered.length === items.length
-                ? tr('共 ' + items.length + ' 道已通过题目', items.length + (items.length === 1 ? ' accepted proof' : ' accepted proofs'))
+              {total === acceptedTotal
+                ? tr('共 ' + acceptedTotal + ' 道已通过题目', acceptedTotal + (acceptedTotal === 1 ? ' accepted proof' : ' accepted proofs'))
                 : tr(
-                    '显示 ' + filtered.length + ' / ' + items.length + ' 道已通过题目',
-                    'Showing ' + filtered.length + ' of ' + items.length + ' accepted proofs',
+                    '显示 ' + total + ' / ' + acceptedTotal + ' 道已通过题目',
+                    'Showing ' + total + ' of ' + acceptedTotal + ' accepted proofs',
                   )}
             </p>
             {visible.length ? (
               <div className="paper-grid mp-grid">
                 {visible.map((item) => (
-                  <ProofCard key={item.submission?.id || item.task_id} item={item} ownerHandle={data.handle} />
+                  <ProofCard
+                    key={item.submission?.id || item.task_id}
+                    item={item}
+                    ownerHandle={data.handle}
+                    onOpen={openProof}
+                  />
                 ))}
               </div>
             ) : (
@@ -543,7 +581,16 @@ export default function MyProofs() {
                 <span>{tr('试试清除搜索或切换筛选条件。', 'Try clearing the search or changing filters.')}</span>
               </div>
             )}
-            {filtered.length > PAGE_SIZE && (
+            {activeProof && (
+              <ProofDetailDialog
+                key={activeProof.item.submission?.id || activeProof.item.task_id}
+                item={activeProof.item}
+                ownerHandle={data.handle}
+                opener={activeProof.opener}
+                onClose={() => setActiveProof(null)}
+              />
+            )}
+            {pages > 1 && (
               <div className="paper-tools paper-pages mp-pages">
                 <button type="button" disabled={!current} onClick={() => movePage(current - 1)}>
                   {tr('上一页', 'Previous')}

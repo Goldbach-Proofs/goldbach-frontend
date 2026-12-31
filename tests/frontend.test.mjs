@@ -27,6 +27,8 @@ test('desk links preserve the requested lemma, language and graph state', () => 
   assert.deepEqual(routeFor('/problems/legendre/'), { page: 'desk', topic: 'legendre' })
   assert.equal(routeFor('/problems/legendre/api/task').page, 'missing')
   assert.equal(routeFor('/problems/').page, 'directory')
+  assert.deepEqual(routeFor('/problems/', '?project=liuxiv&lang=zh'), {page:'project', topic:'liuxiv'})
+  assert.equal(routeFor('/problems/', '?project=../bad').page, 'directory')
   assert.equal(routeFor('/ratings/').page, 'ratings')
   assert.equal(routeFor('/', '?view=ratings&lang=zh').page, 'ratings')
   assert.deepEqual(routeFor('/', '?view=my-proofs&lang=zh'), { page: 'my-proofs' })
@@ -183,6 +185,9 @@ test('both languages compare same-desk challenges and require proof reuse', () =
   }
   for (const { home, problem, guardAndCompliance } of Object.values(prompts)) {
     for (const text of [home, problem, guardAndCompliance]) {
+      assert.ok(text.includes('import ResearchSupport.DeltaGln.NativeMain'))
+      assert.ok(text.includes('https://ci.goldbach.tech/monitor/?tab=status'))
+      assert.match(text, /无 Mathlib|Mathlib-free/)
       assert.match(text, /纸面推演|on paper/)
       assert.match(text, /T → C/)
       assert.match(text, /编译命令和成功日志|compile command and a success log/)

@@ -6,9 +6,36 @@ import { staggerIn } from '../js/motion.mjs'
 import { useDebounced } from '../hooks'
 import { Failure, Loading } from './Common'
 
-function Donation({ item, labels }) {
+function DonationRank({ rank }) {
   return (
-    <li className={'entry' + (item.time ? '' : ' no-time')}>
+    <span className="donation-rank" aria-label={tr(`第 ${rank} 名`, `Rank ${rank}`)}>
+      {rank <= 3 && (
+        <svg viewBox="0 0 48 46" aria-hidden="true">
+          <path fill="var(--rim)" d="M3 9 15 16 24 3 33 16 45 9 39 33 24 44 9 33Z" />
+          <path fill="var(--metal)" d="M6 13 16 19 24 7 32 19 42 13 37 32 24 41 11 32Z" />
+          <path fill="#fff" opacity=".48" d="m6 13 10 6 8-12 8 12 10-6-2 8-30 7Z" />
+          <path fill="none" stroke="var(--rim)" strokeWidth="1.5" d="m12 32 12 7 12-7" />
+          <g fill="var(--metal)" stroke="var(--rim)">
+            <circle cx="3.5" cy="9" r="2.5" />
+            <circle cx="24" cy="3" r="2.5" />
+            <circle cx="44.5" cy="9" r="2.5" />
+          </g>
+        </svg>
+      )}
+      <span>{rank}</span>
+    </span>
+  )
+}
+
+function Donation({ item, labels }) {
+  const rank = item.amount != null && Number.isSafeInteger(item.rank) && item.rank > 0 ? item.rank : null
+  return (
+    <li
+      className={'entry' + (item.time ? '' : ' no-time')}
+      data-rank={rank}
+      data-award={rank && rank <= 10 ? (rank <= 3 ? 'crown' : 'badge') : undefined}
+    >
+      {rank && <DonationRank rank={rank} />}
       {item.time && <time>{item.time}</time>}
       <span className={'avatar' + (item.anonymous ? ' anon' : '')} aria-hidden="true">
         {item.initial}
@@ -91,7 +118,7 @@ function Panel({ tab, labels, active, turn }) {
           <div className="donations-empty">
             <strong>{last.empty_title}</strong>
             <p>
-              {last.empty_text} <Support labels={labels}>{labels.cta}</Support>
+              {last.empty_text} <Support labels={labels}>{tr('前往捐赠', 'Donate')}</Support>
             </p>
           </div>
         )}
@@ -119,7 +146,8 @@ function Panel({ tab, labels, active, turn }) {
 
 export function Donations({ labels, embedded = false }) {
   const Container = embedded ? 'div' : 'section'
-  const [{ tab, turn }, setTab] = useState({ tab: labels.tabs.all ? 'all' : 'today', turn: 0 })
+  const initialTab = labels.tabs.cumulative ? 'cumulative' : labels.tabs.all ? 'all' : 'today'
+  const [{ tab, turn }, setTab] = useState({ tab: initialTab, turn: 0 })
   const tabs = Object.keys(labels.tabs)
   return (
     <Container
@@ -129,7 +157,7 @@ export function Donations({ labels, embedded = false }) {
     >
       <div className="donations-head">
         <div>
-          {!embedded && <h2 id="donations-title">{tr('爱发电捐款榜', 'Afdian donations')}</h2>}
+          {!embedded && <h2 id="donations-title">{tr('爱发电捐赠榜', 'Afdian donations')}</h2>}
           <p className="donations-sub">
             {labels.sub}
             <span className="sep">/</span>
@@ -137,7 +165,7 @@ export function Donations({ labels, embedded = false }) {
           </p>
         </div>
         <Support className="donations-cta" labels={labels}>
-          <span>{labels.cta}</span>
+          <span>{tr('前往捐赠', 'Donate')}</span>
           <span className="arrow" aria-hidden="true">
             ↗
           </span>

@@ -34,6 +34,16 @@ class EntryTests(unittest.TestCase):
         self.catalogues = {lang: {'items': [dict(slug='twin-primes', title='A & <B>')]}
                            for lang in ('zh', 'en')}
 
+    def test_papers_entry(self):
+        shell = self.data['index'].replace('<div id="root"></div>',
+                                           '<body><div id="root"><noscript>Enable JS</noscript></div></body>')
+        for lang, path in [('en', '/en/papers'), ('zh', '/papers')]:
+            page = entry.papers_entry(shell, lang)
+            self.assertIn(f'virtual="/research/entry-{lang}"', page)
+            self.assertIn(f'rel="canonical" href="https://www.goldbach.tech{path}"', page)
+            self.assertNotIn('Enable JS', page)
+            self.assertIn('<div id="root"></div>', page)
+
     def test_pages_version_the_bootstrap_and_only_rewrite_public_assets(self):
         pages = dict(entry.pages(self.data, self.catalogues))
         self.assertEqual(len(pages), 14)
@@ -293,6 +303,32 @@ class EntryTests(unittest.TestCase):
             for slug in ('new', 'twin-primes'):
                 read.assert_any_call(f'/problems/{slug}/?lang={lang}', 'text/html')
 
+    def test_catalogue_audit_retries_only_the_timed_out_entry(self):
+        self.activate(Mock())
+        calls = []
+
+        def flaky(path, mime):
+            calls.append(path)
+            if path == '/problems/twin-primes/?lang=en' and calls.count(path) == 1:
+                raise TimeoutError()
+            return self.public_read(path, mime)
+
+        with patch.object(entry, 'read', side_effect=flaky), patch.object(entry.time, 'sleep'):
+            entry.check_public_desks(self.data)
+        self.assertEqual(calls.count('/problems/twin-primes/?lang=en'), 2)
+        self.assertEqual(calls.count('/problems/twin-primes/?lang=zh'), 1)
+
+    def test_catalogue_audit_fails_closed_after_retries_or_wrong_content(self):
+        item = ('/problems/sample/?lang=zh', b'checked')
+        with patch.object(entry, 'read', side_effect=TimeoutError()) as read, patch.object(entry.time, 'sleep'):
+            with self.assertRaises(TimeoutError):
+                entry.check_public_entry(item)
+            self.assertEqual(read.call_count, 3)
+        with patch.object(entry, 'read', return_value=b'legacy') as read:
+            with self.assertRaisesRegex(ValueError, 'Wrong catalogue content'):
+                entry.check_public_entry(item)
+            self.assertEqual(read.call_count, 1)
+
     def test_live_ci_rejects_legacy_on_new_desk_even_with_same_revision(self):
         for lang in ('zh', 'en'):
             self.catalogues[lang]['items'].append(dict(slug='new', title='New ' + lang))
@@ -318,3 +354,34 @@ class EntryTests(unittest.TestCase):
                         entry.check_catalogue({path: None})
                 else:
                     entry.check_catalogue({path: None})
+
+    def test_nginx_entry_enables_frontend_gate_and_strips_fallback_proxies(self):
+        conf = (Path(__file__).resolve().parent / 'nginx-entry.inc').read_text(encoding='utf-8')
+        blocks = {}
+        header = None
+        depth = 0
+        lines = []
+        for raw_line in conf.splitlines():
+            stripped = raw_line.strip()
+            if header is None:
+                if stripped.startswith('location ') and stripped.endswith('{'):
+                    header = stripped[:-1].strip()
+                    depth = raw_line.count('{') - raw_line.count('}')
+                    lines = []
+            else:
+                depth += raw_line.count('{') - raw_line.count('}')
+                if depth <= 0:
+                    blocks[header] = '\n'.join(lines)
+                    header = None
+                else:
+                    lines.append(stripped)
+        self.assertIsNone(header)
+        gate_block = blocks['location = /_gb_frontend_document']
+        self.assertIn('proxy_set_header X-Goldbach-Frontend-Gate 1;', gate_block)
+        for fallback in ('location @gb_frontend_old', 'location ~ ^/research/entry-(zh|en)$'):
+            body = blocks[fallback]
+            self.assertIn('proxy_set_header X-Goldbach-Frontend-Gate "";', body)
+            self.assertNotIn('proxy_set_header X-Goldbach-Frontend-Gate 1;', body)
+        for name, body in blocks.items():
+            if 'proxy_pass ' in body:
+                self.assertIn('proxy_set_header X-Goldbach-Frontend-Gate ', body, msg=name)

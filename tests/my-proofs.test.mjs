@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import {
   GRADE_KEYS,
   HANDLE_RE,
+  PAGE_SIZE,
   filterProofs,
   gradeInfo,
   proofHref,
   sortProofs,
+  statsFromPayload,
   statsOf,
   tiers,
 } from '../src/js/my-proofs.mjs'
@@ -84,6 +86,21 @@ test('statistics count accepted proofs, desks, points and highest grade', () => 
   assert.deepEqual(stats.grades, { SSR: 1, EX: 1, '': 1 })
   assert.deepEqual(stats.deskCounts, { goldbach: 2, bsd: 1 })
   assert.equal(statsOf([]).highest, '')
+})
+
+test('server pagination payload supplies global stats and defaults to 36 per page', () => {
+  assert.equal(PAGE_SIZE, 36)
+  const stats = statsFromPayload({
+    stats: {
+      accepted: 5, desks: 2, points: 15, highest: 'UR',
+      grades: { R: 2, UR: 1 }, desk_counts: { goldbach: 3, bsd: 2 },
+    },
+  }, [proof()])
+  assert.deepEqual(stats, {
+    accepted: 5, desks: 2, points: 15, highest: 'UR',
+    grades: { R: 2, UR: 1 }, deskCounts: { goldbach: 3, bsd: 2 },
+  })
+  assert.equal(statsFromPayload(null, [proof()]).accepted, 1)
 })
 
 test('proof links encode each path segment and handles follow GitHub rules', () => {

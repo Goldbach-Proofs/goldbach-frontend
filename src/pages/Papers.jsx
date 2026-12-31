@@ -771,7 +771,8 @@ function Settings() {
 // management query for metadata, including when a signed-in admin visits.
 const ResearchMetadata = memo(function ResearchMetadata({ papers }) {
   const origin = 'https://www.goldbach.tech'
-  const canonical = origin + publicPage
+  if (document.querySelector('script[data-papers-index]')) return null
+  const canonical = origin + (lang === 'en' ? '/en/papers' : '/papers')
   const metadata = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
@@ -785,7 +786,7 @@ const ResearchMetadata = memo(function ResearchMetadata({ papers }) {
         '@type': 'ListItem',
         position: i + 1,
         item: {
-          '@type': p.source === 'github' ? 'CreativeWork' : 'ScholarlyArticle',
+          '@type': p.source === 'github' ? 'SoftwareSourceCode' : ['arxiv', 'hexagon'].includes(p.source) ? 'ScholarlyArticle' : 'CreativeWork',
           name: p.title,
           url: origin + paperPath(p.id),
           author: p.authors.map((name) => ({ '@type': 'Thing', name })),
@@ -800,7 +801,7 @@ const ResearchMetadata = memo(function ResearchMetadata({ papers }) {
     <>
       <link rel="canonical" href={canonical} />
       {['zh', 'en'].map((code) => (
-        <link key={code} rel="alternate" hrefLang={code} href={origin + '/?view=papers&lang=' + code} />
+        <link key={code} rel="alternate" hrefLang={code} href={origin + (code === 'en' ? '/en/papers' : '/papers')} />
       ))}
       <link rel="alternate" type="application/json" href="/research/index.json" />
       <link rel="alternate" type="text/plain" href="/llms-full.txt" />

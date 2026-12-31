@@ -1,7 +1,7 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import { allowAutoRead, fetchPublicJson, nextPoll } from './http.mjs'
 import { mergeOverview } from '../js/overview.mjs'
-import { lang, topic, OVERVIEW_MIN_INTERVAL } from '../js/config.mjs'
+import { deskApiBase, lang, topic, OVERVIEW_MIN_INTERVAL } from '../js/config.mjs'
 
 export interface Overview {
   counts: { published: number; attempts: number; accepted: number; open: number }
@@ -35,7 +35,7 @@ export function overviewQuery(client: QueryClient) {
       const params = new URLSearchParams({ lang })
       const known = previous?.tracks_revision || previous?.catalogue_revision
       if (known) params.set('known_tracks', known)
-      const next = await fetchPublicJson('api/overview?' + params, signal)
+      const next = await fetchPublicJson(deskApiBase + 'api/overview?' + params, signal)
       return mergeOverview(previous, next)
     },
     refetchInterval: (query) => nextPoll(query.state.error, 120000),

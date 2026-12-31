@@ -17,6 +17,7 @@ import './css/site.css'
 
 const pages = {
   desk: () => (route.topic ? import('./pages/Desk') : import('./pages/Workspace')),
+  project: () => import('./pages/ProjectDesk'),
   directory: () => import('./pages/Directory'),
   ratings: () => import('./pages/Ratings'),
   papers: () => import('./pages/Papers'),
@@ -70,7 +71,12 @@ function DirectoryEntry() {
   return <PageLoader site={site} problems={problems} />
 }
 
-const Entry = route.page === 'desk' ? DeskEntry : route.page === 'directory' ? DirectoryEntry : PageLoader
+const Entry =
+  route.page === 'desk' || route.page === 'project'
+    ? DeskEntry
+    : route.page === 'directory'
+      ? DirectoryEntry
+      : PageLoader
 
 function PageUnavailable() {
   const title = tr('页面暂时无法加载', 'Page unavailable')

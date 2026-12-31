@@ -24,6 +24,7 @@ import { Wall } from '../components/OrganizationWall'
 import proveLogo from '../components/prove2me.svg?no-inline'
 import atlasLogo from '../components/jiayu-atlas.svg?no-inline'
 import lean4humanLogo from '../components/lean4human.svg?no-inline'
+import shoalLogo from '../components/shoal.svg?no-inline'
 import { CommunityEntrance } from '../features/desks/CommunityEntrance'
 import { Failure, Loading } from '../components/Common'
 import { ModuleBoundary } from '../components/ModuleBoundary'
@@ -559,6 +560,10 @@ function FriendLinks() {
         <img src={lean4humanLogo} width="36" height="36" alt="" loading="lazy" />
         Lean4Human <ArrowUpRight size={16} aria-hidden />
       </a>
+      <a href="https://shoal.club/" target="_blank" rel="noopener noreferrer">
+        <img src={shoalLogo} width="36" height="36" alt="" loading="lazy" />
+        Shoal AI <ArrowUpRight size={16} aria-hidden />
+      </a>
     </nav>
   )
 }
@@ -665,8 +670,8 @@ export default function Workspace({ site, desk }) {
       : pages[section].label + tr(' · 哥德巴赫研究台', ' · Goldbach Research'),
     profile.question ||
       tr(
-        '每个不小于 4 的偶数，都是两个素数之和吗？',
-        'Is every even integer of at least 4 a sum of two primes?',
+        '每个大于 2 的偶数，是否都可以拆成两个素数的和吗？',
+        'Is every even > 2 a sum of two primes?',
       ),
   )
   return (

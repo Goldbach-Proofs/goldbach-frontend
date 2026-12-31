@@ -174,13 +174,22 @@ export function useSectionFocus(section, hash) {
       const main = document.getElementById('main')
       const locate = () => {
         const node = document.getElementById(target)
-        if (!node || !main.querySelector('.prelude') || !main.querySelector('.home-boards .rankings')) return
+        if (
+          !node ||
+          main.querySelector('.prelude-pending, .prelude:not([data-fitted])') ||
+          !node.querySelector('.home-board-toggle[aria-expanded="true"]')
+        )
+          return
         observer.disconnect()
         node.scrollIntoView({ behavior: 'instant', block: 'start' })
         markHeading(node)
       }
       const observer = new MutationObserver(locate)
-      observer.observe(main, { childList: true, subtree: true })
+      observer.observe(main, {
+        childList: true,
+        subtree: true,
+        attributeFilter: ['aria-expanded', 'data-fitted'],
+      })
       locate()
       return () => observer.disconnect()
     }

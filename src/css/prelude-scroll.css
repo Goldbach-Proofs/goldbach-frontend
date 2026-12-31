@@ -1,0 +1,65 @@
+/* Keep the wheel and touch gesture on the document, including over a long
+   article. The stage remains the size-query container for its typography. */
+.prelude .prelude-scene > :is(.history-frame, .reportage, .verification-story) {
+  bottom: auto;
+  min-height: 100%;
+  overflow: visible;
+}
+
+/* Keep the English explanation comfortable alongside the portrait without
+   dropping the scroll track on a typical portrait phone. */
+@container (max-width: 760px) and (min-height: 571px) {
+  html:lang(en) .prelude .verification-story {
+    font-size: clamp(0.875rem, 2.12cqh, 1rem);
+  }
+}
+
+/* If a translation or larger type no longer fits, use the short-screen
+   chapter controls and give the selected article its full document height.
+   Extra space goes above the stage, like the opening photograph on phones. */
+.prelude[data-long-read] {
+  --travel: 0px;
+}
+.prelude[data-long-read] .prelude-viewport {
+  position: relative;
+  top: 0;
+}
+.prelude[data-long-read] .prelude-viewport:not([data-chapter='0']) {
+  --intro-space: var(--chapter-extra, 0px);
+}
+.prelude[data-long-read] .prelude-scene > article {
+  top: calc(-1 * var(--intro-space));
+}
+.prelude[data-long-read] .scroll-hint {
+  display: none;
+}
+
+/* Allow for the 34 rem stage minimum and the masthead above it. */
+@media (max-height: 38rem) {
+  .prelude:not([data-long-read]) {
+    --travel: 0px;
+  }
+  .prelude .prelude-viewport {
+    position: relative;
+    top: 0;
+  }
+  .prelude:not([data-long-read]) .prelude-viewport:not([data-chapter='0']) {
+    --intro-space: 0px;
+  }
+  .prelude .scroll-hint {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (height > 38rem) {
+  .prelude:not([data-long-read]) {
+    --travel: clamp(820px, 145svh, 1540px);
+  }
+  .prelude[data-still='false'] :is(.history-script, .reportage-copy, .verification-copy) {
+    translate: 0 var(--reading-offset, 0px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (height > 38rem) and (max-width: 760px) {
+  .prelude:not([data-long-read]) {
+    --travel: clamp(760px, 125svh, 1120px);
+  }
+}

@@ -1,5 +1,5 @@
 import { bindPromptCopy, setTrackEndpoint, trackAnalytics, trackEvent } from './dom.mjs'
-import { motionOK, placePill } from './motion.mjs'
+import { motionOK, placePills } from './motion.mjs'
 import { openDialog } from './origin.mjs'
 
 export function initStageDialogs() {
@@ -97,23 +97,22 @@ export function initDesktopChrome(clearFocus) {
   const masthead = document.querySelector('.masthead')
   const rootStyle = document.documentElement.style
   if (masthead) {
-    const syncHeight = () => rootStyle.setProperty('--masthead-h', masthead.offsetHeight + 'px')
+    const syncHeight = () => {
+      const height = masthead.offsetHeight + 'px'
+      if (rootStyle.getPropertyValue('--masthead-h') !== height) rootStyle.setProperty('--masthead-h', height)
+    }
     syncHeight()
     if (typeof ResizeObserver === 'function') new ResizeObserver(syncHeight).observe(masthead)
   }
-  const groups = () => document.querySelectorAll('.rankings-modes')
-  const placeAll = () => groups().forEach(placePill)
-  document.addEventListener('click', (event) => {
-    const group = event.target.closest?.('.rankings-modes')
-    if (group) requestAnimationFrame(() => placePill(group))
-  })
+  // Switch positions its pill in a layout effect on mount and selection changes.
+  // Only geometry changes need a document-wide pass, including late-mounted boards.
+  const placeAll = () => placePills(document.querySelectorAll('.rankings-modes'))
   let resizeTimer = 0
   window.addEventListener('resize', () => {
     window.clearTimeout(resizeTimer)
     resizeTimer = window.setTimeout(placeAll, 120)
   })
-  placeAll()
-  document.fonts?.ready.then(placeAll)
+  if (document.fonts?.status === 'loading') document.fonts.ready.then(placeAll)
 
   // Dialogs can mount after navigation.
   document.addEventListener('click', (event) => {
@@ -208,18 +207,18 @@ export function initDesktopChrome(clearFocus) {
     (entries) => {
       for (const entry of entries)
         entry.isIntersecting ? inBand.add(entry.target) : inBand.delete(entry.target)
-      let current =
+      const current =
         spied.find(([, sections]) => sections.some((s) => inBand.has(s) && location.hash === '#' + s.id)) ||
         spied.find(([, sections]) => sections.some((s) => inBand.has(s)))
       if (!current) {
-        const firstTop = Math.min(
-          ...spied.flatMap(([, sections]) => sections.map((s) => s.getBoundingClientRect().top)),
-        )
-        if (firstTop <= window.innerHeight * 0.4) return
+        const threshold = window.innerHeight * 0.4
+        if (spied.some(([, sections]) => sections.some((s) => s.getBoundingClientRect().top <= threshold)))
+          return
       }
       for (const [link] of spied) {
-        if (current && link === current[0]) link.setAttribute('aria-current', 'location')
-        else link.removeAttribute('aria-current')
+        if (link === current?.[0]) {
+          if (link.getAttribute('aria-current') !== 'location') link.setAttribute('aria-current', 'location')
+        } else if (link.hasAttribute('aria-current')) link.removeAttribute('aria-current')
       }
     },
     { rootMargin: '-38% 0px -58% 0px' },

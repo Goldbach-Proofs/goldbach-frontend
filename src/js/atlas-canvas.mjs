@@ -10,30 +10,32 @@ const tau = 2 * Math.PI
 
 // Read the CSS palette only when mounting or switching themes. The canvas
 // keeps its own raster caches, so a CSS change alone cannot recolour a frame.
-function atlasPalette(canvas) {
+function atlasPalette(canvas, dark) {
   const style = getComputedStyle(canvas)
   const color = (name) => style.getPropertyValue(name).trim()
-  const dark = canvas.closest('.atlas').dataset.sky === 'night'
   return {
     dark,
     proved: color('--map-proved'),
     rest: color('--map-rest'),
     external: color('--map-external'),
-    upstream: dark ? '#76dbff' : '#176589',
-    downstream: dark ? '#ffc575' : '#98500a',
-    ink: dark ? '#f6f9ee' : '#193d32',
-    paper: dark ? '#082923' : '#fffdf6',
-    focus: dark ? '#fff1bc' : '#974706',
-    glow: dark ? '#ffcf73' : '#d19139',
-    wash: dark ? '#031714' : '#fffdf6',
-    edge: dark ? '#8ecbb8' : '#558676',
-    sector: dark ? '#5bcba6' : '#3c9272',
-    route: dark ? '#4ee1ac' : '#85bfa5',
-    isolatedSize: dark ? 0.88 : 0.93,
-    isolatedOpacity: dark ? 0.7 : 0.78,
-    stream: dark
-      ? { proved: '#52eac7', rest: '#ffd179', upstream: '#70dbff', downstream: '#ffc160' }
-      : { proved: '#109e86', rest: '#ce8729', upstream: '#2999ca', downstream: '#e49929' },
+    upstream: color('--upstream'),
+    downstream: color('--downstream'),
+    ink: color('--map-label-ink'),
+    paper: color('--map-paper'),
+    focus: color('--map-focus'),
+    glow: color('--map-halo'),
+    wash: color('--map-wash'),
+    edge: color('--map-edge'),
+    sector: color('--map-sector'),
+    route: color('--map-route'),
+    isolatedSize: dark ? 0.88 : 1,
+    isolatedOpacity: dark ? 0.7 : 0.9,
+    stream: {
+      proved: color('--map-stream-proved'),
+      rest: color('--map-stream-rest'),
+      upstream: color('--map-stream-upstream'),
+      downstream: color('--map-stream-downstream'),
+    },
   }
 }
 
@@ -261,13 +263,14 @@ function paint(ctx, layout, camera, view, colors, previewScale = 0, plain = null
     if (emphasis.length) traceLinks(ctx, emphasis, k, colors, false)
   }
   let starRadius = 0
+  const sizeScale = scale ** 0.78
   for (const n of graph.nodes) {
     if (!inView(n) || (view.linkedOnly && !n.linked)) continue
     const on = (!active || active.has(n)) && (!highlight || n.field === highlight)
     if (!on && faint) continue
     const color = colors[n.state]
     const isolated = !active && !n.linked && scale < 2
-    const r = Math.min(5.8, n.size * scale ** 0.78 * (isolated ? colors.isolatedSize : 1)) / scale
+    const r = Math.min(5.8, n.size * sizeScale * (isolated ? colors.isolatedSize : 1)) / scale
     let radius = active && on && active.size < 160 ? Math.max(r, (focus ? 2.7 : 2.25) / scale) : r
     const goal = n === graph.goal && on
     if (goal) {
@@ -584,8 +587,48 @@ function glow(ctx, x, y, radius, color, alpha) {
   ctx.drawImage(glows.get(color), x - radius, y - radius, radius * 2, radius * 2)
 }
 
-// The control point is offset perpendicular to the chord. Projecting the
-// gradient onto that chord gives the exact Bézier parameter, even on bends.
+const fadeEnd = 0.72
+
+// Prepare only the sampled streams, once per stationary view. A quadratic
+// stays inside the hull of its endpoints and control point. Allow for the
+// largest glow (12 CSS pixels), the stroke and antialiasing at the edges.
+export function motionPaths(paths, { width, height }, { k, x, y }, highlight) {
+  const pad = 16
+  const left = (-pad - x) / k,
+    right = (width + pad - x) / k
+  const top = (-pad - y) / k,
+    bottom = (height + pad - y) / k
+  const visible = []
+  for (let i = 0; i < paths.length; i++) {
+    const { link, tone } = paths[i]
+    const { a, b, length } = link
+    if (
+      Math.max(a.x, b.x, link.x) < left ||
+      Math.min(a.x, b.x, link.x) > right ||
+      Math.max(a.y, b.y, link.y) < top ||
+      Math.min(a.y, b.y, link.y) > bottom
+    )
+      continue
+    const dx = b.x - a.x,
+      dy = b.y - a.y
+    const pixels = length * k
+    const span = Math.min(0.43, (highlight ? 145 : 120) / pixels)
+    const period = ((highlight ? 2600 : 4000) + pixels * 4) / MAP_FLOW_SPEED
+    // The bend is perpendicular to the chord. Project the viewport onto
+    // that axis to bound the visible parameter interval, even on bends.
+    const center = ((width / 2 - x - k * a.x) * dx + (height / 2 - y - k * a.y) * dy) / length
+    const half = (width * Math.abs(dx) + height * Math.abs(dy)) / (2 * length)
+    // The band starts at t - span and fades fully at t + (2 * fadeEnd - 1) * span.
+    const from = (Math.max(0, center - half) - pad) / pixels - (2 * fadeEnd - 1) * span
+    const to = (Math.min(pixels, center + half) + pad) / pixels + span
+    const path = new Path2D()
+    curve(path, link)
+    // Preserve the original phase even when earlier paths are off screen.
+    visible.push({ link, tone, dx, dy, span, period, from, to, path, phase: i * 0.61803 })
+  }
+  return visible
+}
+
 function paintMotion(ctx, layout, paths, camera, time, highlight, labels, colors, starRadius) {
   const { width, height } = layout
   const { k, x, y } = camera
@@ -599,38 +642,31 @@ function paintMotion(ctx, layout, paths, camera, time, highlight, labels, colors
     for (const box of labels) ctx.rect((box.x - x) / k, (box.y - y - 15) / k, box.w / k, 30 / k)
     ctx.clip('evenodd')
   }
-  paths.forEach(({ link, tone }, i) => {
-    const { a, b, length } = link
-    const dx = b.x - a.x,
-      dy = b.y - a.y
-    const span = Math.min(0.43, (highlight ? 145 : 120) / (length * k))
-    const period = ((highlight ? 2600 : 4000) + length * k * 4) / MAP_FLOW_SPEED
-    const t = ((time / period + i * 0.61803) % 1) * (1 + 2 * span) - span
-    const band = () =>
-      ctx.createLinearGradient(
-        a.x + (t - span) * dx,
-        a.y + (t - span) * dy,
-        a.x + (t + span) * dx,
-        a.y + (t + span) * dy,
-      )
-    const gradient = band()
+  for (const { link, tone, dx, dy, span, period, from, to, path, phase } of paths) {
+    const t = ((time / period + phase) % 1) * (1 + 2 * span) - span
+    if (t < from || t > to) continue
+    const { a, b } = link
+    const gradient = ctx.createLinearGradient(
+      a.x + (t - span) * dx,
+      a.y + (t - span) * dy,
+      a.x + (t + span) * dx,
+      a.y + (t + span) * dy,
+    )
     const hue = colors.stream[tone]
     gradient.addColorStop(0, hue + '00')
     gradient.addColorStop(0.24, hue + '44')
     gradient.addColorStop(0.45, hue + 'cc')
     gradient.addColorStop(0.5, colors.dark ? '#f0fff9' : hue)
     gradient.addColorStop(0.58, hue + '52')
-    gradient.addColorStop(0.72, hue + '00')
+    gradient.addColorStop(fadeEnd, hue + '00')
     gradient.addColorStop(1, hue + '00')
-    ctx.beginPath()
-    curve(ctx, link)
     ctx.strokeStyle = gradient
     ctx.lineWidth = (highlight ? 5 : 3.5) / k
     ctx.globalAlpha = colors.dark ? 0.16 : 0.12
-    ctx.stroke()
+    ctx.stroke(path)
     ctx.lineWidth = (highlight ? 1.7 : 1.2) / k
     ctx.globalAlpha = highlight ? 1 : 0.85
-    ctx.stroke()
+    ctx.stroke(path)
     // A light follows the actual curved dependency, not the straight chord.
     if (t > 0 && t < 1) {
       const v = 1 - t
@@ -644,7 +680,7 @@ function paintMotion(ctx, layout, paths, camera, time, highlight, labels, colors
       ctx.arc(px, py, (highlight ? 2.1 : 1.55) / k, 0, tau)
       ctx.fill()
     }
-  })
+  }
   if (starRadius) {
     const goal = layout.graph.goal
     const pulse = (0.5 - 0.5 * Math.cos((tau * time) / 2400)) ** 2
@@ -716,7 +752,7 @@ export function mountAtlas(
   // The shade has no fine detail. Repaint it at the plain screen resolution.
   const lensLayer = context(lens, 1)
   const surface = select(canvas)
-  let colors = atlasPalette(canvas)
+  let colors = atlasPalette(canvas, initial.night)
   let camera = restoreCamera(layout, initial.fit, saved),
     destination,
     view = initial,
@@ -732,13 +768,15 @@ export function mountAtlas(
     leaveTimer,
     behind = null,
     labels = [],
-    previewLights = []
+    previewLights = [],
+    preparedLights
   function tick(now) {
     if (due(now)) {
+      preparedLights ??= motionPaths(pointed ? previewLights : lights, layout, camera, !!pointed)
       paintMotion(
         fx,
         layout,
-        pointed ? previewLights : lights,
+        preparedLights,
         camera,
         now,
         pointed,
@@ -750,6 +788,7 @@ export function mountAtlas(
     frame = requestAnimationFrame(tick)
   }
   function syncLights() {
+    preparedLights = null
     if (frame != null) {
       cancelAnimationFrame(frame)
       frame = null
@@ -1099,12 +1138,6 @@ export function mountAtlas(
     paintLens(lensLayer, layout, seen, colors)
     draw()
   }
-  const themeObserver = new MutationObserver(() => {
-    colors = atlasPalette(canvas)
-    repaint()
-  })
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-  themeObserver.observe(canvas.closest('.atlas'), { attributes: true, attributeFilter: ['data-sky'] })
 
   function fly(target) {
     surface.interrupt()
@@ -1121,9 +1154,7 @@ export function mountAtlas(
       ((event.clientY - box.top) * height) / box.height,
     ]
   }
-  function pick(event, hover = false) {
-    const [u, v] = eventPoint(event)
-    const [x, y] = camera.invert([u, v])
+  function pick(event, [x, y], hover = false) {
     const radius =
       (event.pointerType === 'touch'
         ? 18
@@ -1136,12 +1167,16 @@ export function mountAtlas(
     // A pointer may come to rest before the map does. It counts once that stops.
     waiting = moving ? e : null
     if (moving || e.pointerType === 'touch' || e.buttons) return
-    const n = pick(e, true)
-    canvas.style.cursor = n ? 'pointer' : 'grab'
+    // A miss still needs the local disk. Share the one layout read and
+    // inverse transform with the node hit test, before writing any styles.
+    const point = camera.invert(eventPoint(e))
+    const n = pick(e, point, true)
+    const shape = n ? 'pointer' : 'grab'
+    if (canvas.style.cursor !== shape) canvas.style.cursor = shape
     // Keep neighbours clickable without covering the pinned paths or search results.
     if (view.focus || view.searching) return
     if (!n) {
-      leaveSoon(groupAt(...camera.invert(eventPoint(e))))
+      leaveSoon(groupAt(...point))
       return
     }
     // Small movements over the same lemma must not restart the timer.
@@ -1171,7 +1206,7 @@ export function mountAtlas(
       if (e.defaultPrevented || moving) return
       // Give double-click precedence over picking a dot in a dense region.
       clearTimeout(pendingClick)
-      const n = pick(e)
+      const n = pick(e, camera.invert(eventPoint(e)))
       if (n && n !== view.focus?.node && view.motion) placeCursor(n, true)
       pendingClick = setTimeout(
         () => {
@@ -1207,11 +1242,20 @@ export function mountAtlas(
           for (const run of layer?.getAnimations() ?? []) run.cancel()
         veil.hidden = true
       }
-      if (previous.level !== next.level && setBudget(next.level)) {
+      const recolor = previous.night !== next.night
+      const resized = previous.level !== next.level && setBudget(next.level)
+      if (recolor) {
+        // The disappearing layer alone contains a frozen copy of the old
+        // palette. Leave the active hover, camera and running gestures alone.
+        fading?.cancel()
+        veil.hidden = true
+        colors = atlasPalette(canvas, next.night)
+      }
+      if (resized) {
         plain = null
         if (buffer) buffer = context(preview)
-        repaint()
       }
+      if (resized || recolor) repaint()
       const selectionChanged = previous.matches !== next.matches || previous.focus !== next.focus
       // Typing only repaints the map once it pauses.
       const typing = next.searching && selectionChanged
@@ -1278,7 +1322,6 @@ export function mountAtlas(
       fly(constrainCamera(layout, null, cameraAt(x, y, k, width / 2, height / 2)))
     },
     destroy() {
-      themeObserver.disconnect()
       intents.abort()
       placeCursor(null)
       clearTimeout(hoverTimer)

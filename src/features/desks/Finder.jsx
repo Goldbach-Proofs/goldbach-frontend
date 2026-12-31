@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CornerDownLeft, FileText, Search } from 'lucide-react'
 import { lang, topic, tr } from '../../js/config.mjs'
 import { taskHref } from '../../js/dom.mjs'
@@ -8,35 +8,24 @@ import { useDebounced, useTaskPage } from '../../hooks'
 import { useGrowth } from './feedback'
 import { libraryHash } from './workspace.mjs'
 
-export function Finder({ pages, root, activePanel = true, pageOnly = false }) {
-  const [input, setInput] = useState('')
-  const [cursor, setCursor] = useState(0)
-  const list = useRef(null)
-  const term = input.trim()
-  const q = useDebounced(term, 260)
-  const lookup = useTaskPage(
-    { q, state: 'all', page: 1 },
-    !pageOnly && activePanel && Boolean(q) && q === term,
-  )
-  const searching = !pageOnly && term && (q !== term || lookup.isPending)
+function choices(pages, root, pageOnly, term, gaps) {
+  const lower = term.toLowerCase()
   const views = term
     ? Object.values(pages)
-        .filter((page) => page.terms.includes(term.toLowerCase()))
+        .filter((page) => page.terms.includes(lower))
         .slice(0, 4)
     : ['library', 'lemmas', 'status', 'join', 'groups', 'records'].map((key) => pages[key])
   const entries = views.map((view) => ({ ...view, sub: view.hint }))
   if (term) {
-    if (!pageOnly && !searching) {
-      for (const item of lookup.data?.gaps.slice(0, 6) ?? []) {
-        entries.push({
-          id: item.id,
-          label: localize(item.plain_statement, lang) || item.id,
-          sub: item.id,
-          status: gapStatus(item).label,
-          task: true,
-          href: topic ? taskHref(item.id) : root + libraryHash({ q, lemma: item.id }),
-        })
-      }
+    for (const item of gaps?.slice(0, 6) ?? []) {
+      entries.push({
+        id: item.id,
+        label: localize(item.plain_statement, lang) || item.id,
+        sub: item.id,
+        status: gapStatus(item).label,
+        task: true,
+        href: topic ? taskHref(item.id) : root + libraryHash({ q: term, lemma: item.id }),
+      })
     }
     entries.push({
       id: 'all',
@@ -48,6 +37,45 @@ export function Finder({ pages, root, activePanel = true, pageOnly = false }) {
       sub: tr('全部结果', 'All results'),
     })
   }
+  return entries
+}
+
+// Cursor movement only changes the selection on the links, never their content.
+const Choice = memo(function Choice({ row }) {
+  return (
+    <>
+      {row.task ? <FileText size={17} aria-hidden /> : <ArrowRight size={17} aria-hidden />}
+      <div>
+        <strong>{row.label}</strong>
+        {row.task && <code>{row.sub}</code>}
+      </div>
+      {row.task ? (
+        <small className="result-status">
+          {row.status} <CornerDownLeft size={15} aria-hidden />
+        </small>
+      ) : (
+        <small>{row.sub}</small>
+      )}
+    </>
+  )
+})
+
+export const Finder = memo(function Finder({ pages, root, activePanel = true, pageOnly = false }) {
+  const [input, setInput] = useState('')
+  const [cursor, setCursor] = useState(0)
+  const list = useRef(null)
+  const term = input.trim()
+  const q = useDebounced(term, 260)
+  const lookup = useTaskPage(
+    { q, state: 'all', page: 1 },
+    !pageOnly && activePanel && Boolean(q) && q === term,
+  )
+  const searching = !pageOnly && term && (q !== term || lookup.isPending)
+  const gaps = term && !pageOnly && !searching ? lookup.data?.gaps : undefined
+  const entries = useMemo(
+    () => choices(pages, root, pageOnly, term, gaps),
+    [pages, root, pageOnly, term, gaps],
+  )
   useGrowth(list, entries.map((row) => (row.task ? 'task' : 'page')).join())
   const active = Math.min(cursor, entries.length - 1)
   useLayoutEffect(() => {
@@ -56,10 +84,12 @@ export function Finder({ pages, root, activePanel = true, pageOnly = false }) {
     if (!activePanel || !current) return
     current.scrollIntoView({ block: 'nearest', behavior: 'instant' })
     const place = () => {
-      if (!current.isConnected || current.offsetHeight === 0) return
+      if (!current.isConnected) return
+      const height = current.offsetHeight
+      if (!height) return
       body.style.setProperty('--choice-y', current.offsetTop + 'px')
-      body.style.setProperty('--choice-h', current.offsetHeight + 'px')
-      body.dataset.tracked = ''
+      body.style.setProperty('--choice-h', height + 'px')
+      body.toggleAttribute('data-tracked', true)
     }
     place()
     const watcher = new ResizeObserver(place)
@@ -131,18 +161,7 @@ export function Finder({ pages, root, activePanel = true, pageOnly = false }) {
               if (e.pointerType === 'mouse' && i !== active) setCursor(i)
             }}
           >
-            {row.task ? <FileText size={17} aria-hidden /> : <ArrowRight size={17} aria-hidden />}
-            <div>
-              <strong>{row.label}</strong>
-              {row.task && <code>{row.sub}</code>}
-            </div>
-            {row.task ? (
-              <small className="result-status">
-                {row.status} <CornerDownLeft size={15} aria-hidden />
-              </small>
-            ) : (
-              <small>{row.sub}</small>
-            )}
+            <Choice row={row} />
           </a>
         ))}
       </div>
@@ -153,4 +172,4 @@ export function Finder({ pages, root, activePanel = true, pageOnly = false }) {
       </div>
     </div>
   )
-}
+})

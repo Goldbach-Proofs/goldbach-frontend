@@ -34,13 +34,17 @@ export function settle(el, delay = 0, duration = 440, transform = 'translateY(.9
 export function staggerIn(rows, turn = 0) {
   if (!motionOK()) return
   const aside = turn && `translateX(calc(${turn} * min(1.75rem, var(--gutter, 1rem))))`
-  let order = 0
+  // Starting a transform invalidates styles. Measure the visible slice first
+  // so the next row's bounds never force a flush of the preceding animation.
+  const bottom = window.innerHeight
+  const visible = []
   for (const row of rows) {
     const box = row.getBoundingClientRect()
     if (box.bottom < 0) continue
-    if (box.top > window.innerHeight) break
-    settle(row, order++ * 20, turn ? 380 : 460, aside || undefined)
+    if (box.top > bottom) break
+    visible.push(row)
   }
+  visible.forEach((row, order) => settle(row, order * 20, turn ? 380 : 460, aside || undefined))
 }
 
 // Content that arrives later stretches its panel instead of snapping it open.
@@ -68,24 +72,39 @@ export function setLive(el, text, value) {
   if (value !== undefined) el.classList.toggle('is-zero', value === 0)
 }
 
-export function placePill(group) {
-  if (!group) return
+const pillProperties = ['--pill-x', '--pill-y', '--pill-w', '--pill-h']
+
+function measurePill(group) {
   const on = group.querySelector('[aria-pressed="true"], .active')
-  if (!on || !on.offsetWidth) {
-    group.classList.remove('pill-ready')
+  const width = on?.offsetWidth
+  if (!width) return
+  // Establish the offset parent before reading the button's local coordinates.
+  if (!group.classList.contains('seg-pill')) group.classList.add('seg-pill')
+  return [on.offsetLeft, on.offsetTop, width, on.offsetHeight]
+}
+
+function applyPill(group, bounds) {
+  if (!bounds) {
+    if (group.classList.contains('pill-ready')) group.classList.remove('pill-ready')
     return
   }
-  group.classList.add('seg-pill')
-  for (const [key, value] of [
-    ['x', on.offsetLeft],
-    ['y', on.offsetTop],
-    ['w', on.offsetWidth],
-    ['h', on.offsetHeight],
-  ]) {
-    group.style.setProperty('--pill-' + key, value + 'px')
+  for (let i = 0; i < pillProperties.length; i++) {
+    const key = pillProperties[i]
+    const value = bounds[i] + 'px'
+    if (group.style.getPropertyValue(key) !== value) group.style.setProperty(key, value)
   }
   if (!group.classList.contains('pill-ready')) {
     void group.offsetWidth
     group.classList.add('pill-ready')
   }
+}
+
+export function placePill(group) {
+  if (group) applyPill(group, measurePill(group))
+}
+
+export function placePills(groups) {
+  // Keep resize/font measurements together before changing any custom properties.
+  const bounds = Array.from(groups, measurePill)
+  groups.forEach((group, i) => applyPill(group, bounds[i]))
 }

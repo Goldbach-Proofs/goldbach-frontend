@@ -19,15 +19,18 @@ function smooth(a, b, n) {
 // Stars gather into the research areas only as the reader leaves the historical chapters.
 // Motion is a function of scroll position, so reversing it needs no animation queue.
 export function createSky(canvas) {
-  const screen = canvas.getContext('2d')
-  if (!screen) return null
-  let ctx = screen
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const narrow = window.matchMedia('(max-width: 760px)')
   let W = 0,
     H = 0,
     mobile = false,
     dpr = 1,
     clusters = [],
-    dots
+    dots,
+    dotCanvas,
+    previousModel,
+    stillFrame
   let dark = false,
     orrery
   const fieldLight = new Float32Array(5)
@@ -66,14 +69,26 @@ export function createSky(canvas) {
     points = allPoints,
     dust = stars
   function resize(model, share = 1, level = 'high') {
-    W = canvas.clientWidth
-    H = canvas.clientHeight
+    const width = canvas.clientWidth
+    const height = canvas.clientHeight
+    const layout = W !== width || H !== height || mobile !== narrow.matches
+    W = width
+    H = height
     if (!W || !H) return
+    mobile = narrow.matches
     const style = getComputedStyle(canvas)
-    dark = style.colorScheme === 'dark'
+    const night = style.colorScheme === 'dark'
+    const routes = layout || previousModel !== model
+    const rebuild = routes || dark !== night || budget !== budgets[level]
+    dark = night
+    let repaint = rebuild
     for (const key of ['ink', 'sub', 'metal', 'sea', 'paper']) {
       const rgb = style.getPropertyValue('--star-' + key).trim()
-      colors[key] = 'rgb(' + rgb + ')'
+      const color = 'rgb(' + rgb + ')'
+      if (colors[key] === color) continue
+      if (key === 'sub') dots = undefined
+      repaint = true
+      colors[key] = color
       translucent[colors[key]] = 'rgb(' + rgb + ' / 0)'
     }
     if (budget !== budgets[level]) {
@@ -81,38 +96,48 @@ export function createSky(canvas) {
       points = budget === budgets.high ? allPoints : allPoints.filter((p) => p.index % 11 < budget.keep)
       dust = stars.slice(0, budget.dust)
     }
-    dpr = Math.min(devicePixelRatio || 1, budget.dpr, Math.sqrt(budget.pixels / (W * H))) * share
-    if (canvas.width !== Math.round(W * dpr)) canvas.width = Math.round(W * dpr)
-    if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr)
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    mobile = window.matchMedia('(max-width: 760px)').matches
-    orrery = createOrrery(ctx, W, H, mobile, model, { glow, disk, star, path, dust })
-    clusters = orrery.fields
-    for (const link of canvas.parentElement.querySelectorAll('.prelude-field')) {
-      const { x, y, r } = clusters[Number(link.dataset.field)]
-      link.style.setProperty('--orbit-x', x + 'px')
-      link.style.setProperty('--orbit-y', y + 'px')
-      link.style.setProperty('--orbit-r', r + 'px')
+    const scale = Math.min(devicePixelRatio || 1, budget.dpr, Math.sqrt(budget.pixels / (W * H))) * share
+    if (!repaint && scale === dpr) return
+    stillFrame = undefined
+    // Gradients and link positions use CSS pixels; only the backing store and
+    // cached grid depend on the current render scale.
+    if (layout || scale !== dpr) {
+      dots = undefined
+      dpr = scale
+      if (canvas.width !== Math.round(W * dpr)) canvas.width = Math.round(W * dpr)
+      if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
-    // What keeps its shape is drawn once and shown again in every frame.
-    dots = picture(mobile ? 0 : W * 0.31, 0, W, H, paintDots)
+    if (rebuild) {
+      orrery = createOrrery(ctx, W, H, mobile, model, { glow, disk, star, path, dust, dark })
+      clusters = orrery.fields
+    }
+    if (routes) {
+      previousModel = model
+      for (const link of canvas.parentElement.querySelectorAll('.prelude-field')) {
+        const { x, y, r } = clusters[Number(link.dataset.field)]
+        link.style.setProperty('--orbit-x', x + 'px')
+        link.style.setProperty('--orbit-y', y + 'px')
+        link.style.setProperty('--orbit-r', r + 'px')
+      }
+    }
   }
-  // The edges fall on whole pixels, so at rest the copy is exact.
-  function picture(left, top, width, height, paint) {
-    const el = document.createElement('canvas')
-    const x = Math.floor(left * dpr),
-      y = Math.floor(top * dpr)
-    el.width = Math.min(canvas.width - x, Math.ceil(width * dpr) + 1)
-    el.height = Math.ceil(height * dpr) + 1
-    ctx = el.getContext('2d')
-    ctx.setTransform(dpr, 0, 0, dpr, -x, -y)
-    paint()
-    ctx = screen
-    return { el, x: x / dpr, y: y / dpr, w: el.width / dpr, h: el.height / dpr }
-  }
-  function show({ el, x, y, w, h }, a) {
-    ctx.globalAlpha = clamp(a)
-    ctx.drawImage(el, x, y, w, h)
+  // The grid only shows during the early fades. Resizing on a reading plate
+  // or the route map should not allocate or repaint this offscreen surface.
+  function grid() {
+    const el = (dotCanvas ??= document.createElement('canvas'))
+    const offset = Math.floor((mobile ? 0 : W * 0.31) * dpr)
+    el.width = canvas.width - offset
+    el.height = Math.ceil(H * dpr) + 1
+    const layer = el.getContext('2d')
+    layer.setTransform(dpr, 0, 0, dpr, -offset, 0)
+    const step = mobile ? 25 : 33
+    layer.fillStyle = colors.sub
+    for (let x = (W * 0.5) % step; x < W; x += step) {
+      layer.globalAlpha = 0.16 * (mobile ? 1 : smooth(0.31, 0.58, x / W))
+      for (let y = (H * 0.5) % step; y < H; y += step) layer.fillRect(x, y, 1, 1)
+    }
+    return { el, x: offset / dpr, w: el.width / dpr, h: el.height / dpr }
   }
   function glow(x, y, r, c, a) {
     if (a < 0.003 || r <= 0) return
@@ -155,18 +180,14 @@ export function createSky(canvas) {
     ctx.fill()
     disk(x, y, r * 0.13, colors.ink, a)
   }
-  function paintDots() {
-    const step = mobile ? 25 : 33
-    ctx.fillStyle = colors.sub
-    for (let x = (W * 0.5) % step; x < W; x += step) {
-      ctx.globalAlpha = 0.16 * (mobile ? 1 : smooth(0.31, 0.58, x / W))
-      for (let y = (H * 0.5) % step; y < H; y += step) ctx.fillRect(x, y, 1, 1)
-    }
-  }
   function background(t, f, graph, flight) {
     const c = colors
     glow(W * 0.5, H * 0.5, W * 0.54, c.sea, 0.082 * (graph + flight))
-    if (flight < 1) show(dots, 1 - flight)
+    if (flight < 1) {
+      dots ??= grid()
+      ctx.globalAlpha = 1 - flight
+      ctx.drawImage(dots.el, dots.x, 0, dots.w, dots.h)
+    }
     for (let i = 0; i < dust.length; i++) {
       const [x, y, z] = dust[i]
       const mask = lerp(mobile ? smooth(0.41, 0.6, y) : smooth(0.33, 0.68, x), 1, f)
@@ -174,7 +195,7 @@ export function createSky(canvas) {
       const side = 0.45 + z * 1.1
       if (i % 19 === 0) star(x * W, y * H, 3 + z * 3, i % 2 ? c.metal : c.sea, 0.54 * mask)
       ctx.fillStyle = i % 7 ? c.sea : c.metal
-      ctx.globalAlpha = mask * (0.12 + 0.28 * z) * (0.77 + 0.23 * sin(i + z * t))
+      ctx.globalAlpha = mask * ((dark ? 0.12 : 0.24) + 0.28 * z) * (0.77 + 0.23 * sin(i + z * t))
       ctx.fillRect(x * W + sin(t * 0.2 + i) * 2, y * H, side, side)
     }
   }
@@ -203,7 +224,7 @@ export function createSky(canvas) {
   function drawGems(length) {
     ctx.save()
     ctx.rotate(pi / 4)
-    ctx.fillStyle = '#ffda9b'
+    ctx.fillStyle = orrery.palette.gem
     for (let k = 0; k < length; k += 4) {
       const x = gems[k],
         y = gems[k + 1],
@@ -215,8 +236,12 @@ export function createSky(canvas) {
   }
   function particles(exit, flight) {
     let found = 0
+    // Consecutive particles often share a colour. Keep their exact draw order
+    // and opacity without sending the same string back to Canvas each time.
+    let lastColor
     const c = colors
-    const light = dark ? 1.16 : 1,
+    const { gem, fleck, particle } = orrery.palette
+    const light = dark ? 1.16 : 1.28,
       depth = 0.98
     const night = smooth(0.58, 0.95, exit)
     // After a desktop-to-phone resize the original field has twice as many
@@ -239,7 +264,7 @@ export function createSky(canvas) {
       const px = lerp(tx, mx, depart) + flight * depth * W * p.vx * 0.52
       const py = lerp(ty, my, depart) + flight * depth * H * p.vy * 0.78
       if (px < -5 || px > W + 5 || py < -5 || py > H + 5) continue
-      const midLight = 0.17 * (0.35 + 0.9 * p.b)
+      const midLight = (dark ? 0.17 : 0.27) * (0.35 + 0.9 * p.b)
       let opacity = lerp(midLight, 0.33 + 0.6 * p.e, b)
       const edge = Math.max(Math.abs(px / W - 0.5) * 2, Math.abs(py / H - 0.5) * 2)
       opacity = lerp(opacity, (0.12 + 0.68 * p.b) * smooth(0.31, 0.85, edge), flight)
@@ -252,15 +277,7 @@ export function createSky(canvas) {
       opacity = clamp(opacity * light)
       const gold = b > 0.36 + p.a * 0.28 ? p.star : i % 19 === 0
       const color =
-        exit > 0.43 + p.e * 0.21
-          ? gold
-            ? '#ffda9b'
-            : p.b > 0.74
-              ? '#dafff4'
-              : '#78eacd'
-          : gold
-            ? c.metal
-            : c.sea
+        exit > 0.43 + p.e * 0.21 ? (gold ? gem : p.b > 0.74 ? fleck : particle) : gold ? c.metal : c.sea
       const radius =
         lerp(0.65 + p.b * 1.13, 0.73 + p.a * 1.06, b) * (mobile ? 0.82 : 1) +
         flight * p.e * 1.4 +
@@ -275,7 +292,7 @@ export function createSky(canvas) {
         gems[found++] = radius
         gems[found++] = opacity
       } else {
-        ctx.fillStyle = color
+        if (lastColor !== color) ctx.fillStyle = lastColor = color
         ctx.globalAlpha = opacity
         ctx.fillRect(px - radius * 0.5, py - radius * 0.5, radius, radius)
       }
@@ -286,6 +303,11 @@ export function createSky(canvas) {
   let lastTime = 0
   function draw(p, t, hovered, animate) {
     if (!W || !H) return
+    // Paused scrolling and layout notifications can request the same frame.
+    // Draw the first paused frame so an in-progress hover settles immediately.
+    if (!animate && stillFrame && stillFrame.p === p && stillFrame.t === t && stillFrame.hovered === hovered)
+      return
+    stillFrame = animate ? undefined : { p, t, hovered }
     const exit = smooth(0.8, 0.915, p)
     const flight = sin(pi * exit)
     const graph = smooth(0.808, 0.922, p)

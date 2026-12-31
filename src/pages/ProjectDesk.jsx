@@ -7,7 +7,7 @@ import { Navigation } from '../components/Navigation'
 import { Failure, Formula, Loading } from '../components/Common'
 import { useInitialAnchor, useOverview, useTitle } from '../hooks'
 import { DeskTitle } from '../features/desks/DeskTitle'
-import { useDesk } from '../features/desks/useDesk'
+import { useDeskProfile } from '../features/desks/useDesk'
 import { DeskBoards, DeskFooter } from '../components/DeskBoards'
 import { CreditsLine, CommunityBand, CommunityRail } from '../components/WebContent'
 import { initClickTracker, initDesktopChrome } from '../js/chrome.mjs'
@@ -38,10 +38,10 @@ const roles = [
   ],
 ]
 
-export default function ProjectDesk() {
+export default function ProjectDesk({ site, desk }) {
   // Load shared site and desk metadata in parallel with the project board so
   // switching into a project desk avoids a serial waterfall.
-  const { site, profile } = useDesk()
+  const profile = useDeskProfile(desk.data)
   const query = useQuery({
     queryKey: ['project-desk', slug, lang],
     refetchInterval: 120000,

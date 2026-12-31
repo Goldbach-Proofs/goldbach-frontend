@@ -41,7 +41,7 @@ import { usePlotSize } from './RouteGraph'
 import { MapFlow } from './MapFlow'
 import { Formula } from './Common'
 
-const fmt = (v) => v.toLocaleString(locale)
+const fmt = new Intl.NumberFormat(locale).format
 const labels = {
   proved: tr('已通过', 'Proved'),
   rest: tr('未通过', 'Not proved'),
@@ -498,7 +498,7 @@ function HoverPanel({ side, docked, hover, names, short, motion, taken }) {
   )
 }
 
-function Hover({ hover, names, width, height, motion, taken }) {
+const Hover = memo(function Hover({ hover, names, width, height, motion, taken }) {
   const ring = useLinger(hover, motion ? retreat : 0)
   const docked = width < 720
   const at = hover && (docked ? (hover.point[1] < height / 2 ? 'bottom' : 'top') : hover.panel)
@@ -525,7 +525,7 @@ function Hover({ hover, names, width, height, motion, taken }) {
       ))}
     </>
   )
-}
+})
 
 // The names of the areas belong to the overview. They fade with it, unless a
 // preview has already hidden them.
@@ -573,7 +573,41 @@ function fieldSummary(s, restricted) {
   return labels.proved + ' ' + fmt(proved) + ' / ' + fmt(total) + ' · ' + (fraction * 100).toFixed(1) + '%'
 }
 
-function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, level, openGap, updating }) {
+function siteNight() {
+  const { theme } = document.documentElement.dataset
+  return theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+}
+
+// The map can temporarily use a different backdrop. A real site colour
+// change (including one from the OS) takes precedence over that choice.
+function useMapNight() {
+  const [night, setNight] = useState(siteNight)
+  useLayoutEffect(() => {
+    let previous = siteNight()
+    const observer = new MutationObserver(() => {
+      const next = siteNight()
+      if (previous === next) return
+      previous = next
+      setNight(next)
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => observer.disconnect()
+  }, [])
+  return [night, setNight]
+}
+
+const AtlasPlot = memo(function AtlasPlot({
+  graph,
+  programs,
+  query,
+  setQuery,
+  full,
+  setFull,
+  motion,
+  level,
+  openGap,
+  updating,
+}) {
   const [plot, width, height] = usePlotSize([0, 0])
   const picture = useRef(null)
   const canvas = useRef(null)
@@ -587,7 +621,7 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, le
   const engine = useRef(null)
   const savedCamera = useRef(null)
   const [edges, setEdges] = useState(true)
-  const [night, setNight] = useState(true)
+  const [night, setNight] = useMapNight()
   const changeSky = night
     ? tr('切换到浅色图底', 'Switch to light map')
     : tr('切换到星空图底', 'Switch to night map')
@@ -601,16 +635,19 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, le
   const [route, setRoute] = useState(null)
   const [field, setField] = useState(null)
   const layout = useMemo(() => (width ? atlasLayout(graph, width, height) : null), [graph, width, height])
-  const searching = !!query.trim()
+  // Use the same comparison key as searchAtlas. Keep the raw query for the input and result list.
+  const searchKey = query.trim().toLowerCase()
+  const searching = !!searchKey
   const searched = useRef(false)
   useEffect(() => {
     searched.current = searching
   }, [searching])
   const restricted = linkedOnly && !searching
   const counts = restricted ? graph.connected : graph
+  const status = searching ? 'all' : filter
   const matches = useMemo(
-    () => searchAtlas(graph, query, query.trim() ? 'all' : filter, restricted),
-    [graph, query, filter, restricted],
+    () => searchAtlas(graph, searchKey, status, restricted),
+    [graph, searchKey, status, restricted],
   )
   // A withdrawn selection should not reappear if the ID is later republished.
   if (selected && !graph.byId.has(selected)) {
@@ -630,6 +667,7 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, le
       fit,
       edges,
       deep,
+      night,
       motion,
       level,
       full,
@@ -637,7 +675,7 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, le
       highlight,
       linkedOnly: restricted,
     }),
-    [matches, focus, fit, edges, deep, motion, level, full, searching, highlight, restricted],
+    [matches, focus, fit, edges, deep, night, motion, level, full, searching, highlight, restricted],
   )
   const pick = (n, expand = false) => {
     // An open preview on the same side turns into the pinned panel.
@@ -731,20 +769,63 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, le
     document.addEventListener('keydown', escape)
     return () => document.removeEventListener('keydown', escape)
   }, [full, query, selected, filter, scale, linkedOnly])
-  const names = topic
-    ? { correlation: tr('全部引理', 'All lemmas'), external: labels.external }
-    : { ...Object.fromEntries(programs), other: tr('其他方向', 'Other areas'), external: labels.external }
-  const shortNames = { ...names }
-  if (width < 305) shortNames.external = tr('外部', 'Ext.')
-  else if (width < 390 && lang === 'en') shortNames.external = 'Ext.'
-  if (!topic) {
-    if (width < 920) shortNames.grh = tr(width < 355 ? '黎曼' : '黎曼与素数', 'GRH')
-    if (width < 500) shortNames.correlation = tr('二元加法', 'Additive')
-    if (lang === 'en' && width < 650) {
-      shortNames.foundation = 'Primes'
-      shortNames.exceptions = 'Exceptions'
+  const names = useMemo(
+    () =>
+      topic
+        ? { correlation: tr('全部引理', 'All lemmas'), external: labels.external }
+        : {
+            ...Object.fromEntries(programs),
+            other: tr('其他方向', 'Other areas'),
+            external: labels.external,
+          },
+    [programs],
+  )
+  // Moving between dots changes the preview, while the overview labels stay put.
+  const fieldButtons = useMemo(() => {
+    if (!layout) return null
+    const { width } = layout
+    const shortNames = { ...names }
+    if (width < 305) shortNames.external = tr('外部', 'Ext.')
+    else if (width < 390 && lang === 'en') shortNames.external = 'Ext.'
+    if (!topic) {
+      if (width < 920) shortNames.grh = tr(width < 355 ? '黎曼' : '黎曼与素数', 'GRH')
+      if (width < 500) shortNames.correlation = tr('二元加法', 'Additive')
+      if (lang === 'en' && width < 650) {
+        shortNames.foundation = 'Primes'
+        shortNames.exceptions = 'Exceptions'
+      }
     }
-  }
+    return layout.sectors.map((s) => {
+      const summary = fieldSummary(s, restricted)
+      return (
+        <button
+          className="atlas-field"
+          type="button"
+          key={s.field}
+          data-sector={s.field}
+          style={s.label}
+          data-lit={highlight === s.field || undefined}
+          title={names[s.field] + ' · ' + summary}
+          aria-description={summary}
+          onPointerEnter={(e) => {
+            if (e.pointerType !== 'touch') setField(s.field)
+          }}
+          onPointerLeave={() => setField(null)}
+          onFocus={() => setField(s.field)}
+          onBlur={() => setField(null)}
+          onClick={() => {
+            setHover(null)
+            setField(null)
+            engine.current.field(s)
+          }}
+        >
+          <strong>{shortNames[s.field]}</strong>
+          <span>{fmt(restricted ? s.linked : s.total)}</span>
+          <ArrowUpRight size={13} />
+        </button>
+      )
+    })
+  }, [layout, names, restricted, highlight])
   const fullLabel = full ? tr('退出全屏', 'Exit full screen') : tr('全屏查看', 'Full screen')
   return (
     <section
@@ -844,33 +925,7 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, le
         </div>
         {scale === 1 && !current && layout && (
           <Fields motion={motion} hidden={!!hover}>
-            {layout.sectors.map((s) => (
-              <button
-                className="atlas-field"
-                type="button"
-                key={s.field}
-                data-sector={s.field}
-                style={s.label}
-                data-lit={highlight === s.field || undefined}
-                title={names[s.field] + ' · ' + fieldSummary(s, restricted)}
-                aria-description={fieldSummary(s, restricted)}
-                onPointerEnter={(e) => {
-                  if (e.pointerType !== 'touch') setField(s.field)
-                }}
-                onPointerLeave={() => setField(null)}
-                onFocus={() => setField(s.field)}
-                onBlur={() => setField(null)}
-                onClick={() => {
-                  setHover(null)
-                  setField(null)
-                  engine.current.field(s)
-                }}
-              >
-                <strong>{shortNames[s.field]}</strong>
-                <span>{fmt(restricted ? s.linked : s.total)}</span>
-                <ArrowUpRight size={13} />
-              </button>
-            ))}
+            {fieldButtons}
           </Fields>
         )}
         {scale > 1 &&
@@ -987,9 +1042,12 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, le
           <button
             type="button"
             className="atlas-theme"
-            title={changeSky}
+            title={changeSky + tr('，下次全站切换时同步', ' until the site theme changes')}
             aria-label={changeSky}
-            onClick={() => swap(motion && 'fade', () => setNight(!night))}
+            onMouseDown={(event) => {
+              if (plot.current.contains(document.activeElement)) event.preventDefault()
+            }}
+            onClick={() => swap(motion && 'fade', () => setNight((value) => !value))}
           >
             {night ? <Sun size={17} /> : <MoonStar size={17} />}
           </button>
@@ -1032,7 +1090,7 @@ function AtlasPlot({ graph, programs, query, setQuery, full, setFull, motion, le
       )}
     </section>
   )
-}
+})
 
 // Let the publisher finish a 5s cycle. If the edge cached an incomplete
 // overview, allow its 30s TTL to expire and one stale-while-updating response.

@@ -97,11 +97,14 @@ export function swap(kind, change, settled) {
 // The last committed page is useful while paging (including failed requests).
 // Never carry results into a different filter or a different desk.
 export function useRetainedPage(data, scope) {
-  const [previous, save] = useState(null)
+  // Remember a committed result without scheduling another synchronous render
+  // of every row on arrival. Only a later pending render needs this fallback.
+  const previous = useRef(null)
   useLayoutEffect(() => {
-    save((last) => (data ? { data, scope } : last?.scope === scope ? last : null))
+    if (data) previous.current = { data, scope }
+    else if (previous.current?.scope !== scope) previous.current = null
   }, [data, scope])
-  return data ?? (previous && previous.scope === scope ? previous.data : undefined)
+  return data ?? (previous.current?.scope === scope ? previous.current?.data : undefined)
 }
 
 // Rows settle in when the first page is ready and again when the displayed
@@ -113,7 +116,7 @@ export function useListChange(page, rows = ':scope > *') {
     const before = last.current
     if (page == null || page === before) return
     last.current = page
-    if (body.current)
+    if (body.current && motionEnabled())
       staggerIn(body.current.querySelectorAll(rows), before == null ? 0 : Math.sign(page - before))
   }, [page])
   return body

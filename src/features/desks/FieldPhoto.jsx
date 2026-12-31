@@ -14,7 +14,7 @@ export function FieldPhoto() {
   const [showOriginal, setShowOriginal] = useState(false)
   return (
     <div className="field-photo">
-      <img src={restored} width="1628" height="966" alt="" fetchPriority="high" />
+      <img src={restored} width="1628" height="966" alt="" fetchPriority="high" decoding="async" />
       <button
         type="button"
         className="field-caption"
@@ -53,7 +53,14 @@ export function FieldPhoto() {
               <X size={21} aria-hidden />
             </button>
           </div>
-          <img src={showOriginal ? original : restored} width="1628" height="966" alt={caption} />
+          <img
+            src={showOriginal ? original : restored}
+            width="1628"
+            height="966"
+            alt={caption}
+            loading="lazy"
+            decoding="async"
+          />
           <div className="field-credit">
             <span>
               {showOriginal

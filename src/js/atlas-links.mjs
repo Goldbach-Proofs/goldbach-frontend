@@ -17,20 +17,20 @@ function sample(paths, limit) {
 function representatives({ paths, count }, separation) {
   const chosen = []
   while (chosen.length < count) {
-    let candidates = paths
-    if (chosen.length === 1) {
-      const reverse = paths.filter((p) => p.link.a.field !== chosen[0].link.a.field)
-      if (reverse.length) candidates = reverse
-    }
+    const reverse = chosen.length === 1 && paths.some((path) => path.link.a.field !== chosen[0].link.a.field)
     let best,
       bestScore = Infinity
-    for (const path of candidates) {
-      if (chosen.includes(path)) continue
+    for (const path of paths) {
       const { a, b, length } = path.link
+      // Separation only adds a non-negative penalty. Equal scores always
+      // favour the first path, so longer candidates need no distance checks.
+      if (length >= bestScore || (reverse && a.field === chosen[0].link.a.field) || chosen.includes(path))
+        continue
       let gap = separation
       for (const { link } of chosen) {
         const dx = a.x + b.x - link.a.x - link.b.x
         const dy = a.y + b.y - link.a.y - link.b.y
+        if (Math.abs(dx) >= 2 * gap || Math.abs(dy) >= 2 * gap) continue
         gap = Math.min(gap, Math.hypot(dx, dy) / 2)
       }
       const score = length + 2 * (separation - gap)
@@ -47,19 +47,34 @@ export function backgroundPaths(paths, width) {
   const narrow = width < 720
   const local = []
   const pairs = new Map()
+  const groups = []
   for (const path of paths) {
     if (!isBridge(path)) {
       local.push(path)
       continue
     }
-    const key = fieldPair(path)
-    if (!pairs.has(key)) pairs.set(key, { paths: [], count: 1 })
-    pairs.get(key).paths.push(path)
+    // Index by the existing field names instead of allocating a pair string
+    // for every edge. Keep first-seen order for groups with equal weight.
+    const { a, b } = path.link
+    const first = a.field < b.field ? a.field : b.field
+    const second = a.field < b.field ? b.field : a.field
+    let neighbors = pairs.get(first)
+    if (!neighbors) {
+      neighbors = new Map()
+      pairs.set(first, neighbors)
+    }
+    let pair = neighbors.get(second)
+    if (!pair) {
+      pair = { paths: [], count: 1 }
+      neighbors.set(second, pair)
+      groups.push(pair)
+    }
+    pair.paths.push(path)
   }
 
   // Reserve one real dependency per visible pair. Distribute the remaining
   // slots by square-root weight so the largest field can't dominate the map.
-  const groups = [...pairs.values()].sort((a, b) => b.paths.length - a.paths.length)
+  groups.sort((a, b) => b.paths.length - a.paths.length)
   const budget = narrow ? 18 : 30
   for (let i = groups.length; i < budget; i++) {
     let next,

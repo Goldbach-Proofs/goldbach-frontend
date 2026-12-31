@@ -376,7 +376,10 @@ export function mountDome(stage, shape, report, resume = 0) {
 // travels along the circle. Plates in front hide those behind them, so only
 // the far side fades, and only names with room to be read are shown.
 export function mountOrbit(stage, { step, radius, tilt }, report, resume = 0) {
-  const seats = [...stage.querySelectorAll('.orbit-seat')]
+  const seats = Array.from(stage.querySelectorAll('.orbit-seat'), (seat) => ({
+    seat,
+    label: seat.querySelector('.plate-name'),
+  }))
   const beads = [...stage.querySelectorAll('.orbit-bead')]
   const pitch = radius * step * radians
   let place = resume,
@@ -401,13 +404,22 @@ export function mountOrbit(stage, { step, radius, tilt }, report, resume = 0) {
     return `translate3d(${x}px,0,${z}px) rotateX(${tilt}deg)`
   }
   function lay() {
-    seats.forEach((seat, i) => {
+    seats.forEach((slot, i) => {
+      const { seat } = slot
       const angle = (i - place) * step * radians
       const depth = cos(angle)
       seat.style.transform = transform(radius, angle, depth)
-      seat.style.opacity = (0.26 + 0.74 * clamp((depth + 0.25) / 0.6, 0, 1)).toFixed(3)
-      seat.querySelector('.plate-name').style.opacity = clamp((depth - 0.6) / 0.24, 0, 1).toFixed(3)
-      seat.style.pointerEvents = depth > 0.2 ? '' : 'none'
+      // Roster changes can swap an anchor for a span while keeping its seat.
+      if (slot.label.parentElement !== seat.firstElementChild) {
+        slot.label = seat.querySelector('.plate-name')
+        slot.labelOpacity = undefined
+      }
+      const opacity = (0.26 + 0.74 * clamp((depth + 0.25) / 0.6, 0, 1)).toFixed(3)
+      const labelOpacity = clamp((depth - 0.6) / 0.24, 0, 1).toFixed(3)
+      const events = depth > 0.2 ? '' : 'none'
+      if (slot.opacity !== opacity) seat.style.opacity = slot.opacity = opacity
+      if (slot.labelOpacity !== labelOpacity) slot.label.style.opacity = slot.labelOpacity = labelOpacity
+      if (slot.events !== events) seat.style.pointerEvents = slot.events = events
     })
     beads.forEach((bead, i) => {
       const angle = (i + 0.5 - place) * step * radians

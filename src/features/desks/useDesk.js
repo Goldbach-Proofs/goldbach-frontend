@@ -3,9 +3,14 @@ import { useFrontend } from '../../hooks'
 import { topic } from '../../js/config.mjs'
 import { deskProfile } from './profile'
 
-export function useDesk() {
+// Let the page read the result fields together. Tracking only desk.data
+// before the lazy page mounts would miss an early error with no data.
+export function useDeskQueries() {
   const site = useFrontend('site')
   const desk = useFrontend('desks/' + (topic || 'goldbach'))
-  const profile = useMemo(() => deskProfile(desk.data), [desk.data])
-  return { site, desk, profile }
+  return { site, desk }
+}
+
+export function useDeskProfile(data) {
+  return useMemo(() => deskProfile(data), [data])
 }

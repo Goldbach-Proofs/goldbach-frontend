@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigation } from '../components/Navigation'
 import { Formula, Loading } from '../components/Common'
 import { Badge, CardExcerpt } from '../components/PaperBadge'
+import { ProofRankings, refreshProofRankings } from '../components/ProofRankings'
+import { rankingOwner } from '../js/proof-rankings.mjs'
 import { markReturn } from '../features/desks/feedback'
 import { openDialog } from '../js/origin.mjs'
 import { lang, tr } from '../js/config.mjs'
@@ -27,6 +29,8 @@ import {
 } from '../js/my-proofs.mjs'
 import './papers.css'
 import './my-proofs.css'
+
+const emptyItems = []
 
 function withCount(label, count) {
   return lang === 'zh' ? label + '（' + count + '）' : label + ' (' + count + ')'
@@ -183,7 +187,7 @@ function ProofDetailDialog({ item, ownerHandle, opener, onClose }) {
   )
 }
 
-function ProofCard({ item, ownerHandle, onOpen }) {
+const ProofCard = memo(function ProofCard({ item, ownerHandle, onOpen }) {
   const info = gradeInfo(item.rarity)
   const title = titleOf(item)
   const excerpt = excerptOf(item)
@@ -235,7 +239,7 @@ function ProofCard({ item, ownerHandle, onOpen }) {
       </div>
     </article>
   )
-}
+})
 
 function HandleForm({ draft, setDraft, error, setError, onSubmit }) {
   return (
@@ -288,7 +292,9 @@ export default function MyProofs() {
   const [search, setSearch] = useState('')
   const [serverSearch, setServerSearch] = useState('')
   const [page, setPage] = useState(0)
+  const client = useQueryClient()
   const [activeProof, setActiveProof] = useState(null)
+  const openProof = useCallback((item, opener) => setActiveProof({ item, opener }), [])
   useEffect(() => {
     const next = search.trim().slice(0, 200)
     if (next === serverSearch) return
@@ -350,8 +356,13 @@ export default function MyProofs() {
     applyHandle(draft)
   }
   const data = query.data
-  const items = data?.items || []
-  const stats = statsFromPayload(data, items)
+  const owner = rankingOwner(data, handle)
+  function refresh() {
+    query.refetch()
+    if (owner) refreshProofRankings(client)
+  }
+  const items = data?.items || emptyItems
+  const stats = useMemo(() => statsFromPayload(data, items), [data, items])
   const pages = Math.max(1, data?.pages || 1)
   const current = Math.max(0, (data?.page || page + 1) - 1)
   const total = data?.total ?? items.length
@@ -401,7 +412,7 @@ export default function MyProofs() {
                 {tr('查看我的成果', 'View my proofs')}
               </button>
             )}
-            <button className="mp-btn" type="button" onClick={() => query.refetch()} disabled={query.isFetching}>
+            <button className="mp-btn" type="button" onClick={refresh} disabled={query.isFetching}>
               {query.isFetching ? tr('刷新中…', 'Refreshing…') : tr('刷新', 'Refresh')}
             </button>
           </div>
@@ -475,6 +486,7 @@ export default function MyProofs() {
                 </span>
               </div>
             </section>
+            {owner && <ProofRankings key={data.state + ':' + owner} handle={owner} own={!viewingPublic} />}
             <div className="tier-bar" role="group" aria-label={tr('按等级筛选', 'Filter by grade')}>
               <button type="button" data-grade="all" aria-pressed={grade === 'all'} onClick={() => selectGrade('all')}>
                 {tr('全部', 'All')} <span className="mp-tb-count">{stats.accepted}</span>
@@ -559,7 +571,7 @@ export default function MyProofs() {
                     key={item.submission?.id || item.task_id}
                     item={item}
                     ownerHandle={data.handle}
-                    onOpen={(target, opener) => setActiveProof({ item: target, opener })}
+                    onOpen={openProof}
                   />
                 ))}
               </div>

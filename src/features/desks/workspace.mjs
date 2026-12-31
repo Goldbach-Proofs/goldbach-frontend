@@ -49,7 +49,7 @@ export function deskSection(hash, search = '', walls = []) {
   return new URLSearchParams(search).get('lemma') ? 'library' : 'top'
 }
 
-const states = new Set(['all', 'available', 'open', 'progress', 'proved'])
+const states = new Set(['all', 'available', 'open', 'target', 'progress', 'proved'])
 export function libraryParams(hash) {
   const params = new URLSearchParams(hash.startsWith('#library?') ? hash.slice(9) : '')
   const state = params.get('state')

@@ -39,8 +39,10 @@ export function canClaim(gap) {
 
 export function challengeOnlySummary(gap) {
   if (!gap?.challenge_only || gap.claims_closed) return null
+  const badge = lang === 'zh' ? '核心挑战' : 'Challenge'
+  if (!canClaim(gap)) return { badge, title: badge }
   return {
-    badge: lang === 'zh' ? '核心挑战' : 'Challenge',
+    badge,
     title:
       lang === 'zh' ? '核心开放难题 · 仅按 ID 主动挑战' : 'Open research challenge · claim explicitly by ID',
   }

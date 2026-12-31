@@ -125,6 +125,76 @@ test('workspace separates existing work from permission to join in parallel', as
   assert.ok((await rows.first().locator('td').first().boundingBox()).width > 280)
 })
 
+test('the library keeps the unproved target filter across pagination and shared links', async (t) => {
+  const { page, requests } = await visit(t, '/?lang=zh#library?state=target&route=prime&rarity=SSR&page=2')
+  await page.locator('#lemma-rows').getByText('L-page-two').waitFor()
+  const lastQuery = () => requests.filter((r) => r.pathname === '/api/task-page').at(-1).searchParams
+  assert.equal(lastQuery().get('state'), 'target')
+  assert.equal(lastQuery().get('program'), 'prime')
+  assert.equal(lastQuery().get('rarity'), 'SSR')
+  assert.equal(await page.locator('#lemma-state option:checked').innerText(), '未证目标')
+  await page.locator('#lemma-prev').click()
+  await page.locator('#lemma-rows').getByText(task.id).waitFor()
+  assert.equal(lastQuery().get('state'), 'target')
+  assert.equal(lastQuery().get('page'), '1')
+  assert.equal(new URL(page.url()).hash, '#library?state=target&route=prime&rarity=SSR')
+})
+
+test('an empty availability filter offers unproved targets without guessing their count', async (t) => {
+  const states = []
+  const { page } = await visit(t, '/?lang=zh#library?q=prime&state=available', 375, (p) =>
+    p.route('**/api/task-page?*', (route) => {
+      const params = new URL(route.request().url()).searchParams
+      states.push(params.get('state'))
+      const gaps = params.get('state') === 'target' ? [{ ...task, assignment: 'working' }] : []
+      return route.fulfill({ json: { gaps, page: 1, total: gaps.length } })
+    }),
+  )
+  const rows = page.locator('#lemma-rows')
+  const targets = rows.getByRole('button', { name: '查看未证目标' })
+  await targets.waitFor()
+  assert.deepEqual(states, ['available'])
+  assert.match(await rows.innerText(), /没有符合条件的可领取题目/)
+  await targets.press('Enter')
+  await rows.getByText('已领取').waitFor()
+  assert.equal(await page.locator('#lemma-state:focus').count(), 1)
+  assert.deepEqual(states, ['available', 'target'])
+  assert.equal(new URL(page.url()).hash, '#library?q=prime&state=target')
+})
+
+test('a topic desk distinguishes unproved targets from challenges before opening a task', async (t) => {
+  const challenge = { ...task, challenge_only: true }
+  const other = { ...task, id: 'L-other-target', assignment: 'working' }
+  const lemma = { ...task, id: 'L-support', role: 'lemma' }
+  const { page } = await visit(t, '/problems/legendre/?lang=en#lemma-search', 390, async (p) => {
+    await p.route('**/problems/legendre/api/task-page?*', (route) => {
+      const params = new URL(route.request().url()).searchParams
+      const gaps = params.get('state') === 'target' ? [challenge, other] : [lemma, challenge, other]
+      return route.fulfill({ json: { gaps, page: 1, total: gaps.length } })
+    })
+    await p.route('**/problems/legendre/api/task?*', (route) => route.fulfill({ json: challenge }))
+  })
+  const rows = page.locator('#lemma-rows')
+  await rows.getByText(lemma.id).waitFor()
+  await page.locator('#lemma-state').selectOption({ label: 'Unproved targets' })
+  await rows.getByText(lemma.id).waitFor({ state: 'detached' })
+  await rows.getByText(other.id).waitFor()
+  assert.equal(await rows.locator('.statement-id').count(), 2)
+  assert.equal(await rows.locator('.challenge-only-chip').count(), 1)
+  const target = rows.locator('[data-task-row="' + task.id + '"]')
+  await target.getByText('Challenge', { exact: true }).waitFor()
+  await target.locator('.statement-link').click()
+  const dialog = page.locator('#lemma-detail[open]')
+  await dialog.locator('.detail-join').waitFor()
+  const context = await dialog.locator('.detail-context').first().innerText()
+  assert.match(context, /Target · Open research challenge/)
+  assert.match(await dialog.innerText(), /goldbach-cli prepare --problem legendre L-prime-weight/)
+  await page.keyboard.press('Escape')
+  await page.locator('[data-route-panel] summary').click()
+  await page.locator('[data-roadmap-task]').getByText('Challenge', { exact: true }).waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+})
+
 test('workspace remembers a filtered library, supports browser history and keeps tabs in view', async (t) => {
   const { page } = await visit(t, '/?lang=zh#library')
   const q = page.locator('#lemma-search')

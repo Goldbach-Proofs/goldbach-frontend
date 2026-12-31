@@ -1,6 +1,14 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react'
 import { PAGE_SIZE, lang, locale, repository, strings, topic, tr } from '../js/config.mjs'
-import { assigned, BATTLE_RARITIES, canClaim, gapStatus, hardFlagSummary, programOf } from '../js/tasks.mjs'
+import {
+  assigned,
+  BATTLE_RARITIES,
+  canClaim,
+  challengeOnlySummary,
+  gapStatus,
+  hardFlagSummary,
+  programOf,
+} from '../js/tasks.mjs'
 import { taskHref, reportLabel } from '../js/dom.mjs'
 import { ModuleBoundary } from './ModuleBoundary'
 import { libraryHash } from '../features/desks/workspace.mjs'
@@ -58,6 +66,7 @@ const states = {
   all: tr('全部', 'All'),
   proved: strings.proved,
   open: tr('未通过', 'Not verified'),
+  target: tr('未证目标', 'Unproved targets'),
   progress: tr('处理中', 'In progress'),
   available: tr('可领取', 'Available'),
 }
@@ -87,6 +96,7 @@ function RouteFilter({ routes, programs, value, change }) {
 
 export function LemmaTable({ programs, routes, filters, update, openGap, disclosure, standalone = false }) {
   const [expanded, setExpanded] = useState(standalone || location.hash === '#lemma-search')
+  const stateFilter = useRef(null)
   const q = useDebounced(filters.q.trim().slice(0, 500))
   const waiting = q !== filters.q.trim()
   // Topic desks send an empty value to clear the filter. The library leaves it out.
@@ -137,7 +147,12 @@ export function LemmaTable({ programs, routes, filters, update, openGap, disclos
         )}
         <label className="state-field" htmlFor="lemma-state">
           <span>{tr('证明状态', 'Proof status')}</span>
-          <select id="lemma-state" value={filters.state} onChange={(e) => update({ state: e.target.value })}>
+          <select
+            id="lemma-state"
+            ref={stateFilter}
+            value={filters.state}
+            onChange={(e) => update({ state: e.target.value })}
+          >
             {Object.entries(states).map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -209,6 +224,20 @@ export function LemmaTable({ programs, routes, filters, update, openGap, disclos
                   <Loading fill="rows" />
                 ) : query.isError ? (
                   <Failure query={query} />
+                ) : filters.state === 'available' ? (
+                  <>
+                    {tr('没有符合条件的可领取题目。', 'No claimable tasks match these filters.')}{' '}
+                    <button
+                      className="button"
+                      type="button"
+                      onClick={() => {
+                        update({ state: 'target' })
+                        stateFilter.current.focus()
+                      }}
+                    >
+                      {tr('查看未证目标', 'View unproved targets')}
+                    </button>
+                  </>
                 ) : (
                   strings.empty
                 )}
@@ -317,6 +346,7 @@ function RoutePanel({ id, title, panel, counts, openGap }) {
             <>
               {data.gaps.map((gap) => {
                 const flag = hardFlagSummary(gap)
+                const challenge = challengeOnlySummary(gap)
                 return (
                   <a
                     key={gap.id}
@@ -330,6 +360,11 @@ function RoutePanel({ id, title, panel, counts, openGap }) {
                     }}
                   >
                     <BattleRatingChip rating={gap.battle_rating} compact showPower={false} />{' '}
+                    {challenge && (
+                      <span className="challenge-only-chip" title={challenge.title}>
+                        {challenge.badge}
+                      </span>
+                    )}{' '}
                     <Formula>{localize(gap.plain_statement, lang)}</Formula>
                     {flag && ' [' + flag.title + ' · ' + flag.reason + ']'}
                   </a>

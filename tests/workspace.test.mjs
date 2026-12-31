@@ -51,6 +51,8 @@ test('library links round-trip Unicode, Lean notation and pagination without lea
   assert.equal(deskSection(hash), 'library')
   assert.deepEqual(libraryParams(hash), value)
   assert.ok(!hash.includes('draft'))
+  const targets = { ...value, state: 'target' }
+  assert.deepEqual(libraryParams(libraryHash(targets)), targets)
   assert.equal(libraryHash({ state: 'all', rarity: 'all', page: 1 }), '#library')
   const empty = { q: '', state: 'all', rarity: 'all', page: 1, route: '', lemma: null }
   for (const part of [

@@ -293,6 +293,22 @@ test('task state and eligibility follow the current API row', () => {
   assert.match(ch.title, /claim explicitly by ID/)
 })
 
+test('challenge labels only invite a claim when the task permits it', () => {
+  const challenge = { challenge_only: true }
+  for (const state of [
+    { assignment: 'working' },
+    { resolved: true },
+    { refutation: { status: 'verified' } },
+    { proved: true },
+  ]) {
+    const summary = challengeOnlySummary({ ...challenge, ...state })
+    assert.equal(summary.badge, 'Challenge')
+    assert.doesNotMatch(summary.title, /Open research|claim explicitly/)
+  }
+  const parallel = challengeOnlySummary({ ...challenge, assignment: 'working', parallel: true })
+  assert.match(parallel.title, /claim explicitly by ID/)
+})
+
 test('ProofMesh attribution matches the account or bound profile, not display names', () => {
   assert.equal(isProofMeshContributor({ handle: 'Zhu-Chen' }), true)
   assert.equal(

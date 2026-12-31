@@ -224,7 +224,7 @@ function Detail({ gap, programs, unavailable, stale }) {
         : null
   const role = {
     endpoint: tr('与强哥德巴赫猜想等价的总目标', 'Final target equivalent to strong Goldbach'),
-    target: tr('待突破的解析估计', 'Open analytic target'),
+    target: tr('目标题', 'Target'),
     conditional: tr('需使用命题中所列假设', 'Conditional on the stated hypotheses'),
   }[gap.role]
   const context = [programs.get(programOf(gap, programs)), role, challengeOnlySummary(gap)?.title]

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { lazy, useEffect, useRef } from 'react'
 import { useDesk } from '../features/desks/useDesk'
 import { ModuleBoundary } from '../components/ModuleBoundary'
 import { lang, tr } from '../js/config.mjs'
@@ -13,6 +13,14 @@ import { DeskBoards, DeskFooter } from '../components/DeskBoards'
 import { Research } from '../components/Research'
 import { Contribute } from '../content/Participation'
 import { TwinPreview } from '../features/desks/TwinPreview'
+
+const ProjectDesk = lazy(() => import('./ProjectDesk'))
+// Decide from the incoming link only: opening a dialog or changing tabs must not swap boards.
+const params = new URLSearchParams(location.search)
+const legacyEntry =
+  params.has('lemma') ||
+  params.get('view') === 'tasks' ||
+  /^#(lemmas$|lemma-search$|records$|roadmap$|share-card$|track-|route=)/.test(location.hash)
 
 function Board({ site, profile, query, desk }) {
   const graph = useRef(null)
@@ -69,7 +77,8 @@ function Board({ site, profile, query, desk }) {
 export default function Desk() {
   const { site, profile, desk } = useDesk()
   const unavailable = desk.isError && (!desk.data || desk.error.status === 404)
-  const query = useOverview(Boolean(desk.data) && !unavailable && !profile.preview)
+  const project = profile.project?.default_entry === true && !legacyEntry
+  const query = useOverview(Boolean(desk.data) && !unavailable && !profile.preview && !project)
   const issue =
     unavailable &&
     (desk.error.status === 404
@@ -104,6 +113,7 @@ export default function Desk() {
         </main>
       </>
     )
+  if (project) return <ProjectDesk />
   if (profile.preview) return <TwinPreview profile={profile} site={site.data} />
   return <Board site={site.data} profile={profile} query={query} desk={desk} />
 }

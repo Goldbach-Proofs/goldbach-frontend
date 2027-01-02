@@ -5682,6 +5682,41 @@ test('project directory cards open the project directly and preserve ordinary de
   assert.match(await page.locator('#contribute').innerText(), /1,024/)
 })
 
+test('project default preserves the original desk URL, old library and lemma links', async (t) => {
+  const path = '/problems/legendre/?lang=zh'
+  let project = { phase: 'active', default_entry: true }
+  let boards = 0
+  const { page, requests } = await visit(t, path, 1280, async (p) => {
+    await p.route('**/api/frontend/desks/legendre?*', (r) =>
+      r.fulfill({ json: { slug: 'legendre', title: 'Legendre', routes: [], project } }),
+    )
+    await p.route('**/api/v1/projects/legendre?*', (r) => {
+      boards++
+      return r.fulfill({ json: {
+        project: 'legendre', title: { zh: 'Legendre' }, phase: 'active', papers: [],
+        repository: 'example/example', root: 'lean/Conjectures/Legendre', prompt: 'join', guide: 'guide',
+      } })
+    })
+    await p.route('**/api/task?*', (r) => r.fulfill({ json: task }))
+  })
+  await page.locator('.project-desk').waitFor()
+  assert.equal(page.url(), base + path)
+  await page.locator('#rankings-list .ranking-row').first().waitFor()
+  assert.equal(requests.filter((r) => r.pathname === '/problems/legendre/api/overview').length, 1)
+  await page.getByText('查看已有任务与证明', { exact: false }).click()
+  await page.locator('#lemmas').waitFor()
+  assert.equal(page.url(), base + path + '&view=tasks')
+  await page.goto(base + path + '&lemma=' + task.id)
+  await page.locator('#lemma-detail[open]').waitFor()
+  await page.goto(base + path + '#roadmap')
+  await page.locator('#lemmas').waitFor()
+  project = { phase: 'active' }
+  await page.goto(base + path)
+  await page.reload()
+  await page.locator('#lemmas').waitFor()
+  assert.equal(boards, 1)
+})
+
 test('project preview copies one prompt for all roles and links to the labeled discussion', async (t) => {
   const prompt = 'goldbach-cli project join sample'
   const {page,requests} = await visit(t, '/problems/?project=sample&lang=zh', 375, async p => {

@@ -18,7 +18,7 @@ import { RepositoryLink } from '../../components/RepositoryLink'
 import { Account } from '../../components/WebContent'
 import { ZhihuScience } from '../../components/ZhihuScience'
 import { lang, tr } from '../../js/config.mjs'
-import { deskPath, languageLink, route } from '../../js/routes.mjs'
+import { languageLink, route } from '../../js/routes.mjs'
 import { openDialog } from '../../js/origin.mjs'
 import { groupOf, groups, libraryHash, libraryParams, navigation, primary } from './workspace.mjs'
 import { useLocation } from './location'
@@ -35,7 +35,7 @@ import '../../css/pages.css'
 const inDesk = route.page === 'desk' && !route.topic
 const sitePages = navigation(lang, inDesk)
 // Nested desks share the site links, but have their own research anchors and task API.
-function topicNavigation(profile) {
+function topicNavigation(profile, taskDeskUrl) {
   const pages = { ...sitePages }
   for (const id of ['lemmas', 'join', 'contribute', 'community', 'records', 'donations']) {
     pages[id] = { ...pages[id], href: '#' + id }
@@ -56,10 +56,9 @@ function topicNavigation(profile) {
     hint: tr('按子命题领取本台任务', 'Choose a task on this desk'),
     terms: '研究路线 子命题 research roadmap programs',
   }
-  if (route.page === 'project') {
-    const regular = deskPath(route.topic) + '?lang=' + lang
+  if (taskDeskUrl) {
     for (const id of ['library', 'records', 'lemmas', 'roadmap']) {
-      pages[id] = { ...pages[id], href: regular + (id === 'library' ? '#lemma-search' : '#' + id) }
+      pages[id] = { ...pages[id], href: taskDeskUrl + (id === 'library' ? '#lemma-search' : '#' + id) }
     }
   }
   return pages
@@ -162,9 +161,9 @@ function Directory({ current, locale, showcase, recent, pages }) {
   )
 }
 
-export function WorkspaceNavigation({ section, theme, showcase, topicDesk }) {
+export function WorkspaceNavigation({ section, theme, showcase, topicDesk, taskDeskUrl }) {
   const href = useLocation()
-  const pages = topicDesk ? topicNavigation(topicDesk) : sitePages
+  const pages = topicDesk ? topicNavigation(topicDesk, taskDeskUrl) : sitePages
   const current =
     section ?? (route.topic ? 'directory' : route.page === 'community' ? 'workshop' : route.page)
   const active = groupOf(current)

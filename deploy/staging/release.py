@@ -229,8 +229,12 @@ def clean():
     for folder in candidates[6:]:
         if folder.name not in keep:
             shutil.rmtree(folder)
+    # A later build can reuse a name after digest verification without sharing
+    # its inode. Pruning the first build then drops the shared link count to one.
+    referenced = {asset.name for folder in candidates if folder.is_dir()
+                  for asset in (folder / 'assets').glob('*')}
     for f in (BASE / 'shared/assets').iterdir():
-        if f.stat().st_nlink == 1 and f.stat().st_mtime < time.time() - 7 * 86400:
+        if f.name not in referenced and f.stat().st_nlink == 1 and f.stat().st_mtime < time.time() - 7 * 86400:
             f.unlink()
 
 

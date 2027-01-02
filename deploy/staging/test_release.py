@@ -98,6 +98,22 @@ class StagingTests(unittest.TestCase):
             release.prepare(self.dist, self.old, 2)
         self.assertEqual((self.base / 'shared/assets/site-A_3.js').read_text(), 'site')
 
+    def test_clean_keeps_reused_assets_after_original_release_is_pruned(self):
+        release.prepare(self.dist, self.sha, 1)
+        release.switch('current', self.sha)
+        shared = self.base / 'shared/assets'
+        asset = shared / 'admin-A_3.js'
+        # Model an older, now pruned release supplying the shared inode.
+        asset.unlink()
+        asset.write_text('admin')
+        orphan = shared / 'unused-A_3.js'
+        orphan.write_text('unused')
+        for path in (asset, orphan):
+            os.utime(path, (1, 1))
+        release.clean()
+        self.assertEqual(asset.read_text(), 'admin')
+        self.assertFalse(orphan.exists())
+
     def test_unexpected_paths_and_corruption_are_rejected(self):
         for extra in ['build/../outside', 'build/.env', 'build/assets/chunk.js.map']:
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as temp:

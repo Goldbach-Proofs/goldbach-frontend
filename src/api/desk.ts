@@ -6,7 +6,7 @@ export type Desk = {
   routes?: Route[]
   formula?: string
   prompt?: string
-  project?: { phase: string }
+  project?: { phase: string; default_entry?: boolean }
   preview?: boolean
   features?: { rankings?: boolean; researchMap?: boolean; metric?: string }
 }

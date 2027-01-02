@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Copy, ExternalLink } from 'lucide-react'
 import { fetchPublicJson } from '../api/http.mjs'
 import { lang, tr, topic as slug } from '../js/config.mjs'
+import { deskPath } from '../js/routes.mjs'
 import { Navigation } from '../components/Navigation'
 import { Failure, Formula, Loading } from '../components/Common'
 import { useInitialAnchor, useOverview, useTitle } from '../hooks'
@@ -72,6 +73,8 @@ export default function ProjectDesk() {
 }
 
 function ProjectBoard({ data, title, query, site, profile }) {
+  const taskDeskUrl =
+    deskPath(slug) + '?lang=' + lang + (profile.project?.default_entry === true ? '&view=tasks' : '')
   const dev = (data.intervals?.development || 180) / 60
   const reviewMinutes = (data.intervals?.review || 900) / 60
   const scoring = tr(
@@ -105,7 +108,7 @@ function ProjectBoard({ data, title, query, site, profile }) {
 
   return (
     <>
-      <Navigation topicDesk={profile} />
+      <Navigation topicDesk={profile} taskDeskUrl={taskDeskUrl} />
       <div className="status-bar">
         <nav
           className="shell status-bar-inner project-nav"
@@ -271,7 +274,7 @@ function ProjectBoard({ data, title, query, site, profile }) {
               ) : (
                 <p>{tr('暂无待审查的 PR。', 'No PRs awaiting review.')}</p>
               )}
-              <a className="project-source" href={'/problems/' + slug + '/?lang=' + lang}>
+              <a className="project-source" href={taskDeskUrl}>
                 {tr('查看已有任务与证明', 'View existing tasks and proofs')} →
               </a>
             </section>
